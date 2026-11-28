@@ -1,0 +1,41 @@
+# OSCAL-for-Australia, architect feedback pack
+
+This is the pack to take to a group of security architects for structured
+feedback. The tool is a working seed (`oscal-cli`), and these documents frame what
+it is, what it deliberately is not, the decision it encodes, and the questions we
+want tested.
+
+## Run the demo first (2 minutes)
+
+```bash
+go build -o bin/oscal-cli ./cmd/oscal-cli
+
+# 1. Pull the real ISM baseline from ASD's mirror
+./bin/oscal-cli fetch --classification PROTECTED
+
+# 2. List the controls a PROTECTED workload must implement (1078, pre-filtered by ASD)
+./bin/oscal-cli apply --mirror --classification PROTECTED
+
+# 3. Show that one ISM control satisfies several frameworks at once (Rego overlay)
+./bin/oscal-cli map --controls testdata/controls-protected.json --policy data/au_mapping.rego
+
+# 4. Track the quarterly ISM change without re-keying
+./bin/oscal-cli fetch --classification PROTECTED --version v2026.06.18
+./bin/oscal-cli diff --old build/ism/v2026.06.18/ISM_PROTECTED-baseline-resolved-profile_catalog.json \
+  --new build/ism/ISM_PROTECTED-baseline-resolved-profile_catalog.json
+```
+
+## Contents
+
+- `01-reference-architecture.md`: the one-spine / N-overlays model.
+- `02-what-oscal-does-and-does-not-do.md`: the one-pager that pre-empts the biggest pushback.
+- `03-architecture-decision-record.md`: ADR, why OSCAL-backbone + AU overlays.
+- `04-narrative-australian-compliance-spine.md`: the external-facing story.
+- `05-architect-questions.md`: the specific things we want the room to challenge.
+
+## Status
+
+Demo-grade by design. The overlay map in `data/au_mapping.rego` is illustrative,
+not regulator-verified. The genuine ongoing cost is maintaining the
+ISM <-> PSPF/APRA/SOCI cross-walk; the tool makes that discipline visible and
+versioned, it does not write the mapping for you.

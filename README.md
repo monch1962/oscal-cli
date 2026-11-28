@@ -28,16 +28,23 @@ go build -o bin/oscal-cli ./cmd/oscal-cli
 # Quarterly ISM delta (track releases without re-keying PDFs)
 ./bin/oscal-cli diff --old testdata/ism-catalog-old.json --new testdata/ism-catalog.json
 
+# LIVE: diff two real ISM releases (track the quarterly churn against ASD's tags)
+./bin/oscal-cli fetch --classification PROTECTED --version v2026.06.18
+./bin/oscal-cli fetch --classification PROTECTED   # latest (v2026.09.4)
+./bin/oscal-cli diff --old build/ism/v2026.06.18/ISM_PROTECTED-baseline-resolved-profile_catalog.json \
+  --new build/ism/ISM_PROTECTED-baseline-resolved-profile_catalog.json
+
 # Author-facing traceability matrix (one control satisfying several frameworks)
 ./bin/oscal-cli matrix --controls testdata/controls-protected.json
 ```
 
 `fetch` downloads a resolved-profile catalog (classification or Essential Eight)
-from ASD's public mirror and caches it under `build/`:
+from ASD's public mirror and caches it under `build/<version>/` (`build/` = latest):
 
 ```bash
-./bin/oscal-cli fetch --classification PROTECTED    # 1078 pre-filtered controls
-./bin/oscal-cli fetch --essential-eight ML1          # 47 controls
+./bin/oscal-cli fetch --classification PROTECTED          # latest (v2026.09.4), 1078 controls
+./bin/oscal-cli fetch --classification PROTECTED --version v2026.06.18   # a tagged release, 1036
+./bin/oscal-cli fetch --essential-eight ML1                # 47 controls
 ```
 
 The direct `apply --catalog` path (with `--essential-eight` re-filtering) works on

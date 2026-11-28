@@ -21,15 +21,16 @@ const BaseBranch = "main"
 
 // Artifact identifies one resolved-profile catalog on the mirror.
 type Artifact struct {
-	Name   string
-	File   string
-	RawURL string
+	Name    string
+	File    string
+	Version string // optional tag override; empty uses BaseBranch (latest)
 }
 
 // Selector names the baseline artifact desired.
 type Selector struct {
 	Classification string // e.g. "PROTECTED", "OFFICIAL:Sensitive", "NON_CLASSIFIED", "SECRET", "TOP_SECRET"
 	EssentialEight string // optional; "ML1" | "ML2" | "ML3"
+	Version        string // optional git tag, e.g. "v2026.09.4"; empty = main (latest)
 }
 
 // artifactName maps a classification or Essential Eight level to the mirror's
@@ -54,9 +55,11 @@ func Resolve(sel Selector) (Artifact, error) {
 		if sel.EssentialEight != "" {
 			match := "E8 " + sel.EssentialEight
 			if a.Name == match {
+				a.Version = sel.Version
 				return a, nil
 			}
 		} else if sel.Classification != "" && a.Name == sel.Classification {
+			a.Version = sel.Version
 			return a, nil
 		}
 	}
@@ -73,15 +76,20 @@ func HasFile(file string) bool {
 	return false
 }
 
-// rawURLPath returns the path on the raw mirror for the artifact on baseBranch.
+// rawURLPath returns the path on the raw mirror for the artifact, using the
+// version tag when set (e.g. v2026.09.4) else the default branch (latest).
 func (a Artifact) rawURLPath() string {
-	return BaseBranch + "/" + a.File
+	ref := BaseBranch
+	if a.Version != "" {
+		ref = a.Version
+	}
+	return ref + "/" + a.File
 }
 
 // Fetch downloads the artifact to the cache dir and returns the local path.
 // A second call for the same artifact returns the cached copy (no re-download).
 func Fetch(baseURL string, a Artifact, cacheDir string) (string, error) {
-	dst := filepath.Join(cacheDir, a.File)
+	dst := filepath.Join(cacheDir, a.Version, a.File)
 	if _, err := os.Stat(dst); err == nil {
 		return dst, nil
 	}

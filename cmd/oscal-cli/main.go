@@ -9,6 +9,7 @@
 //	apply   --mirror --classification C                                 fetch + list from the live ISM mirror
 //	diff    --old FILE --new FILE                                       control-level ISM delta
 //	matrix  --controls FILE                                             render traceability matrix
+//	map     --controls FILE --policy FILE                               evaluate Rego overlay policy, render matrix w/ frameworks
 //	fetch   --classification C [--essential-eight ML] [--out DIR] [--base URL]
 //	                                                                     download a resolved ISM catalog
 //
@@ -24,6 +25,7 @@ import (
 
 	"github.com/monch1962/oscal-cli/internal/diff"
 	"github.com/monch1962/oscal-cli/internal/ingest"
+	"github.com/monch1962/oscal-cli/internal/mapping"
 	"github.com/monch1962/oscal-cli/internal/mirror"
 	"github.com/monch1962/oscal-cli/internal/oscal"
 	"github.com/monch1962/oscal-cli/internal/render"
@@ -42,6 +44,8 @@ func main() {
 		cmdDiff(os.Args[2:])
 	case "matrix":
 		cmdMatrix(os.Args[2:])
+	case "map":
+		cmdMap(os.Args[2:])
 	case "fetch":
 		cmdFetch(os.Args[2:])
 	case "help", "-h", "--help":
@@ -61,6 +65,7 @@ Usage:
   oscal-cli apply  --mirror --classification C [--essential-eight ML]
   oscal-cli diff   --old FILE --new FILE
   oscal-cli matrix --controls FILE
+  oscal-cli map    --controls FILE --policy FILE
   oscal-cli fetch  --classification C [--essential-eight ML]
   oscal-cli help
 
@@ -68,6 +73,7 @@ Verbs:
   apply    list the ISM controls in a catalog (or the live mirror) in scope for a baseline
   diff     control-level change set between two ISM catalog releases
   matrix   render a markdown traceability matrix for in-scope controls
+  map      evaluate a Rego overlay policy and render the matrix with mapped frameworks
   fetch    download a resolved ISM catalog from the ASD GitHub mirror
 `)
 }
@@ -80,6 +86,7 @@ func cmdApply(args []string) {
 	catalog := fs.String("catalog", "", "path to ISM OSCAL catalog JSON")
 	fromMirror := fs.Bool("mirror", false, "fetch the live ISM baseline from the ASD GitHub mirror first")
 	base := fs.String("base", defaultRawBase, "raw mirror base URL (for --mirror / fetch)")
+	version := fs.String("version", "", "ISM git tag to fetch (e.g. v2026.09.4); empty = latest")
 	out := fs.String("out", filepath.Join("build", "ism"), "cache dir for --mirror downloads")
 	class := fs.String("classification", "", "target classification (e.g. PROTECTED)")
 	ee := fs.String("essential-eight", "", "target Essential Eight level (e.g. ML2)")
@@ -96,10 +103,10 @@ func cmdApply(args []string) {
 	case *catalog != "":
 		cat, err = ingest.Catalog(*catalog)
 	case *fromMirror:
-		if err = cmdFetchImpl(*base, *out, *class, *ee); err != nil {
+		if err = cmdFetchImpl(*base, *out, *class, *ee, *version); err != nil {
 			fatal(err)
 		}
-		cat, err = ingest.Catalog(filepath.Join(*out, resolveArtifact(*class, *ee).File))
+		cat, err = ingest.Catalog(filepath.Join(*out, *version, resolveArtifact(*class, *ee, *version).File))
 		// A resolved-profile catalog is already filtered to the selected
 		// baseline and uses `applicability` props, not `au:classification`.
 		mirrorResolved = true
@@ -123,10 +130,37 @@ func cmdApply(args []string) {
 	}
 }
 
+func cmdMap(args []string) {
+	fs := flag.NewFlagSet("map", flag.ExitOnError)
+	in := fs.String("controls", "", "path to controls JSON (a control array)")
+	policy := fs.String("policy", "", "path to Rego mapping policy")
+	fs.Parse(args)
+
+	if *in == "" || *policy == "" {
+		fs.Usage()
+		os.Exit(2)
+	}
+	controls, err := readControls(*in)
+	if err != nil {
+		fatal(err)
+	}
+	pol, err := os.ReadFile(*policy)
+	if err != nil {
+		fatal(err)
+	}
+	m, err := mapping.New(string(pol))
+	if err != nil {
+		fatal(err)
+	}
+	frameworks := m.All(controls)
+	fmt.Print(render.MappedTraceabilityMatrix(controls, frameworks))
+}
+
 func cmdFetch(args []string) {
 	fs := flag.NewFlagSet("fetch", flag.ExitOnError)
 	base := fs.String("base", defaultRawBase, "raw mirror base URL")
 	out := fs.String("out", filepath.Join("build", "ism"), "cache dir for downloads")
+	version := fs.String("version", "", "ISM git tag to fetch (e.g. v2026.09.4); empty = latest")
 	class := fs.String("classification", "", "target classification (e.g. PROTECTED)")
 	ee := fs.String("essential-eight", "", "target Essential Eight level (e.g. ML2)")
 	fs.Parse(args)
@@ -135,13 +169,13 @@ func cmdFetch(args []string) {
 		fs.Usage()
 		os.Exit(2)
 	}
-	if err := cmdFetchImpl(*base, *out, *class, *ee); err != nil {
+	if err := cmdFetchImpl(*base, *out, *class, *ee, *version); err != nil {
 		fatal(err)
 	}
 }
 
-func cmdFetchImpl(base, out, class, ee string) error {
-	art, err := mirror.Resolve(mirror.Selector{Classification: class, EssentialEight: ee})
+func cmdFetchImpl(base, out, class, ee, version string) error {
+	art, err := mirror.Resolve(mirror.Selector{Classification: class, EssentialEight: ee, Version: version})
 	if err != nil {
 		return err
 	}
@@ -149,18 +183,25 @@ func cmdFetchImpl(base, out, class, ee string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("fetched %s -> %s\n", art.Name, path)
+	fmt.Printf("fetched %s (%s) -> %s\n", art.Name, versionOrLatest(version), path)
 	return nil
 }
 
 // resolveArtifact returns the mirror artifact for a selector (used to compute
 // the local cache filename after a fetch).
-func resolveArtifact(class, ee string) mirror.Artifact {
-	art, err := mirror.Resolve(mirror.Selector{Classification: class, EssentialEight: ee})
+func resolveArtifact(class, ee, version string) mirror.Artifact {
+	art, err := mirror.Resolve(mirror.Selector{Classification: class, EssentialEight: ee, Version: version})
 	if err != nil {
 		fatal(err)
 	}
 	return art
+}
+
+func versionOrLatest(v string) string {
+	if v == "" {
+		return "latest"
+	}
+	return v
 }
 
 func cmdDiff(args []string) {
@@ -203,15 +244,24 @@ func cmdMatrix(args []string) {
 		fs.Usage()
 		os.Exit(2)
 	}
-	data, err := os.ReadFile(*in)
+	controls, err := readControls(*in)
 	if err != nil {
 		fatal(err)
 	}
+	fmt.Print(render.TraceabilityMatrix(controls))
+}
+
+// readControls parses a JSON control array.
+func readControls(path string) ([]oscal.Control, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
 	var arr []oscal.Control
 	if err := json.Unmarshal(data, &arr); err != nil {
-		fatal(fmt.Errorf("parse controls array: %w", err))
+		return nil, fmt.Errorf("parse controls array: %w", err)
 	}
-	fmt.Print(render.TraceabilityMatrix(arr))
+	return arr, nil
 }
 
 func fatal(err error) {

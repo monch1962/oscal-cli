@@ -1,0 +1,79 @@
+// Package mapping evaluates cross-framework mapping rules written in Rego
+// against each ISM control. The policy decides, from a control's AU props,
+// which framework obligations it satisfies (APRA CPS 234, SOCI CIRMP, PSPF,
+// etc.). This is the "one control satisfies several frameworks" step that
+// gives the traceability matrix its meaning.
+package mapping
+
+import (
+	"context"
+	"fmt"
+	"sort"
+
+	"github.com/monch1962/oscal-cli/internal/oscal"
+	"github.com/open-policy-agent/opa/rego"
+)
+
+// Mapper holds a compiled Rego policy that maps controls to framework tags.
+type Mapper struct {
+	query rego.PreparedEvalQuery
+}
+
+// New compiles a Rego policy (the package must define a `maps[tag]` rule).
+func New(policy string) (*Mapper, error) {
+	q, err := rego.New(
+		rego.Query("data.au.mapping.maps"),
+		rego.Module("au_mapping.rego", policy),
+	).PrepareForEval(context.Background())
+	if err != nil {
+		return nil, fmt.Errorf("compile mapping policy: %w", err)
+	}
+	return &Mapper{query: q}, nil
+}
+
+// FrameworksFor evaluates the policy against one control and returns the
+// framework tags it maps to (sorted, deduplicated).
+func (m *Mapper) FrameworksFor(c oscal.Control) []string {
+	rs, err := m.query.Eval(context.Background(), rego.EvalInput(map[string]interface{}{
+		"control": controlToInput(c),
+	}))
+	if err != nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, r := range rs {
+		vals, ok := r.Expressions[0].Value.([]interface{})
+		if !ok {
+			continue
+		}
+		for _, v := range vals {
+			s, ok := v.(string)
+			if !ok || seen[s] {
+				continue
+			}
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// All evaluates the policy against every control and returns a map of
+// control ID to its framework tags.
+func (m *Mapper) All(controls []oscal.Control) map[string][]string {
+	res := make(map[string][]string, len(controls))
+	for _, c := range controls {
+		res[c.ID] = m.FrameworksFor(c)
+	}
+	return res
+}
+
+func controlToInput(c oscal.Control) map[string]interface{} {
+	props := make([]map[string]interface{}, 0, len(c.Props))
+	for _, p := range c.Props {
+		props = append(props, map[string]interface{}{"name": p.Name, "value": p.Value})
+	}
+	return map[string]interface{}{"id": c.ID, "props": props}
+}
