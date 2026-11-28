@@ -1,0 +1,109 @@
+package mirror_test
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/monch1962/oscal-cli/internal/mirror"
+)
+
+func TestResolveFilenames(t *testing.T) {
+	cases := []struct {
+		name       string
+		class      string
+		ee         string
+		wantFile   string
+		wantLegacy string
+		wantErr    bool
+	}{
+		{"protected", "PROTECTED", "", "ISM_PROTECTED-baseline-resolved-profile_catalog.json", "ISM_PROTECTED", false},
+		{"official-sensitive", "OFFICIAL:Sensitive", "", "ISM_OFFICIAL_SENSITIVE-baseline-resolved-profile_catalog.json", "ISM_OFFICIAL_SENSITIVE", false},
+		{"top-secret", "TOP_SECRET", "", "ISM_TOP_SECRET-baseline-resolved-profile_catalog.json", "ISM_TOP_SECRET", false},
+		{"non-classified", "NON_CLASSIFIED", "", "ISM_NON_CLASSIFIED-baseline-resolved-profile_catalog.json", "ISM_NON_CLASSIFIED", false},
+		{"ee-ml2", "", "ML2", "ISM_E8_ML2-baseline-resolved-profile_catalog.json", "ISM_E8_ML2", false},
+		{"unknown", "BOGUS", "", "", "", true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			art, err := mirror.Resolve(mirror.Selector{Classification: c.class, EssentialEight: c.ee})
+			if c.wantErr {
+				if err == nil {
+					t.Fatal("want error for unknown selector")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("resolve: %v", err)
+			}
+			if got := art.File; got != c.wantFile {
+				t.Errorf("file = %q, want %q", got, c.wantFile)
+			}
+			if !mirror.HasFile(art.File) {
+				t.Errorf("artifact not in manifest: %s", art.File)
+			}
+		})
+	}
+}
+
+// Fetch should download the artifact raw JSON and cache it locally.
+func TestFetchDownloadsAndCaches(t *testing.T) {
+	body := `{"catalog":{"uuid":"live","metadata":{"title":"live"},"controls":[{"id":"ism-0001","title":"x"}]}}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/main/ISM_PROTECTED-baseline-resolved-profile_catalog.json" {
+			t.Errorf("unexpected path %q", r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		w.Write([]byte(body))
+	}))
+	defer srv.Close()
+
+	out := t.TempDir()
+	art, err := mirror.Resolve(mirror.Selector{Classification: "PROTECTED"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, err := mirror.Fetch(srv.URL, art, out)
+	if err != nil {
+		t.Fatalf("fetch: %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != body {
+		t.Errorf("cached content mismatch: got %d bytes", len(data))
+	}
+	// Second fetch should hit the cache, not the server.
+	srv.Close()
+	if _, err := mirror.Fetch(srv.URL, art, out); err != nil {
+		t.Fatalf("cached re-fetch failed even after server close (should be served from cache): %v", err)
+	}
+}
+
+func TestFetchValidatesNonJSON(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("not json"))
+	}))
+	defer srv.Close()
+	out := t.TempDir()
+	art, _ := mirror.Resolve(mirror.Selector{Classification: "PROTECTED"})
+	if _, err := mirror.Fetch(srv.URL, art, out); err == nil {
+		t.Fatal("want error for invalid JSON body")
+	}
+}
+
+func TestWriteCacheRoundtrip(t *testing.T) {
+	out := t.TempDir()
+	p := filepath.Join(out, "artifact.json")
+	content := "{}"
+	if _, err := mirror.EnsureDownloaded([]byte(content), p); err != nil {
+		t.Fatalf("ensureDownloaded: %v", err)
+	}
+	if _, err := os.Stat(p); err != nil {
+		t.Fatalf("cached file not written: %v", err)
+	}
+}

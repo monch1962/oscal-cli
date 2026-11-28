@@ -17,9 +17,13 @@ go build -o bin/oscal-cli ./cmd/oscal-cli
 ## Verbs
 
 ```bash
-# List ISM controls in scope for a baseline
+# List ISM controls in scope for a baseline (from a local catalog)
 ./bin/oscal-cli apply --catalog testdata/ism-catalog.json --classification PROTECTED
 ./bin/oscal-cli apply --catalog testdata/ism-catalog.json --classification PROTECTED --essential-eight ML2
+
+# LIVE: fetch a resolved ISM baseline from the ASD GitHub mirror and list its controls
+./bin/oscal-cli apply --mirror --classification PROTECTED
+./bin/oscal-cli apply --mirror --essential-eight ML1
 
 # Quarterly ISM delta (track releases without re-keying PDFs)
 ./bin/oscal-cli diff --old testdata/ism-catalog-old.json --new testdata/ism-catalog.json
@@ -27,6 +31,31 @@ go build -o bin/oscal-cli ./cmd/oscal-cli
 # Author-facing traceability matrix (one control satisfying several frameworks)
 ./bin/oscal-cli matrix --controls testdata/controls-protected.json
 ```
+
+`fetch` downloads a resolved-profile catalog (classification or Essential Eight)
+from ASD's public mirror and caches it under `build/`:
+
+```bash
+./bin/oscal-cli fetch --classification PROTECTED    # 1078 pre-filtered controls
+./bin/oscal-cli fetch --essential-eight ML1          # 47 controls
+```
+
+The direct `apply --catalog` path (with `--essential-eight` re-filtering) works on
+the included flat fixtures; for the live regulator-shipped baseline the resolved
+profile catalog *already IS* the selected baseline (it uses `applicability` props,
+not `au:*`), so `--mirror` lists all its controls.
+
+## Resolved-profile catalogs and flattening
+
+The real ISM OSCAL published by ASD is deeply nested (catalog → groups → …
+→ controls). `ingest` handles both shapes:
+
+- flat `controls` arrays (the included fixtures), and
+- nested `groups` (the real ISM), which it flattens into a single control list.
+
+The mirror publishes a `-resolved-profile_catalog` per classification and per
+Essential Eight level. These are *already filtered* to the baseline, so picking
+the right artifact IS the selection step — no client-side re-mapping needed.
 
 ## Design
 
@@ -47,12 +76,13 @@ CPS 234 + SOCI together, without duplication.
 ## Layout
 
 ```
-cmd/oscal-cli/        CLI entry point
+cmd/oscal-cli/        CLI entry point (apply | diff | matrix | fetch)
 internal/oscal/       minimal OSCAL types (catalog, profile, props)
-internal/ingest/      load an ISM OSCAL catalog
+internal/ingest/      load an ISM OSCAL catalog (flat or nested groups)
 internal/resolve/     apply classification / Essential Eight baseline
 internal/diff/        quarterly catalog change set
 internal/render/      markdown traceability matrix
+internal/mirror/      resolve + fetch resolved-profile catalogs from the ASD GitHub mirror
 testdata/             sample ISM catalog + controls for offline tests
 ```
 

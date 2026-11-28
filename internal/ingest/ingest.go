@@ -1,4 +1,6 @@
 // Package ingest loads an ISM OSCAL catalog from a JSON file on disk or a URL.
+// It supports both the flat control shape and the real ISM's deeply nested
+// groups shape (which it flattens into a single control list).
 package ingest
 
 import (
@@ -9,15 +11,27 @@ import (
 	"github.com/monch1962/oscal-cli/internal/oscal"
 )
 
-// Catalog reads an OSCAL catalog JSON file and returns the parsed catalog.
+// Catalog reads an OSCAL catalog JSON file and returns the parsed catalog with
+// its controls flattened to a single slice, regardless of whether the source
+// used a flat `controls` array or nested `groups` (the real ISM).
 func Catalog(path string) (oscal.Catalog, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return oscal.Catalog{}, fmt.Errorf("read %s: %w", path, err)
 	}
-	var c oscal.Catalog
-	if err := json.Unmarshal(data, &c); err != nil {
-		return oscal.Catalog{}, fmt.Errorf("parse %s as OSCAL catalog: %w", path, err)
+	return CatalogFromBytes(data)
+}
+
+// CatalogFromBytes parses an OSCAL catalog document from raw JSON and flattens
+// nested groups into a single control list.
+func CatalogFromBytes(data []byte) (oscal.Catalog, error) {
+	var repr catalogRepr
+	if err := json.Unmarshal(data, &repr); err != nil {
+		return oscal.Catalog{}, fmt.Errorf("parse OSCAL catalog: %w", err)
 	}
-	return c, nil
+	return oscal.Catalog{Catalog: oscal.CatalogField{
+		UUID:     repr.Catalog.UUID,
+		Metadata: oscal.Metadata{Title: repr.Catalog.Metadata.Title, Version: repr.Catalog.Metadata.Version},
+		Controls: repr.FlattenControls(),
+	}}, nil
 }

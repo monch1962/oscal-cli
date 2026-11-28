@@ -1,0 +1,119 @@
+// Package mirror resolves and fetches the current ISM OSCAL artifacts from
+// ASD's public GitHub mirror (github.com/AustralianCyberSecurityCentre/ism-oscal).
+//
+// The mirror publishes, per classification and per Essential Eight maturity
+// level, a *resolved profile catalog*: an OSCAL catalog already filtered to
+// the controls that apply to that baseline. Picking the right artifact IS the
+// baseline selection step, so no client-side re-mapping is needed.
+package mirror
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+)
+
+// BaseBranch is the git branch the ISM mirrors live on.
+const BaseBranch = "main"
+
+// Artifact identifies one resolved-profile catalog on the mirror.
+type Artifact struct {
+	Name   string
+	File   string
+	RawURL string
+}
+
+// Selector names the baseline artifact desired.
+type Selector struct {
+	Classification string // e.g. "PROTECTED", "OFFICIAL:Sensitive", "NON_CLASSIFIED", "SECRET", "TOP_SECRET"
+	EssentialEight string // optional; "ML1" | "ML2" | "ML3"
+}
+
+// artifactName maps a classification or Essential Eight level to the mirror's
+// resolved-profile filename prefix.
+var resolvedProfiles = []Artifact{
+	{Name: "ISM (full catalog)", File: "ISM_catalog.json"},
+	{Name: "NON_CLASSIFIED", File: "ISM_NON_CLASSIFIED-baseline-resolved-profile_catalog.json"},
+	{Name: "OFFICIAL:Sensitive", File: "ISM_OFFICIAL_SENSITIVE-baseline-resolved-profile_catalog.json"},
+	{Name: "PROTECTED", File: "ISM_PROTECTED-baseline-resolved-profile_catalog.json"},
+	{Name: "SECRET", File: "ISM_SECRET-baseline-resolved-profile_catalog.json"},
+	{Name: "TOP_SECRET", File: "ISM_TOP_SECRET-baseline-resolved-profile_catalog.json"},
+	{Name: "E8 ML1", File: "ISM_E8_ML1-baseline-resolved-profile_catalog.json"},
+	{Name: "E8 ML2", File: "ISM_E8_ML2-baseline-resolved-profile_catalog.json"},
+	{Name: "E8 ML3", File: "ISM_E8_ML3-baseline-resolved-profile_catalog.json"},
+}
+
+// Resolve selects the artifact for the given selector. Only one of
+// Classification or EssentialEight should be set; if both are set,
+// Classification wins. Returns an error for an unknown selector.
+func Resolve(sel Selector) (Artifact, error) {
+	for _, a := range resolvedProfiles {
+		if sel.EssentialEight != "" {
+			match := "E8 " + sel.EssentialEight
+			if a.Name == match {
+				return a, nil
+			}
+		} else if sel.Classification != "" && a.Name == sel.Classification {
+			return a, nil
+		}
+	}
+	return Artifact{}, fmt.Errorf("no ISM OSCAL artifact for classification=%q essential-eight=%q", sel.Classification, sel.EssentialEight)
+}
+
+// HasFile reports whether the given filename is a known mirror artifact.
+func HasFile(file string) bool {
+	for _, a := range resolvedProfiles {
+		if a.File == file {
+			return true
+		}
+	}
+	return false
+}
+
+// rawURLPath returns the path on the raw mirror for the artifact on baseBranch.
+func (a Artifact) rawURLPath() string {
+	return BaseBranch + "/" + a.File
+}
+
+// Fetch downloads the artifact to the cache dir and returns the local path.
+// A second call for the same artifact returns the cached copy (no re-download).
+func Fetch(baseURL string, a Artifact, cacheDir string) (string, error) {
+	dst := filepath.Join(cacheDir, a.File)
+	if _, err := os.Stat(dst); err == nil {
+		return dst, nil
+	}
+	raw := baseURL + "/" + a.rawURLPath()
+	resp, err := http.Get(raw)
+	if err != nil {
+		return "", fmt.Errorf("fetch %s: %w", raw, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("fetch %s: HTTP %d", raw, resp.StatusCode)
+	}
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", fmt.Errorf("read %s: %w", raw, err)
+	}
+	if !json.Valid(data) {
+		return "", fmt.Errorf("fetch %s: response is not valid JSON", raw)
+	}
+	if _, err := EnsureDownloaded(data, dst); err != nil {
+		return "", err
+	}
+	return dst, nil
+}
+
+// EnsureDownloaded writes data to dst, creating parent dirs as needed.
+func EnsureDownloaded(data []byte, dst string) (string, error) {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return "", fmt.Errorf("mkdir %s: %w", filepath.Dir(dst), err)
+	}
+	if err := os.WriteFile(dst, data, 0o644); err != nil {
+		return "", fmt.Errorf("write %s: %w", dst, err)
+	}
+	return dst, nil
+}
