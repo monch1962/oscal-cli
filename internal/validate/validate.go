@@ -1,0 +1,203 @@
+// Package validate checks that an OSCAL document has the required structural
+// shape the CLI consumes and emits. It is a structural conformance check
+// against the OSCAL model fields this toolchain actually reads and writes
+// (catalog, system-security-plan): required elements present, non-empty,
+// unique where the model demands it. It is deliberately NOT a re-implementation
+// of the full NIST OSCAL JSON Schema metaschema; it validates the contract this
+// tool makes, so "oscal-cli emits OSCAL" is defensible for the shapes it
+// produces rather than an unverified marketing claim.
+package validate
+
+import (
+	"encoding/json"
+	"fmt"
+	"sort"
+
+	"github.com/monch1962/oscal-cli/internal/ingest"
+)
+
+// Result carries a conformance verdict and, when not OK, the ordered list of
+// problems found.
+type Result struct {
+	Kind     string   `json:"kind"`
+	OK       bool     `json:"ok"`
+	Problems []string `json:"problems"`
+}
+
+// Validate inspects a raw OSCAL document and reports structural problems. The
+// result is deterministic: identical inputs always yield identical problem
+// text, so the check is safe to run in CI and to diff across runs.
+func Validate(data []byte) Result {
+	res := Result{OK: true, Problems: []string{}}
+
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		res.OK = false
+		res.Problems = append(res.Problems, "document is not valid JSON")
+		return res
+	}
+
+	// Determine the OSCAL document kind from its top-level object.
+	switch {
+	case raw["catalog"] != nil:
+		res.Kind = "catalog"
+		validateCatalog(raw["catalog"], &res)
+	case raw["system-security-plan"] != nil:
+		res.Kind = "system-security-plan"
+		validateSSP(raw["system-security-plan"], &res)
+	default:
+		res.Kind = "unknown"
+		res.OK = false
+		res.Problems = append(res.Problems, "top-level object is not a known OSCAL document (need catalog or system-security-plan)")
+	}
+	return res
+}
+
+// fail appends a problem and flips the verdict.
+func fail(res *Result, format string, args ...any) {
+	res.OK = false
+	res.Problems = append(res.Problems, fmt.Sprintf(format, args...))
+}
+
+// requireString checks a field exists and is non-empty.
+func requireString(obj map[string]json.RawMessage, field, path string, res *Result) {
+	v, ok := obj[field]
+	if !ok {
+		fail(res, "%s is missing", path)
+		return
+	}
+	var s string
+	if err := json.Unmarshal(v, &s); err != nil || s == "" {
+		fail(res, "%s must be a non-empty string", path)
+	}
+}
+
+func validateCatalog(raw json.RawMessage, res *Result) {
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		fail(res, "catalog is not an object")
+		return
+	}
+	requireString(obj, "uuid", "catalog.uuid", res)
+
+	meta, ok := obj["metadata"]
+	if !ok {
+		fail(res, "catalog.metadata is missing")
+	} else {
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(meta, &m); err != nil {
+			fail(res, "catalog.metadata is not an object")
+		} else {
+			requireString(m, "title", "catalog.metadata.title", res)
+			requireString(m, "version", "catalog.metadata.version", res)
+		}
+	}
+
+	// Controls may be a flat `controls` array OR nested `groups` (or both), as
+	// the real ISM ships. Reuse the ingest layer so the validator accepts
+	// exactly the shapes the pipeline consumes.
+	cat, err := ingest.CatalogFromBytes([]byte(`{"catalog":` + string(raw) + `}`))
+	if err != nil {
+		fail(res, "catalog does not parse (controls/groups): %v", err)
+		return
+	}
+	controls := cat.Catalog.Controls
+	if len(controls) == 0 {
+		fail(res, "catalog has no controls (flat array or nested groups)")
+	}
+	seen := map[string]bool{}
+	for i, c := range controls {
+		path := fmt.Sprintf("catalog control[%d].id", i)
+		if c.ID == "" {
+			fail(res, "%s is empty", path)
+		} else if seen[c.ID] {
+			fail(res, "control id %q is a duplicate", c.ID)
+		}
+		seen[c.ID] = true
+		if c.Title == "" {
+			fail(res, "catalog control[%d] (%s).title is empty", i, c.ID)
+		}
+	}
+}
+
+func validateSSP(raw json.RawMessage, res *Result) {
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		fail(res, "system-security-plan is not an object")
+		return
+	}
+	requireString(obj, "uuid", "system-security-plan.uuid", res)
+
+	meta, ok := obj["metadata"]
+	if !ok {
+		fail(res, "system-security-plan.metadata is missing")
+	} else {
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(meta, &m); err != nil {
+			fail(res, "system-security-plan.metadata is not an object")
+		} else {
+			requireString(m, "title", "system-security-plan.metadata.title", res)
+			requireString(m, "version", "system-security-plan.metadata.version", res)
+		}
+	}
+
+	imp, ok := obj["import-profile"]
+	if !ok {
+		fail(res, "system-security-plan.import-profile is missing")
+	} else {
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(imp, &m); err != nil {
+			fail(res, "system-security-plan.import-profile is not an object")
+		} else {
+			requireString(m, "href", "system-security-plan.import-profile.href", res)
+		}
+	}
+
+	ci, ok := obj["control-implementation"]
+	if !ok {
+		fail(res, "system-security-plan.control-implementation is missing")
+		return
+	}
+	var cim map[string]json.RawMessage
+	if err := json.Unmarshal(ci, &cim); err != nil {
+		fail(res, "system-security-plan.control-implementation is not an object")
+		return
+	}
+	reqsRaw, ok := cim["implemented-requirements"]
+	if !ok {
+		fail(res, "system-security-plan.control-implementation.implemented-requirements is missing")
+		return
+	}
+	var reqs []map[string]json.RawMessage
+	if err := json.Unmarshal(reqsRaw, &reqs); err != nil {
+		fail(res, "system-security-plan.control-implementation.implemented-requirements is not an array")
+		return
+	}
+	if len(reqs) == 0 {
+		fail(res, "system-security-plan.control-implementation.implemented-requirements is empty")
+		return
+	}
+	for i, r := range reqs {
+		requireString(r, "control-id", fmt.Sprintf("implemented-requirements[%d].control-id", i), res)
+		requireString(r, "description", fmt.Sprintf("implemented-requirements[%d].description", i), res)
+	}
+}
+
+// ProblemsText renders the problems as stable, sorted lines (empty means OK).
+func ProblemsText(res Result) (string, error) {
+	if res.OK {
+		return "", nil
+	}
+	sorted := append([]string(nil), res.Problems...)
+	sort.Strings(sorted)
+	var out string
+	for _, p := range sorted {
+		out += p + "\n"
+	}
+	return out, nil
+}
+
+// ProblemsJSON renders the full result as indented JSON.
+func ProblemsJSON(res Result) ([]byte, error) {
+	return json.MarshalIndent(res, "", "  ")
+}

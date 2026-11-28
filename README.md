@@ -42,6 +42,10 @@ go build -o bin/oscal-cli ./cmd/oscal-cli
   --system meridian-prod --title "Meridian Core Banking" \
   --version 1.1 --profile "#ISM_PROTECTED"
 
+# Structural conformance check on a catalog or plan (missing/duplicate elements -> non-zero exit)
+./bin/oscal-cli validate --file build/live/ISM_catalog.json
+./bin/oscal-cli validate --file /tmp/meridian-plan.json
+
 # Machine-readable output (pipe into GRC tooling, CI, dashboards)
 ./bin/oscal-cli apply  --catalog testdata/ism-catalog.json --classification PROTECTED --format json
 ./bin/oscal-cli diff   --old testdata/ism-catalog-old.json --new testdata/ism-catalog.json --format json
@@ -58,7 +62,10 @@ markdown summary in `text` mode), closing the catalog -> profile -> SSP spine:
 it turns an in-scope control list into `implemented-requirements`, carrying each
 control's AU props. The output is deterministic (stable UUIDs), so a plan can be
 checksummed and diffed across revisions. It produces a *description*, never an
-assertion of satisfaction. The `map --format json` output adds a `mapped_frameworks` array
+assertion of satisfaction. `validate` runs a structural conformance check on a
+catalog or ssp document (required elements present and non-empty, control IDs
+unique), accepting both the flat `controls` shape and the real ISM's nested
+`groups`; it exits non-zero on any problem, so it can gate CI. The `map --format json` output adds a `mapped_frameworks` array
 per control showing which frameworks it satisfies, and `diff --format json`
 emits the added/removed/changed id lists plus counts, so the quarterly ISM delta
 can be consumed by automation rather than read from a terminal.

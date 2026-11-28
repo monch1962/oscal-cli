@@ -31,6 +31,7 @@ import (
 	"github.com/monch1962/oscal-cli/internal/render"
 	"github.com/monch1962/oscal-cli/internal/resolve"
 	"github.com/monch1962/oscal-cli/internal/ssp"
+	"github.com/monch1962/oscal-cli/internal/validate"
 )
 
 func main() {
@@ -49,6 +50,8 @@ func main() {
 		cmdSSP(os.Args[2:])
 	case "map":
 		cmdMap(os.Args[2:])
+	case "validate":
+		cmdValidate(os.Args[2:])
 	case "fetch":
 		cmdFetch(os.Args[2:])
 	case "help", "-h", "--help":
@@ -71,7 +74,8 @@ Usage:
   oscal-cli map      --controls FILE --policy FILE [--format text|json|csv]
    oscal-cli ssp      --controls FILE --system NAME [--title T] [--version V]
                       [--profile HREF] [--format text|json]
-   oscal-cli fetch    --classification C [--essential-eight ML]
+   oscal-cli fetch   --classification C [--essential-eight ML]
+    oscal-cli validate --file FILE [--format text|json]
    oscal-cli help
 
 Verbs:
@@ -81,6 +85,7 @@ Verbs:
   map      evaluate a Rego overlay policy and render the matrix with mapped frameworks
   ssp      emit an OSCAL System Security Plan from a control inventory
   fetch    download a resolved ISM catalog from the ASD GitHub mirror
+  validate structural conformance check on an OSCAL catalog or SSP
 
 Formats:
   text     human-readable (default)
@@ -343,6 +348,41 @@ func cmdSSP(args []string) {
 		fatal(err)
 	}
 	fmt.Print(out)
+}
+
+func cmdValidate(args []string) {
+	fs := flag.NewFlagSet("validate", flag.ExitOnError)
+	in := fs.String("file", "", "path to an OSCAL document (catalog or system-security-plan JSON)")
+	format := fs.String("format", "text", "output format: text | json")
+	fs.Parse(args)
+
+	if *in == "" {
+		fs.Usage()
+		os.Exit(2)
+	}
+	data, err := os.ReadFile(*in)
+	if err != nil {
+		fatal(err)
+	}
+	res := validate.Validate(data)
+	if *format == "json" {
+		out, err := validate.ProblemsJSON(res)
+		if err != nil {
+			fatal(err)
+		}
+		fmt.Println(string(out))
+	} else {
+		if res.OK {
+			fmt.Printf("ok: %s is a conformant %s document\n", *in, res.Kind)
+			return
+		}
+		text, err := validate.ProblemsText(res)
+		if err != nil {
+			fatal(err)
+		}
+		fmt.Fprintf(os.Stderr, "%s is NOT a conformant %s document:\n%s", *in, res.Kind, text)
+		os.Exit(1)
+	}
 }
 
 // readControls parses a JSON control array.
