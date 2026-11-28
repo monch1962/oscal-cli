@@ -20,6 +20,8 @@ want tested.
 6. [06 · Worked example: Meridian Mutual Bank](06-worked-example-meridian-mutual.md):
    a concrete ADI, PROTECTED data, E8 ML2, under ISM + CPS 234 + SOCI + PSPF,
    rendered as a live traceability matrix.
+7. [07 · Who owns the cross-walk](07-crosswalk-ownership.md): the governance
+   answer to the gap the ADR flagged, a named owner + versioned review cadence.
 
 ## Run the demo first (2 minutes)
 

@@ -16,7 +16,8 @@ need their own control worlds? Where would the one-spine model actually break?
 The tool makes the mapping visible and versioned. The judgement that "ISM
 control X satisfies CPS 234 area 5" is real, on-going work. Who owns that? What
 cadence should track the quarterly ISM changes, and where does regulator feedback
-from ASD's ISM feedback form feed back into the map?
+from ASD's ISM feedback form feed back into the map? A proposed answer is in
+`07-crosswalk-ownership.md`, challenge it.
 
 ## 3. Is OSCAL JSON the right interchange, or do the vendor formats come first?
 

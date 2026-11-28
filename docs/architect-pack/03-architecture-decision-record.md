@@ -46,9 +46,10 @@ loop human (IRAP → authorising officer).
 - **Good:** ISM quarterly tracking becomes a diff; gap analysis uses the resolved
   profiles; cross-framework traceability is computed, not authored twice.
 - **Good:** the architecture is regulator-aligned and cheap to start.
-- **Bad / needs managing:** the ISM <-> PSPF/APRA/SOCI cross-walk is real on-going
+- the ISM <-> PSPF/APRA/SOCI cross-walk is real on-going
   judgement. It needs an owner, a versioned review cadence, and a place for
-  regulator feedback (ASD runs an ISM feedback form; use it).
+  regulator feedback (ASD runs an ISM feedback form; use it). See
+  `07-crosswalk-ownership.md` for the proposed owner/cadence/feedback process.
 - **Bad / needs managing:** OSCAL does not automate the authorising-officer
   decision. We must not present it as doing so.
 - **Risks to revisit:** if ASD ever stopped shipping the ISM first-class in OSCAL
