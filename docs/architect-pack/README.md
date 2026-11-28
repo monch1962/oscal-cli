@@ -5,6 +5,22 @@ feedback. The tool is a working seed (`oscal-cli`), and these documents frame wh
 it is, what it deliberately is not, the decision it encodes, and the questions we
 want tested.
 
+### Contents
+
+1. [01 · Reference architecture](01-reference-architecture.md): one OSCAL
+   spine, N Australian overlays.
+2. [02 · What OSCAL does and does not do](02-what-oscal-does-and-does-not-do.md):
+   pre-empts the "OSCAL can't automate the assessment" pushback.
+3. [03 · Architecture decision record](03-architecture-decision-record.md): the
+   spine + overlays decision, its status, and its open questions.
+4. [04 · Narrative: the Australian compliance spine](04-narrative-australian-compliance-spine.md):
+   external-facing story in plain voice.
+5. [05 · Questions for the architect review](05-architect-questions.md): the
+   points we want challenged, not agreed with.
+6. [06 · Worked example: Meridian Mutual Bank](06-worked-example-meridian-mutual.md):
+   a concrete ADI, PROTECTED data, E8 ML2, under ISM + CPS 234 + SOCI + PSPF,
+   rendered as a live traceability matrix.
+
 ## Run the demo first (2 minutes)
 
 ```bash
