@@ -1,0 +1,74 @@
+// Package oscal defines the minimal NIST OSCAL types the CLI consumes and
+// emits: catalog (the ISM), profile, resolved-profile, and the AU props.
+package oscal
+
+// Catalog is the top-level OSCAL document holding controls.
+type Catalog struct {
+	Catalog CatalogField `json:"catalog"`
+}
+
+// CatalogField carries controls and metadata.
+type CatalogField struct {
+	UUID     string    `json:"uuid"`
+	Metadata Metadata  `json:"metadata"`
+	Controls []Control `json:"controls"`
+}
+
+// Metadata is the document title/version block.
+type Metadata struct {
+	Title   string `json:"title"`
+	Version string `json:"version"`
+}
+
+// Control is a single security control with an id, title, and props.
+type Control struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Props []Prop `json:"props"`
+}
+
+// Prop is a name/value attribute (with optional ns) carrying AU-specific tags.
+type Prop struct {
+	Name  string `json:"name"`
+	NSU   string `json:"ns,omitempty"`
+	Value string `json:"value"`
+}
+
+// Prop returns the value of the named prop, or "" if absent.
+func (c Control) Prop(name string) string {
+	for _, p := range c.Props {
+		if p.Name == name {
+			return p.Value
+		}
+	}
+	return ""
+}
+
+// PropsValues returns every value of the named prop (preserving order),
+// for multi-valued props such as au:regulator.
+func (c Control) PropsValues(name string) []string {
+	var out []string
+	for _, p := range c.Props {
+		if p.Name == name {
+			out = append(out, p.Value)
+		}
+	}
+	return out
+}
+
+// Profile is an OSCAL profile that imports a baseline and selects controls.
+type Profile struct {
+	Profile ProfileField `json:"profile"`
+}
+
+// ProfileField holds the imports (which baseline + include selector).
+type ProfileField struct {
+	UUID    string   `json:"uuid"`
+	Imports []Import `json:"imports"`
+}
+
+// Import references a baseline catalog/profile and an include-all selector.
+type Import struct {
+	Href    string `json:"href"`
+	Include string `json:"-"`
+}
