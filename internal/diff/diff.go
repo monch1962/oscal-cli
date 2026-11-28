@@ -4,6 +4,7 @@
 package diff
 
 import (
+	"encoding/json"
 	"reflect"
 
 	"github.com/monch1962/oscal-cli/internal/oscal"
@@ -54,4 +55,26 @@ func Catalog(oldC, newC oscal.Catalog) Result {
 // controlContent normalises a control for change detection: id, title, props.
 func controlContent(c oscal.Control) oscal.Control {
 	return c
+}
+
+// ResultJSON renders a change set as a machine-readable JSON document: the
+// added/removed/changed id lists plus counts.
+func ResultJSON(res Result) ([]byte, error) {
+	return json.MarshalIndent(struct {
+		Added        []string `json:"added"`
+		Removed      []string `json:"removed"`
+		Changed      []string `json:"changed"`
+		AddedCount   int      `json:"added_count"`
+		RemovedCount int      `json:"removed_count"`
+		ChangedCount int      `json:"changed_count"`
+		Total        int      `json:"total"`
+	}{
+		Added:        res.Added,
+		Removed:      res.Removed,
+		Changed:      res.Changed,
+		AddedCount:   len(res.Added),
+		RemovedCount: len(res.Removed),
+		ChangedCount: len(res.Changed),
+		Total:        len(res.Added) + len(res.Removed) + len(res.Changed),
+	}, "", "  ")
 }

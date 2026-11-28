@@ -5,11 +5,11 @@
 //
 // Verbs:
 //
-//	apply   --catalog FILE --classification C [--essential-eight ML]    list in-scope controls
+//	apply   --catalog FILE --classification C [--essential-eight ML] [--format text|json]
 //	apply   --mirror --classification C                                 fetch + list from the live ISM mirror
-//	diff    --old FILE --new FILE                                       control-level ISM delta
-//	matrix  --controls FILE                                             render traceability matrix
-//	map     --controls FILE --policy FILE                               evaluate Rego overlay policy, render matrix w/ frameworks
+//	diff    --old FILE --new FILE [--format text|json]                  control-level ISM delta
+//	matrix  --controls FILE [--format text|json|csv]                    render traceability matrix
+//	map     --controls FILE --policy FILE [--format text|json|csv]      evaluate Rego overlay policy, render matrix w/ frameworks
 //	fetch   --classification C [--essential-eight ML] [--out DIR] [--base URL]
 //	                                                                     download a resolved ISM catalog
 //
@@ -61,11 +61,11 @@ func usage() {
 	fmt.Fprint(os.Stderr, `oscal-cli — OSCAL-for-Australia demo toolchain
 
 Usage:
-  oscal-cli apply  --catalog FILE --classification C [--essential-eight ML]
-  oscal-cli apply  --mirror --classification C [--essential-eight ML]
-  oscal-cli diff   --old FILE --new FILE
-  oscal-cli matrix --controls FILE
-  oscal-cli map    --controls FILE --policy FILE
+  oscal-cli apply  --catalog FILE --classification C [--essential-eight ML] [--format text|json]
+  oscal-cli apply  --mirror --classification C [--essential-eight ML] [--format text|json]
+  oscal-cli diff   --old FILE --new FILE [--format text|json]
+  oscal-cli matrix --controls FILE [--format text|json|csv]
+  oscal-cli map    --controls FILE --policy FILE [--format text|json|csv]
   oscal-cli fetch  --classification C [--essential-eight ML]
   oscal-cli help
 
@@ -75,6 +75,11 @@ Verbs:
   matrix   render a markdown traceability matrix for in-scope controls
   map      evaluate a Rego overlay policy and render the matrix with mapped frameworks
   fetch    download a resolved ISM catalog from the ASD GitHub mirror
+
+Formats:
+  text     human-readable (default)
+  json     machine-readable; pipe into GRC tooling, CI and dashboards
+  csv      RFC-4180 rows (matrix and map only)
 `)
 }
 
@@ -90,6 +95,7 @@ func cmdApply(args []string) {
 	out := fs.String("out", filepath.Join("build", "ism"), "cache dir for --mirror downloads")
 	class := fs.String("classification", "", "target classification (e.g. PROTECTED)")
 	ee := fs.String("essential-eight", "", "target Essential Eight level (e.g. ML2)")
+	format := fs.String("format", "text", "output format: text | json")
 	fs.Parse(args)
 
 	if *class == "" && *ee == "" {
@@ -117,16 +123,49 @@ func cmdApply(args []string) {
 	if err != nil {
 		fatal(err)
 	}
+	var controls []oscal.Control
 	if mirrorResolved {
 		// The fetched artifact already IS the baseline; list all its controls.
-		for _, c := range cat.Catalog.Controls {
-			fmt.Printf("%s	%s\n", c.ID, c.Title)
+		controls = cat.Catalog.Controls
+	} else {
+		sel := resolve.Selector{Classification: *class, EssentialEight: *ee}
+		controls = resolve.Apply(cat, sel)
+	}
+	emitControlList(controls, *format)
+}
+
+// emitControlList prints in-scope controls as tab-separated text or JSON.
+func emitControlList(controls []oscal.Control, format string) {
+	if format == "json" {
+		data, err := render.ControlsJSON(controls)
+		if err != nil {
+			fatal(err)
 		}
+		fmt.Println(string(data))
 		return
 	}
-	sel := resolve.Selector{Classification: *class, EssentialEight: *ee}
-	for _, c := range resolve.Apply(cat, sel) {
-		fmt.Printf("%s	%s\n", c.ID, c.Title)
+	for _, c := range controls {
+		fmt.Printf("%s\t%s\n", c.ID, c.Title)
+	}
+}
+
+// emitTraceabilityMatrix prints rows as markdown text, JSON, or CSV.
+func emitTraceabilityMatrix(controls []oscal.Control, frameworks map[string][]string, format string) {
+	switch format {
+	case "json":
+		data, err := render.MatrixJSON(controls, frameworks)
+		if err != nil {
+			fatal(err)
+		}
+		fmt.Println(string(data))
+	case "csv":
+		fmt.Print(render.MatrixCSV(controls, frameworks))
+	default:
+		if frameworks == nil {
+			fmt.Print(render.TraceabilityMatrix(controls))
+		} else {
+			fmt.Print(render.MappedTraceabilityMatrix(controls, frameworks))
+		}
 	}
 }
 
@@ -134,6 +173,7 @@ func cmdMap(args []string) {
 	fs := flag.NewFlagSet("map", flag.ExitOnError)
 	in := fs.String("controls", "", "path to controls JSON (a control array)")
 	policy := fs.String("policy", "", "path to Rego mapping policy")
+	format := fs.String("format", "text", "output format: text | json | csv")
 	fs.Parse(args)
 
 	if *in == "" || *policy == "" {
@@ -153,7 +193,7 @@ func cmdMap(args []string) {
 		fatal(err)
 	}
 	frameworks := m.All(controls)
-	fmt.Print(render.MappedTraceabilityMatrix(controls, frameworks))
+	emitTraceabilityMatrix(controls, frameworks, *format)
 }
 
 func cmdFetch(args []string) {
@@ -208,6 +248,7 @@ func cmdDiff(args []string) {
 	fs := flag.NewFlagSet("diff", flag.ExitOnError)
 	oldP := fs.String("old", "", "old ISM catalog JSON")
 	newP := fs.String("new", "", "new ISM catalog JSON")
+	format := fs.String("format", "text", "output format: text | json")
 	fs.Parse(args)
 
 	if *oldP == "" || *newP == "" {
@@ -223,6 +264,14 @@ func cmdDiff(args []string) {
 		fatal(err)
 	}
 	res := diff.Catalog(oldC, newC)
+	if *format == "json" {
+		data, err := diff.ResultJSON(res)
+		if err != nil {
+			fatal(err)
+		}
+		fmt.Println(string(data))
+		return
+	}
 	fmt.Printf("added: %d, removed: %d, changed: %d\n", len(res.Added), len(res.Removed), len(res.Changed))
 	for _, id := range res.Added {
 		fmt.Printf("  + %s\n", id)
@@ -238,6 +287,7 @@ func cmdDiff(args []string) {
 func cmdMatrix(args []string) {
 	fs := flag.NewFlagSet("matrix", flag.ExitOnError)
 	in := fs.String("controls", "", "path to controls JSON (a control array)")
+	format := fs.String("format", "text", "output format: text | json | csv")
 	fs.Parse(args)
 
 	if *in == "" {
@@ -248,7 +298,7 @@ func cmdMatrix(args []string) {
 	if err != nil {
 		fatal(err)
 	}
-	fmt.Print(render.TraceabilityMatrix(controls))
+	emitTraceabilityMatrix(controls, nil, *format)
 }
 
 // readControls parses a JSON control array.

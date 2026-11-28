@@ -36,7 +36,22 @@ go build -o bin/oscal-cli ./cmd/oscal-cli
 
 # Author-facing traceability matrix (one control satisfying several frameworks)
 ./bin/oscal-cli matrix --controls testdata/controls-protected.json
+
+# Machine-readable output (pipe into GRC tooling, CI, dashboards)
+./bin/oscal-cli apply  --catalog testdata/ism-catalog.json --classification PROTECTED --format json
+./bin/oscal-cli diff   --old testdata/ism-catalog-old.json --new testdata/ism-catalog.json --format json
+./bin/oscal-cli matrix --controls testdata/controls-protected.json --format json
+./bin/oscal-cli matrix --controls testdata/controls-protected.json --format csv
+./bin/oscal-cli map    --controls testdata/controls-protected.json --policy data/au_mapping.rego --format json
+./bin/oscal-cli map    --controls testdata/controls-protected.json --policy data/au_mapping.rego --format csv
 ```
+
+Every verb supports `--format text` (default, human-readable) and `--format json`
+(machine-readable). `matrix` and `map` additionally support `--format csv`
+(RFC-4180 rows). The `map --format json` output adds a `mapped_frameworks` array
+per control showing which frameworks it satisfies, and `diff --format json`
+emits the added/removed/changed id lists plus counts, so the quarterly ISM delta
+can be consumed by automation rather than read from a terminal.
 
 `fetch` downloads a resolved-profile catalog (classification or Essential Eight)
 from ASD's public mirror and caches it under `build/<version>/` (`build/` = latest):
@@ -83,12 +98,12 @@ CPS 234 + SOCI together, without duplication.
 ## Layout
 
 ```
-cmd/oscal-cli/        CLI entry point (apply | diff | matrix | fetch)
+cmd/oscal-cli/        CLI entry point (apply | diff | matrix | map | fetch)
 internal/oscal/       minimal OSCAL types (catalog, profile, props)
 internal/ingest/      load an ISM OSCAL catalog (flat or nested groups)
 internal/resolve/     apply classification / Essential Eight baseline
 internal/diff/        quarterly catalog change set
-internal/render/      markdown traceability matrix
+internal/render/      traceability matrix (markdown text, JSON, CSV) + machine output
 internal/mirror/      resolve + fetch resolved-profile catalogs from the ASD GitHub mirror
 testdata/             sample ISM catalog + controls for offline tests
 ```
