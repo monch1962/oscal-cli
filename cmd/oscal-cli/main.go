@@ -30,6 +30,7 @@ import (
 	"github.com/monch1962/oscal-cli/internal/oscal"
 	"github.com/monch1962/oscal-cli/internal/render"
 	"github.com/monch1962/oscal-cli/internal/resolve"
+	"github.com/monch1962/oscal-cli/internal/ssp"
 )
 
 func main() {
@@ -44,6 +45,8 @@ func main() {
 		cmdDiff(os.Args[2:])
 	case "matrix":
 		cmdMatrix(os.Args[2:])
+	case "ssp":
+		cmdSSP(os.Args[2:])
 	case "map":
 		cmdMap(os.Args[2:])
 	case "fetch":
@@ -65,15 +68,18 @@ Usage:
   oscal-cli apply  --mirror --classification C [--essential-eight ML] [--format text|json]
   oscal-cli diff   --old FILE --new FILE [--format text|json]
   oscal-cli matrix --controls FILE [--format text|json|csv]
-  oscal-cli map    --controls FILE --policy FILE [--format text|json|csv]
-  oscal-cli fetch  --classification C [--essential-eight ML]
-  oscal-cli help
+  oscal-cli map      --controls FILE --policy FILE [--format text|json|csv]
+   oscal-cli ssp      --controls FILE --system NAME [--title T] [--version V]
+                      [--profile HREF] [--format text|json]
+   oscal-cli fetch    --classification C [--essential-eight ML]
+   oscal-cli help
 
 Verbs:
   apply    list the ISM controls in a catalog (or the live mirror) in scope for a baseline
   diff     control-level change set between two ISM catalog releases
   matrix   render a markdown traceability matrix for in-scope controls
   map      evaluate a Rego overlay policy and render the matrix with mapped frameworks
+  ssp      emit an OSCAL System Security Plan from a control inventory
   fetch    download a resolved ISM catalog from the ASD GitHub mirror
 
 Formats:
@@ -299,6 +305,44 @@ func cmdMatrix(args []string) {
 		fatal(err)
 	}
 	emitTraceabilityMatrix(controls, nil, *format)
+}
+
+func cmdSSP(args []string) {
+	fs := flag.NewFlagSet("ssp", flag.ExitOnError)
+	in := fs.String("controls", "", "path to controls JSON (a control array)")
+	system := fs.String("system", "", "system identifier for the plan (required)")
+	title := fs.String("title", "", "plan title (defaults to the system id)")
+	version := fs.String("version", "", "plan version (default 1.0)")
+	profile := fs.String("profile", "", "href of the resolved baseline profile")
+	format := fs.String("format", "text", "output format: text | json")
+	fs.Parse(args)
+
+	if *in == "" || *system == "" {
+		fs.Usage()
+		os.Exit(2)
+	}
+	controls, err := readControls(*in)
+	if err != nil {
+		fatal(err)
+	}
+	data, err := ssp.Build(controls, ssp.Options{
+		SystemID: *system,
+		Title:    *title,
+		Version:  *version,
+		Profile:  *profile,
+	})
+	if err != nil {
+		fatal(err)
+	}
+	if *format == "json" {
+		fmt.Println(string(data))
+		return
+	}
+	out, err := ssp.Text(data)
+	if err != nil {
+		fatal(err)
+	}
+	fmt.Print(out)
 }
 
 // readControls parses a JSON control array.
