@@ -22,8 +22,7 @@ func TraceabilityMatrix(controls []oscal.Control) string {
 		return b.String()
 	}
 	// Stable order by control id.
-	sorted := append([]oscal.Control(nil), controls...)
-	sort.Slice(sorted, func(i, j int) bool { return sorted[i].ID < sorted[j].ID })
+	sorted := sortedByID(controls)
 
 	for _, c := range sorted {
 		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s |\n",
@@ -43,4 +42,12 @@ func orDash(s string) string {
 		return "—"
 	}
 	return s
+}
+
+// sortedByID returns a copy of controls ordered by ID (stable, no mutation of
+// the caller's slice). Several renderers need this, so it lives here once.
+func sortedByID(controls []oscal.Control) []oscal.Control {
+	sorted := append([]oscal.Control(nil), controls...)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].ID < sorted[j].ID })
+	return sorted
 }

@@ -67,10 +67,8 @@ func MatrixCSV(controls []oscal.Control, frameworks map[string][]string) string 
 }
 
 func matrixRows(controls []oscal.Control, frameworks map[string][]string) []Row {
-	sorted := append([]oscal.Control(nil), controls...)
-	sort.Slice(sorted, func(i, j int) bool { return sorted[i].ID < sorted[j].ID })
-	rows := make([]Row, 0, len(sorted))
-	for _, c := range sorted {
+	rows := make([]Row, 0, len(controls))
+	for _, c := range sortedByID(controls) {
 		fw := frameworks[c.ID]
 		if fw == nil {
 			fw = []string{}

@@ -45,16 +45,11 @@ func Catalog(oldC, newC oscal.Catalog) Result {
 		if !ok {
 			continue
 		}
-		if !reflect.DeepEqual(controlContent(oldM[id]), controlContent(nc)) {
+		if !reflect.DeepEqual(oldM[id], nc) {
 			res.Changed = append(res.Changed, id)
 		}
 	}
 	return res
-}
-
-// controlContent normalises a control for change detection: id, title, props.
-func controlContent(c oscal.Control) oscal.Control {
-	return c
 }
 
 // ResultJSON renders a change set as a machine-readable JSON document: the

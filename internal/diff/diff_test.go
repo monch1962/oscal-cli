@@ -7,14 +7,6 @@ import (
 	"github.com/monch1962/oscal-cli/internal/oscal"
 )
 
-func controls(ids ...string) []oscal.Control {
-	out := make([]oscal.Control, 0, len(ids))
-	for range ids {
-		out = append(out, oscal.Control{})
-	}
-	return out
-}
-
 func TestDiffDetectsAddedRemovedChanged(t *testing.T) {
 	oldCat := oscal.Catalog{Catalog: oscal.CatalogField{Controls: []oscal.Control{
 		{ID: "ism-a", Title: "one"},

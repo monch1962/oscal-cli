@@ -57,7 +57,7 @@ func TestFetchDownloadsAndCaches(t *testing.T) {
 			http.NotFound(w, r)
 			return
 		}
-		w.Write([]byte(body))
+		_, _ = w.Write([]byte(body))
 	}))
 	defer srv.Close()
 
@@ -86,7 +86,7 @@ func TestFetchDownloadsAndCaches(t *testing.T) {
 
 func TestFetchValidatesNonJSON(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte("not json"))
+		_, _ = w.Write([]byte("not json"))
 	}))
 	defer srv.Close()
 	out := t.TempDir()

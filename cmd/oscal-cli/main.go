@@ -156,11 +156,7 @@ func cmdApply(args []string) {
 // emitControlList prints in-scope controls as tab-separated text or JSON.
 func emitControlList(controls []oscal.Control, format string) {
 	if format == "json" {
-		data, err := render.ControlsJSON(controls)
-		if err != nil {
-			fatal(err)
-		}
-		fmt.Println(string(data))
+		printJSON(render.ControlsJSON(controls))
 		return
 	}
 	for _, c := range controls {
@@ -172,11 +168,7 @@ func emitControlList(controls []oscal.Control, format string) {
 func emitTraceabilityMatrix(controls []oscal.Control, frameworks map[string][]string, format string) {
 	switch format {
 	case "json":
-		data, err := render.MatrixJSON(controls, frameworks)
-		if err != nil {
-			fatal(err)
-		}
-		fmt.Println(string(data))
+		printJSON(render.MatrixJSON(controls, frameworks))
 	case "csv":
 		fmt.Print(render.MatrixCSV(controls, frameworks))
 	default:
@@ -284,11 +276,7 @@ func cmdDiff(args []string) {
 	}
 	res := diff.Catalog(oldC, newC)
 	if *format == "json" {
-		data, err := diff.ResultJSON(res)
-		if err != nil {
-			fatal(err)
-		}
-		fmt.Println(string(data))
+		printJSON(diff.ResultJSON(res))
 		return
 	}
 	fmt.Printf("added: %d, removed: %d, changed: %d\n", len(res.Added), len(res.Removed), len(res.Changed))
@@ -344,12 +332,12 @@ func cmdSSP(args []string) {
 		Version:  *version,
 		Profile:  *profile,
 	})
+	if *format == "json" {
+		printJSON(data, err)
+		return
+	}
 	if err != nil {
 		fatal(err)
-	}
-	if *format == "json" {
-		fmt.Println(string(data))
-		return
 	}
 	out, err := ssp.Text(data)
 	if err != nil {
@@ -368,25 +356,15 @@ func cmdValidate(args []string) {
 		fs.Usage()
 		os.Exit(2)
 	}
-	// Accept a path of "-" for stdin so oscal-cli can pipe between verbs
+	// A path of "-" reads stdin, so oscal-cli can pipe between verbs
 	// (e.g. legacy --format controls | ssp --controls - | validate --file -).
-	var data []byte
-	var err error
-	if *in == "-" {
-		data, err = io.ReadAll(os.Stdin)
-	} else {
-		data, err = os.ReadFile(*in)
-	}
+	data, err := readInput(*in)
 	if err != nil {
 		fatal(err)
 	}
 	res := validate.Validate(data)
 	if *format == "json" {
-		out, err := validate.ProblemsJSON(res)
-		if err != nil {
-			fatal(err)
-		}
-		fmt.Println(string(out))
+		printJSON(validate.ProblemsJSON(res))
 	} else {
 		if res.OK {
 			fmt.Printf("ok: %s is a conformant %s document\n", *in, res.Kind)
@@ -464,16 +442,28 @@ func orFull(s string) string {
 	return s
 }
 
-// readControls parses a JSON control array. A path of "-" reads stdin, so
-// oscal-cli can pipe between verbs (e.g. legacy --format controls | ssp --controls -).
-func readControls(path string) ([]oscal.Control, error) {
-	var data []byte
-	var err error
+// readInput reads a path, or stdin when path is "-" (so oscal-cli can pipe
+// between verbs, e.g. legacy --format controls | ssp --controls -).
+func readInput(path string) ([]byte, error) {
 	if path == "-" {
-		data, err = io.ReadAll(os.Stdin)
-	} else {
-		data, err = os.ReadFile(path)
+		return io.ReadAll(os.Stdin)
 	}
+	return os.ReadFile(path)
+}
+
+// printJSON writes indented JSON to stdout, exiting on any marshal error. It
+// centralises the repeated "render something, then print it" tail so each
+// verb ends in one line instead of four.
+func printJSON(data []byte, err error) {
+	if err != nil {
+		fatal(err)
+	}
+	fmt.Println(string(data))
+}
+
+// readControls parses a JSON control array. A path of "-" reads stdin.
+func readControls(path string) ([]oscal.Control, error) {
+	data, err := readInput(path)
 	if err != nil {
 		return nil, err
 	}

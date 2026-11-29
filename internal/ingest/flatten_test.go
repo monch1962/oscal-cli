@@ -33,7 +33,7 @@ const nestedCatalogJSON = `{
 }`
 
 func TestReadNestedGroupsAndFlatten(t *testing.T) {
-	var raw nestedEnvelope
+	var raw catalogRepr
 	if err := json.Unmarshal([]byte(nestedCatalogJSON), &raw); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}

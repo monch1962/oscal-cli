@@ -2,7 +2,6 @@ package render
 
 import (
 	"fmt"
-	"sort"
 	"strings"
 
 	"github.com/monch1962/oscal-cli/internal/oscal"
@@ -16,8 +15,7 @@ func MappedTraceabilityMatrix(controls []oscal.Control, frameworks map[string][]
 	b.WriteString("| Control | Title | Classification | Regulators | Mapped frameworks |\n")
 	b.WriteString("|---|---|---|---|---|\n")
 
-	sorted := append([]oscal.Control(nil), controls...)
-	sort.Slice(sorted, func(i, j int) bool { return sorted[i].ID < sorted[j].ID })
+	sorted := sortedByID(controls)
 
 	for _, c := range sorted {
 		tags := frameworks[c.ID]

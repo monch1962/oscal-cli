@@ -72,6 +72,24 @@ func requireString(obj map[string]json.RawMessage, field, path string, res *Resu
 	}
 }
 
+// requireMetadata validates that obj[field] is an object with non-empty
+// `title` and `version`. Both the catalog and the system-security-plan carry a
+// metadata block that must satisfy this, so the check is shared.
+func requireMetadata(obj map[string]json.RawMessage, field, path string, res *Result) {
+	raw, ok := obj[field]
+	if !ok {
+		fail(res, "%s is missing", path)
+		return
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &m); err != nil {
+		fail(res, "%s is not an object", path)
+		return
+	}
+	requireString(m, "title", path+".title", res)
+	requireString(m, "version", path+".version", res)
+}
+
 func validateCatalog(raw json.RawMessage, res *Result) {
 	var obj map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &obj); err != nil {
@@ -79,19 +97,7 @@ func validateCatalog(raw json.RawMessage, res *Result) {
 		return
 	}
 	requireString(obj, "uuid", "catalog.uuid", res)
-
-	meta, ok := obj["metadata"]
-	if !ok {
-		fail(res, "catalog.metadata is missing")
-	} else {
-		var m map[string]json.RawMessage
-		if err := json.Unmarshal(meta, &m); err != nil {
-			fail(res, "catalog.metadata is not an object")
-		} else {
-			requireString(m, "title", "catalog.metadata.title", res)
-			requireString(m, "version", "catalog.metadata.version", res)
-		}
-	}
+	requireMetadata(obj, "metadata", "catalog.metadata", res)
 
 	// Controls may be a flat `controls` array OR nested `groups` (or both), as
 	// the real ISM ships. Reuse the ingest layer so the validator accepts
@@ -127,19 +133,7 @@ func validateSSP(raw json.RawMessage, res *Result) {
 		return
 	}
 	requireString(obj, "uuid", "system-security-plan.uuid", res)
-
-	meta, ok := obj["metadata"]
-	if !ok {
-		fail(res, "system-security-plan.metadata is missing")
-	} else {
-		var m map[string]json.RawMessage
-		if err := json.Unmarshal(meta, &m); err != nil {
-			fail(res, "system-security-plan.metadata is not an object")
-		} else {
-			requireString(m, "title", "system-security-plan.metadata.title", res)
-			requireString(m, "version", "system-security-plan.metadata.version", res)
-		}
-	}
+	requireMetadata(obj, "metadata", "system-security-plan.metadata", res)
 
 	imp, ok := obj["import-profile"]
 	if !ok {

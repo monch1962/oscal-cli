@@ -3,6 +3,13 @@
 // which framework obligations it satisfies (APRA CPS 234, SOCI CIRMP, PSPF,
 // etc.). This is the "one control satisfies several frameworks" step that
 // gives the traceability matrix its meaning.
+//
+// The policy ships in Rego v0 syntax (the form the OPA CLI's `opa check`
+// accept), so this package deliberately uses the v0-compatibility `opa/rego`
+// entry point rather than `opa/v1/rego` (which defaults to the newer v1
+// syntax). The deprecation on that package is accepted trade-off for now:
+// converting the shared policy to v1 syntax would change evaluation behaviour
+// and lives outside this refactor.
 package mapping
 
 import (
@@ -11,7 +18,7 @@ import (
 	"sort"
 
 	"github.com/monch1962/oscal-cli/internal/oscal"
-	"github.com/open-policy-agent/opa/rego"
+	"github.com/open-policy-agent/opa/rego" // lint:ignore SA1019 v0-compat entry point; see package doc
 )
 
 // Mapper holds a compiled Rego policy that maps controls to framework tags.

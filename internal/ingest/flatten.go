@@ -26,28 +26,13 @@ func flattenGroups(groups []Group) []oscal.Control {
 	return out
 }
 
-// nestedEnvelope mirrors the top-level catalog document the real ISM ships as.
-type nestedEnvelope struct {
-	Catalog struct {
-		UUID     string          `json:"uuid"`
-		Metadata metadata        `json:"metadata"`
-		Groups   []Group         `json:"groups"`
-		Controls []oscal.Control `json:"controls"`
-	} `json:"catalog"`
-}
-
-type metadata struct {
-	Title   string `json:"title"`
-	Version string `json:"version"`
-}
-
 // catalogRepr is the internal representation for a catalog document that may
 // use a flat controls array OR nested groups (or both). FlattenControls merges
 // and returns one flat list.
 type catalogRepr struct {
 	Catalog struct {
 		UUID     string          `json:"uuid"`
-		Metadata metadata        `json:"metadata"`
+		Metadata oscal.Metadata  `json:"metadata"`
 		Groups   []Group         `json:"groups"`
 		Controls []oscal.Control `json:"controls"`
 	} `json:"catalog"`

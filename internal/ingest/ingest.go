@@ -31,7 +31,7 @@ func CatalogFromBytes(data []byte) (oscal.Catalog, error) {
 	}
 	return oscal.Catalog{Catalog: oscal.CatalogField{
 		UUID:     repr.Catalog.UUID,
-		Metadata: oscal.Metadata{Title: repr.Catalog.Metadata.Title, Version: repr.Catalog.Metadata.Version},
+		Metadata: repr.Catalog.Metadata,
 		Controls: repr.FlattenControls(),
 	}}, nil
 }
