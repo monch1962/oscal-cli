@@ -7,6 +7,23 @@ Word, Excel, and Confluence, and that the OSCAL adoption decision has already
 been made. It is written to be followed by a working team and signed off by a
 project owner.
 
+## The plan at a glance
+
+```mermaid
+flowchart LR
+    P0["Phase 0 · Decide & scope"] --> P1["Phase 1 · Reconstruct the spine"]
+    P1 --> P2["Phase 2 · Auto-extract with a review gate"]
+    P2 --> P3["Phase 3 · Baseline, first diff, first report"]
+    P3 --> P4["Phase 4 · Operate the cadence"]
+    P4 -.->|quarterly| P1
+    style P2 stroke:#c33,stroke-width:2px
+```
+
+The critical phase is **2 — auto-extract with a review gate**: everything before it
+frames the target, everything after assumes the extraction was gated. That is
+the phase that turns a messy PDF/Word/Excel/Confluence store into load-bearing
+SSP rows without letting extraction garbage become an assessed fact.
+
 ## What this plan achieves
 
 At the end, the enterprise has one machine-readable ISM spine, an extracted

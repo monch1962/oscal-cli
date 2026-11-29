@@ -1,0 +1,6 @@
+[
+  {"source": "excel:asset-register.xlsx", "system": "core-banking", "control_id": "ism-1405", "status": "Implemented", "owner": "app-team", "classification": "PROTECTED", "confidence": 0.95},
+  {"source": "excel:asset-register.xlsx", "system": "core-banking", "control_id": "ism-1508", "status": "Implemented", "owner": "iam-team", "classification": "PROTECTED", "confidence": 0.92},
+  {"source": "confluence:pages/ops", "system": "core-banking", "control_id": "ism-1507", "status": "Implemented", "owner": "ops", "classification": "PROTECTED", "confidence": 0.88},
+  {"source": "confluence:pages/ops", "system": "core-banking", "control_id": "ism-1405", "status": "Pending", "owner": "old-team", "classification": "PROTECTED", "confidence": 0.7}
+]

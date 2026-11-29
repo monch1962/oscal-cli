@@ -368,7 +368,15 @@ func cmdValidate(args []string) {
 		fs.Usage()
 		os.Exit(2)
 	}
-	data, err := os.ReadFile(*in)
+	// Accept a path of "-" for stdin so oscal-cli can pipe between verbs
+	// (e.g. legacy --format controls | ssp --controls - | validate --file -).
+	var data []byte
+	var err error
+	if *in == "-" {
+		data, err = io.ReadAll(os.Stdin)
+	} else {
+		data, err = os.ReadFile(*in)
+	}
 	if err != nil {
 		fatal(err)
 	}

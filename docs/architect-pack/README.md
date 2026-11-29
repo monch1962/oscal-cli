@@ -25,6 +25,10 @@ want tested.
    The end-to-end engagement plan is `docs/implementation-plan.md` (a working
    team follows `01`–`07` to run the migration); the legacy data move uses the
    `legacy` verb + schema in `docs/legacy-extraction-schema.md`.
+8. [08 · Architect session brief](08-architect-session-brief.md): the
+   facilitator's run-book that turns the pack into one structured 90 minute
+   review. A live demo, the Meridian worked example, the six challenge
+   questions, and a decision capture.
 
 ## Run the demo first (2 minutes)
 

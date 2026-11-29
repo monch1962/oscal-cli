@@ -8,21 +8,25 @@ framework; each framework is expressed as rules about the same catalogue.
 
 ## Layers
 
-```
-                    IRAP report / authorising-officer decision   (human, DOCX/XLSX)
-                                          ▲
-                    Vendor evidence (LZA/CATS, Wiz)  ── OSCAL export
-                                          │
-   ┌─────────────────────────────────────────────────────────────┐
-   │  OVERLAYS (Rego rules keyed to AU props)                    │
-   │    apra-cps234 · soci-cirmp · pspf · essential-eight        │
-   └─────────────────────────────────────────────────────────────┘
-              one control satisfies several frameworks
-                                          ▲
-   ┌─────────────────────────────────────────────────────────────┐
-   │  SPINE: ISM as OSCAL (ASD-shipped) + resolved profiles      │
-   │    per classification and Essential Eight ML1–ML3           │
-   └─────────────────────────────────────────────────────────────┘
+```mermaid
+flowchart TD
+    subgraph DECISION["Decision (human)"]
+        IRAP["IRAP report · authorising officer (DOCX/XLSX)"]
+    end
+    subgraph EVIDENCE["Evidence (vendor-native)"]
+        VENDOR["LZA/CATS, Wiz → OSCAL export"]
+    end
+    subgraph OVERLAYS["Overlays (Rego rules keyed to AU props)"]
+        OL["apra-cps234 · soci-cirmp · pspf · essential-eight"]
+    end
+    subgraph SPINE["Spine (ASD-shipped OSCAL)"]
+        ISM["ISM catalogue + resolved profiles<br>per classification & Essential Eight ML1–ML3"]
+    end
+
+    ISM --> OL
+    VENDOR -. OSCAL export .-> IRAP
+    OL --> IRAP
+    SPINE -.->|one control satisfies several frameworks| IRAP
 ```
 
 ## The spine

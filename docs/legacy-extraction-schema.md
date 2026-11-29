@@ -5,6 +5,30 @@ Confluence) converges on one uniform record shape before anything reaches the
 OSCAL spine. This document is that contract: what an adapter must emit, how
 `oscal-cli legacy` normalizes it, and how accepted rows hand to `ssp`.
 
+## The pipeline in one diagram
+
+```mermaid
+flowchart LR
+    PDF["PDF"] --> ADAPTER["adapter"]
+    XLSX["XLSX"] --> ADAPTER
+    DOCX["DOCX"] --> ADAPTER
+    CONF["Confluence"] --> ADAPTER
+    ADAPTER --> RAW["RawRow array (confidence per row)"]
+    RAW --> NORM["oscal-cli legacy"]
+    NORM --> ACCEPT{confidence ≥ threshold?}
+    ACCEPT -- "yes" --> C["--format controls"]
+    ACCEPT -- "no" --> RQ["review_queue<br>(owner decides)"]
+    C --> SSP["oscal-cli ssp"]
+    SSP --> PLAN["System Security Plan"]
+    PLAN --> VALIDATE["oscal-cli validate"]
+    RQ -.->|reconcile, re-ingest| NORM
+    style RQ stroke:#c33,stroke-width:2px
+```
+
+Every format converges on one uniform record shape; the review gate and the
+`ssp` handoff behave identically regardless of source. That is the point of the
+intermediate schema.
+
 ## Why a single intermediate shape
 
 The source formats differ completely. Confluence gives you page trees; a PDF
