@@ -46,6 +46,14 @@ go build -o bin/oscal-cli ./cmd/oscal-cli
 ./bin/oscal-cli validate --file build/live/ISM_catalog.json
 ./bin/oscal-cli validate --file /tmp/meridian-plan.json
 
+# Migrate a legacy compliance store (PDF/Word/Excel/Confluence) into the spine:
+# normalize adapter rows -> accepted vs review-queue by confidence, then hand
+# accepted rows to ssp. See docs/legacy-extraction-schema.md.
+./bin/oscal-cli legacy --input /tmp/adapter_rows.json              # text summary
+./bin/oscal-cli legacy --input /tmp/adapter_rows.json --format json
+./bin/oscal-cli legacy --input /tmp/adapter_rows.json --format controls \
+  | ./bin/oscal-cli ssp --controls - --system core-banking --profile "#ISM_PROTECTED" --format json
+
 # Machine-readable output (pipe into GRC tooling, CI, dashboards)
 ./bin/oscal-cli apply  --catalog testdata/ism-catalog.json --classification PROTECTED --format json
 ./bin/oscal-cli diff   --old testdata/ism-catalog-old.json --new testdata/ism-catalog.json --format json
@@ -65,7 +73,12 @@ checksummed and diffed across revisions. It produces a *description*, never an
 assertion of satisfaction. `validate` runs a structural conformance check on a
 catalog or ssp document (required elements present and non-empty, control IDs
 unique), accepting both the flat `controls` shape and the real ISM's nested
-`groups`; it exits non-zero on any problem, so it can gate CI. The `map --format json` output adds a `mapped_frameworks` array
+`groups`; it exits non-zero on any problem, so it can gate CI. `legacy`
+normalizes rows extracted from a legacy compliance store (PDF/Word/Excel/
+Confluence) into an accepted set and a human-review queue by a confidence
+threshold, keeping the highest-confidence row on a conflict and surfacing the
+loser for an owner to decide; its `--format controls` hands accepted rows to
+`ssp`, closing the migration path. The `map --format json` output adds a `mapped_frameworks` array
 per control showing which frameworks it satisfies, and `diff --format json`
 emits the added/removed/changed id lists plus counts, so the quarterly ISM delta
 can be consumed by automation rather than read from a terminal.
@@ -121,6 +134,7 @@ internal/ingest/      load an ISM OSCAL catalog (flat or nested groups)
 internal/resolve/     apply classification / Essential Eight baseline
 internal/diff/        quarterly catalog change set
 internal/render/      traceability matrix (markdown text, JSON, CSV) + machine output
+internal/legacy/      normalize adapter rows -> accepted/review-queue by confidence
 internal/mirror/      resolve + fetch resolved-profile catalogs from the ASD GitHub mirror
 testdata/             sample ISM catalog + controls for offline tests
 ```
@@ -132,5 +146,7 @@ overlay map (`data/au_mapping.rego`) and any ISM↔PSPF↔APRA↔SOCI cross-walk
 illustrative of the approach and are not regulator-verified; they are excluded
 from the software licence (see LICENSE and CONTRIBUTING.md for the boundary).
 
-See also [CONTRIBUTING.md](CONTRIBUTING.md) for working conventions and
-[SECURITY.md](SECURITY.md) for the supported threat model.
+See also [CONTRIBUTING.md](CONTRIBUTING.md) for working conventions,
+[SECURITY.md](SECURITY.md) for the supported threat model, and
+[docs/legacy-extraction-schema.md](docs/legacy-extraction-schema.md) for the
+intermediate schema the `legacy` verb consumes.

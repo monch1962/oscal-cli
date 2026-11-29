@@ -12,6 +12,8 @@
 //	map     --controls FILE --policy FILE [--format text|json|csv]      evaluate Rego overlay policy, render matrix w/ frameworks
 //	fetch   --classification C [--essential-eight ML] [--out DIR] [--base URL]
 //	                                                                     download a resolved ISM catalog
+//	validate --file FILE [--format text|json]                           structural conformance check
+//	legacy   --input FILE [--threshold F] [--format text|json|controls] normalize adapter rows
 //
 // It is intentionally demo-grade: it proves the spine, not a GRC platform.
 package main
@@ -20,11 +22,13 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
 	"github.com/monch1962/oscal-cli/internal/diff"
 	"github.com/monch1962/oscal-cli/internal/ingest"
+	"github.com/monch1962/oscal-cli/internal/legacy"
 	"github.com/monch1962/oscal-cli/internal/mapping"
 	"github.com/monch1962/oscal-cli/internal/mirror"
 	"github.com/monch1962/oscal-cli/internal/oscal"
@@ -52,6 +56,8 @@ func main() {
 		cmdMap(os.Args[2:])
 	case "validate":
 		cmdValidate(os.Args[2:])
+	case "legacy":
+		cmdLegacy(os.Args[2:])
 	case "fetch":
 		cmdFetch(os.Args[2:])
 	case "help", "-h", "--help":
@@ -76,6 +82,7 @@ Usage:
                       [--profile HREF] [--format text|json]
    oscal-cli fetch   --classification C [--essential-eight ML]
     oscal-cli validate --file FILE [--format text|json]
+   oscal-cli legacy   --input FILE [--threshold F] [--format text|json|controls]
    oscal-cli help
 
 Verbs:
@@ -86,6 +93,7 @@ Verbs:
   ssp      emit an OSCAL System Security Plan from a control inventory
   fetch    download a resolved ISM catalog from the ASD GitHub mirror
   validate structural conformance check on an OSCAL catalog or SSP
+  legacy     normalize adapter rows -> accepted/review-queue by confidence
 
 Formats:
   text     human-readable (default)
@@ -385,9 +393,79 @@ func cmdValidate(args []string) {
 	}
 }
 
-// readControls parses a JSON control array.
+func cmdLegacy(args []string) {
+	fs := flag.NewFlagSet("legacy", flag.ExitOnError)
+	in := fs.String("input", "", "path to adapter rows JSON (a raw-row array)")
+	threshold := fs.Float64("threshold", 0.8, "confidence below which a row goes to the review queue")
+	format := fs.String("format", "text", "output format: text | json | controls")
+	fs.Parse(args)
+
+	if *in == "" {
+		fs.Usage()
+		os.Exit(2)
+	}
+	data, err := os.ReadFile(*in)
+	if err != nil {
+		fatal(err)
+	}
+	var rows []legacy.RawRow
+	if err := json.Unmarshal(data, &rows); err != nil {
+		fatal(fmt.Errorf("parse raw rows: %w", err))
+	}
+	out, err := legacy.Normalize(rows, legacy.Options{Threshold: *threshold})
+	if err != nil {
+		fatal(err)
+	}
+	switch *format {
+	case "controls":
+		// Accepts is a two-step pipe: legacy --format controls -> ssp --controls.
+		// Emits the accepted rows as an oscal control array so they can be fed
+		// straight into the ssp verb.
+		controls, err := out.ToControls()
+		if err != nil {
+			fatal(err)
+		}
+		b, err := json.MarshalIndent(controls, "", "  ")
+		if err != nil {
+			fatal(err)
+		}
+		fmt.Println(string(b))
+		return
+	case "json":
+		fmt.Println(out.JSON())
+		return
+	}
+	fmt.Printf("accepted: %d   review queue: %d (threshold %.2f)\n",
+		len(out.Accepted), len(out.ReviewQueue), *threshold)
+	if len(out.Accepted) > 0 {
+		fmt.Println("\naccepted:")
+		for _, r := range out.Accepted {
+			fmt.Printf("  acc  %s  %s  %s\n", r.System, r.ControlID, orFull(r.Status))
+		}
+	}
+	if len(out.ReviewQueue) > 0 {
+		fmt.Println("\nreview queue (decide before any of these become load-bearing):")
+		fmt.Print(out.ReviewText())
+	}
+}
+
+func orFull(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}
+
+// readControls parses a JSON control array. A path of "-" reads stdin, so
+// oscal-cli can pipe between verbs (e.g. legacy --format controls | ssp --controls -).
 func readControls(path string) ([]oscal.Control, error) {
-	data, err := os.ReadFile(path)
+	var data []byte
+	var err error
+	if path == "-" {
+		data, err = io.ReadAll(os.Stdin)
+	} else {
+		data, err = os.ReadFile(path)
+	}
 	if err != nil {
 		return nil, err
 	}
