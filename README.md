@@ -151,4 +151,8 @@ See also [CONTRIBUTING.md](CONTRIBUTING.md) for working conventions,
 [docs/legacy-extraction-schema.md](docs/legacy-extraction-schema.md) for the
 intermediate schema the `legacy` verb consumes, and
 [docs/implementation-plan.md](docs/implementation-plan.md) for the client-ready
-migration plan.
+migration plan, and
+[docs/oscal-training-pack/](docs/oscal-training-pack/README.md) for a
+six-hats-structured OSCAL training pack for experienced security architects
+(the OSCAL models, the AI RMF in OSCAL, adoption paths, and an honest
+comparison against the alternatives).
