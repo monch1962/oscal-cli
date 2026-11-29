@@ -107,3 +107,50 @@ func TestWriteCacheRoundtrip(t *testing.T) {
 		t.Fatalf("cached file not written: %v", err)
 	}
 }
+
+func TestHasFileMiss(t *testing.T) {
+	if mirror.HasFile("ISM_NOT_A_REAL_ARTIFACT.json") {
+		t.Error("HasFile should be false for an unknown artifact filename")
+	}
+	if mirror.HasFile("") {
+		t.Error("HasFile should be false for empty filename")
+	}
+}
+
+func TestEnsureDownloadedMkdirFailure(t *testing.T) {
+	out := t.TempDir()
+	// A regular file where a directory is expected makes MkdirAll fail, so the
+	// error path of EnsureDownloaded is exercised.
+	blocker := filepath.Join(out, "blocker")
+	if err := os.WriteFile(blocker, []byte("file"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dst := filepath.Join(blocker, "sub", "artifact.json")
+	if _, err := mirror.EnsureDownloaded([]byte("{}"), dst); err == nil {
+		t.Fatal("expected MkdirAll error when a parent path is a regular file")
+	}
+}
+
+func TestWriteCacheWriteFailure(t *testing.T) {
+	// A directory as the destination file path makes WriteFile fail.
+	out := t.TempDir()
+	dst := filepath.Join(out, "artifact.json")
+	if err := os.Mkdir(dst, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mirror.EnsureDownloaded([]byte("{}"), dst); err == nil {
+		t.Fatal("expected error writing to a directory path")
+	}
+}
+
+func TestFetchHTTPError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "boom", http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+	out := t.TempDir()
+	art, _ := mirror.Resolve(mirror.Selector{Classification: "PROTECTED"})
+	if _, err := mirror.Fetch(srv.URL, art, out); err == nil {
+		t.Fatal("want error for HTTP 500")
+	}
+}

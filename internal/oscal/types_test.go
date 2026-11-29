@@ -40,6 +40,32 @@ func TestControlPropMissing(t *testing.T) {
 	}
 }
 
+func TestPropsValuesReturnsAllOrdered(t *testing.T) {
+	ctl := Control{Props: []Prop{
+		{Name: "au:regulator", Value: "asd"},
+		{Name: "au:regulator", Value: "apra"},
+		{Name: "au:regulator", Value: "home-affairs"},
+		{Name: "au:classification", Value: "PROTECTED"}, // different prop, must not leak in
+	}}
+	got := ctl.PropsValues("au:regulator")
+	want := []string{"asd", "apra", "home-affairs"}
+	if len(got) != len(want) {
+		t.Fatalf("PropsValues len = %d, want %d: %v", len(got), len(want), got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("PropsValues[%d] = %q, want %q", i, got[i], want[i])
+		}
+	}
+}
+
+func TestPropsValuesEmptyForMissing(t *testing.T) {
+	ctl := Control{ID: "ism-0000"}
+	if got := ctl.PropsValues("au:regulator"); len(got) != 0 {
+		t.Errorf("want empty for missing prop, got %v", got)
+	}
+}
+
 func TestProfilesApplyCollection(t *testing.T) {
 	p := Profile{Profile: ProfileField{
 		Imports: []Import{{Href: "https://asd.gov.au/ism/protected", Include: "PROTECTED"}},

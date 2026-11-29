@@ -194,3 +194,125 @@ func TestProblemsJSONIsStable(t *testing.T) {
 		t.Errorf("expected problems JSON to reference metadata, got %s", data)
 	}
 }
+
+func TestCatalogMetadataNotObjectFails(t *testing.T) {
+	res := Validate([]byte(`{"catalog": {"uuid": "u", "metadata": "not-an-object", "controls": []}}`))
+	if res.OK {
+		t.Fatal("expected non-object metadata to fail")
+	}
+	found := false
+	for _, p := range res.Problems {
+		if strings.Contains(p, "catalog.metadata") && strings.Contains(p, "not an object") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("expected catalog.metadata-is-not-an-object problem, got %v", res.Problems)
+	}
+}
+
+func TestCatalogMetadataEmptyTitleFails(t *testing.T) {
+	res := Validate([]byte(`{"catalog": {"uuid": "u", "metadata": {"title": "", "version": "v1"}, "controls": []}}`))
+	if res.OK {
+		t.Fatal("expected empty metadata title to fail")
+	}
+	for _, p := range res.Problems {
+		if strings.Contains(p, "catalog.metadata.title") {
+			return
+		}
+	}
+	t.Errorf("expected catalog.metadata.title problem, got %v", res.Problems)
+}
+
+func TestCatalogEmptyControlTitleFails(t *testing.T) {
+	res := Validate([]byte(`{"catalog": {"uuid": "u", "metadata": {"title": "ISM", "version": "v1"}, "controls": [{"id": "ism-1405", "title": ""}]}}`))
+	if res.OK {
+		t.Fatal("expected empty control title to fail")
+	}
+	for _, p := range res.Problems {
+		if strings.Contains(p, ".title is empty") {
+			return
+		}
+	}
+	t.Errorf("expected empty-title problem, got %v", res.Problems)
+}
+
+func TestSSPMetadataNotObjectFails(t *testing.T) {
+	res := Validate([]byte(`{"system-security-plan": {"uuid": "u", "metadata": 42}}`))
+	if res.OK {
+		t.Fatal("expected non-object metadata to fail")
+	}
+	for _, p := range res.Problems {
+		if strings.Contains(p, "system-security-plan.metadata") && strings.Contains(p, "not an object") {
+			return
+		}
+	}
+	t.Errorf("expected metadata-not-an-object problem, got %v", res.Problems)
+}
+
+func TestSSPMissingImportProfileFails(t *testing.T) {
+	res := Validate([]byte(`{"system-security-plan": {"uuid": "u", "metadata": {"title": "t", "version": "v"}, "control-implementation": {"description": "x"}}}`))
+	if res.OK {
+		t.Fatal("expected missing import-profile to fail")
+	}
+	for _, p := range res.Problems {
+		if strings.Contains(p, "import-profile is missing") {
+			return
+		}
+	}
+	t.Errorf("expected import-profile-missing problem, got %v", res.Problems)
+}
+
+func TestSSPImportProfileNotObjectFails(t *testing.T) {
+	res := Validate([]byte(`{"system-security-plan": {"uuid": "u", "metadata": {"title": "t", "version": "v"}, "import-profile": "plain-string"}}`))
+	if res.OK {
+		t.Fatal("expected non-object import-profile to fail")
+	}
+	for _, p := range res.Problems {
+		if strings.Contains(p, "import-profile is not an object") {
+			return
+		}
+	}
+	t.Errorf("expected import-profile-not-an-object problem, got %v", res.Problems)
+}
+
+func TestSSPControlImplementationNotObjectFails(t *testing.T) {
+	res := Validate([]byte(`{"system-security-plan": {"uuid": "u", "metadata": {"title": "t", "version": "v"}, "import-profile": {"href": "#x"}, "control-implementation": []}}`))
+	if res.OK {
+		t.Fatal("expected non-object control-implementation to fail")
+	}
+	for _, p := range res.Problems {
+		if strings.Contains(p, "control-implementation is not an object") {
+			return
+		}
+	}
+	t.Errorf("expected control-implementation-not-an-object problem, got %v", res.Problems)
+}
+
+func TestSSPImplementedRequirementsNotArrayFails(t *testing.T) {
+	res := Validate([]byte(`{"system-security-plan": {"uuid": "u", "metadata": {"title": "t", "version": "v"}, "import-profile": {"href": "#x"}, "control-implementation": {"implemented-requirements": "nope"}}}`))
+	if res.OK {
+		t.Fatal("expected non-array implemented-requirements to fail")
+	}
+	for _, p := range res.Problems {
+		if strings.Contains(p, "not an array") {
+			return
+		}
+	}
+	t.Errorf("expected not-an-array problem, got %v", res.Problems)
+}
+
+func TestNonStringFieldValueFails(t *testing.T) {
+	// requireString must reject a field whose value is not a string (here uuid
+	// is a number), not treat it as present-and-valid.
+	res := Validate([]byte(`{"catalog": {"uuid": 123, "metadata": {"title": "ISM", "version": "v1"}, "controls": []}}`))
+	if res.OK {
+		t.Fatal("expected non-string uuid to fail")
+	}
+	for _, p := range res.Problems {
+		if strings.Contains(p, "catalog.uuid must be a non-empty string") {
+			return
+		}
+	}
+	t.Errorf("expected non-string-uuid problem, got %v", res.Problems)
+}

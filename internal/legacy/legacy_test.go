@@ -140,6 +140,24 @@ func TestJSONRoundTrips(t *testing.T) {
 	}
 }
 
+func TestFromJSONRoundTripsBadInput(t *testing.T) {
+	var n Normalized
+	// Invalid JSON is an error, not silent truncation.
+	if err := n.FromJSON("not json"); err == nil {
+		t.Error("expected error for invalid JSON")
+	}
+}
+
+func TestFromJSONRoundTripsEmpty(t *testing.T) {
+	var n Normalized
+	if err := n.FromJSON(`{}`); err != nil {
+		t.Fatalf("FromJSON({}) error: %v", err)
+	}
+	if n.Accepted != nil || n.ReviewQueue != nil {
+		t.Errorf("expected nil slices for empty object, got %+v", n)
+	}
+}
+
 func TestRenderReviewQueue(t *testing.T) {
 	src := []RawRow{
 		{Source: "pdf:posture.pdf", System: "core-banking", ControlID: "ism-1405", Status: "Implemented", Owner: "app-team", Classification: "PROTECTED", Confidence: 0.4},
@@ -154,5 +172,35 @@ func TestRenderReviewQueue(t *testing.T) {
 	}
 	if !strings.Contains(text, "0.40") {
 		t.Errorf("review text missing confidence: %s", text)
+	}
+}
+
+func TestOrDashEmptyStatus(t *testing.T) {
+	// orDash renders an empty status as "-" so review output never shows a
+	// blank column.
+	if got := orDash(""); got != "-" {
+		t.Errorf("orDash(\"\") = %q, want \"-\"", got)
+	}
+}
+
+func TestOrDashKeepsValue(t *testing.T) {
+	if got := orDash("Implemented"); got != "Implemented" {
+		t.Errorf("orDash(Implemented) = %q", got)
+	}
+}
+
+func TestTitleForNonISMControl(t *testing.T) {
+	// titleFor falls back to the raw control id when it is not an ISM control
+	// (so a custom/overlay control stays addressable without inventing a title).
+	if got := titleFor(Record{ControlID: "custom-001"}); got != "custom-001" {
+		t.Errorf("titleFor(custom-001) = %q", got)
+	}
+}
+
+func TestTitleForISMControl(t *testing.T) {
+	// ISM controls get the "Control: <id>" title, matching the resolved-profile
+	// shape the pipeline expects.
+	if got := titleFor(Record{ControlID: "ism-1405"}); got != "Control: ism-1405" {
+		t.Errorf("titleFor(ism-1405) = %q", got)
 	}
 }

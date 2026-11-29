@@ -41,3 +41,38 @@ func TestRenderNoControls(t *testing.T) {
 		t.Fatal("empty matrix for no controls")
 	}
 }
+
+func TestMappedTraceabilityMatrix(t *testing.T) {
+	controls := []oscal.Control{
+		{ID: "ism-1405", Title: "centralised event logging", Props: []oscal.Prop{
+			{Name: "au:classification", Value: "PROTECTED"},
+			{Name: "au:regulator", Value: "asd, apra"},
+		}},
+		{ID: "ism-0000", Title: "unmapped control", Props: []oscal.Prop{
+			{Name: "au:classification", Value: "PROTECTED"},
+		}},
+	}
+	fw := map[string][]string{"ism-1405": {"essential-eight", "soci-cirmp"}}
+	md := render.MappedTraceabilityMatrix(controls, fw)
+	// The mapped control renders with its framework tags.
+	for _, want := range []string{"ism-1405", "centralised event logging", "PROTECTED", "asd", "apra", "essential-eight", "soci-cirmp"} {
+		if !strings.Contains(md, want) {
+			t.Errorf("mapped matrix missing %q\n%s", want, md)
+		}
+	}
+	// The unmapped control (no framework tags) is omitted entirely.
+	if strings.Contains(md, "ism-0000") {
+		t.Errorf("unmapped control should be omitted, got:\n%s", md)
+	}
+}
+
+func TestMappedTraceabilityMatrixEmpty(t *testing.T) {
+	md := render.MappedTraceabilityMatrix(nil, map[string][]string{})
+	lines := strings.Split(strings.TrimRight(md, "\n"), "\n")
+	if len(lines) != 2 { // header + separator, no rows
+		t.Fatalf("want header+separator only, got %d lines:\n%s", len(lines), md)
+	}
+	if !strings.Contains(lines[0], "Mapped frameworks") {
+		t.Errorf("header missing, got:\n%s", md)
+	}
+}
