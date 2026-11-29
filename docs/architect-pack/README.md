@@ -22,6 +22,9 @@ want tested.
    rendered as a live traceability matrix.
 7. [07 · Who owns the cross-walk](07-crosswalk-ownership.md): the governance
    answer to the gap the ADR flagged, a named owner + versioned review cadence.
+   The end-to-end engagement plan is `docs/implementation-plan.md` (a working
+   team follows `01`–`07` to run the migration); the legacy data move uses the
+   `legacy` verb + schema in `docs/legacy-extraction-schema.md`.
 
 ## Run the demo first (2 minutes)
 

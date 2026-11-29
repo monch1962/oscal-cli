@@ -147,6 +147,8 @@ illustrative of the approach and are not regulator-verified; they are excluded
 from the software licence (see LICENSE and CONTRIBUTING.md for the boundary).
 
 See also [CONTRIBUTING.md](CONTRIBUTING.md) for working conventions,
-[SECURITY.md](SECURITY.md) for the supported threat model, and
+[SECURITY.md](SECURITY.md) for the supported threat model,
 [docs/legacy-extraction-schema.md](docs/legacy-extraction-schema.md) for the
-intermediate schema the `legacy` verb consumes.
+intermediate schema the `legacy` verb consumes, and
+[docs/implementation-plan.md](docs/implementation-plan.md) for the client-ready
+migration plan.
