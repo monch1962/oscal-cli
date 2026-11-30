@@ -9,6 +9,8 @@
 //	apply   --mirror --classification C                                 fetch + list from the live ISM mirror
 //	diff    --old FILE --new FILE [--format text|json]                  control-level ISM delta
 //	matrix  --controls FILE [--format text|json|csv]                    render traceability matrix
+//	matrix  --irap --catalog FILE | --controls FILE [--format text|json|csv]
+//	                                                                     emit an IRAP control-matrix scaffold
 //	map     --controls FILE --policy FILE [--format text|json|csv]      evaluate Rego overlay policy, render matrix w/ frameworks
 //	fetch   --classification C [--essential-eight ML] [--out DIR] [--base URL]
 //	                                                                     download a resolved ISM catalog
@@ -77,6 +79,8 @@ Usage:
   oscal-cli apply  --mirror --classification C [--essential-eight ML] [--format text|json]
   oscal-cli diff   --old FILE --new FILE [--format text|json]
   oscal-cli matrix --controls FILE [--format text|json|csv]
+  oscal-cli matrix --irap --catalog FILE [--format text|json|csv]
+  oscal-cli matrix --irap --controls FILE [--format text|json|csv]
   oscal-cli map      --controls FILE --policy FILE [--format text|json|csv]
    oscal-cli ssp      --controls FILE --system NAME [--title T] [--version V]
                       [--profile HREF] [--format text|json]
@@ -293,11 +297,22 @@ func cmdDiff(args []string) {
 
 func cmdMatrix(args []string) {
 	fs := flag.NewFlagSet("matrix", flag.ExitOnError)
+	irap := fs.Bool("irap", false, "emit an IRAP control-matrix scaffold")
 	in := fs.String("controls", "", "path to controls JSON (a control array)")
+	catalog := fs.String("catalog", "", "path to an ISM resolved-profile baseline catalog (raw OSCAL JSON with groups)")
 	format := fs.String("format", "text", "output format: text | json | csv")
 	fs.Parse(args)
 
-	if *in == "" {
+	if *in == "" && *catalog == "" {
+		fs.Usage()
+		os.Exit(2)
+	}
+	if *irap {
+		emitIRAPMatrix(*catalog, *in, *format)
+		return
+	}
+	if *catalog != "" {
+		// matrix without --irap keeps its historical controls input only.
 		fs.Usage()
 		os.Exit(2)
 	}
@@ -306,6 +321,40 @@ func cmdMatrix(args []string) {
 		fatal(err)
 	}
 	emitTraceabilityMatrix(controls, nil, *format)
+}
+
+// emitIRAPMatrix renders the author-facing IRAP control-matrix scaffold from
+// either a raw ISM resolved-profile catalog (--catalog) or a flat control
+// array (--controls). It fills the factual cells and leaves the
+// implementation/evidence/assessor-finding cells blank — it describes the
+// controls in scope, it does not assert they are implemented.
+func emitIRAPMatrix(catalog, controlsPath, format string) {
+	var controls []oscal.Control
+	if catalog != "" {
+		cat, err := ingest.Catalog(catalog)
+		if err != nil {
+			fatal(err)
+		}
+		controls = cat.Catalog.Controls
+	} else {
+		var err error
+		controls, err = readControls(controlsPath)
+		if err != nil {
+			fatal(err)
+		}
+	}
+	switch format {
+	case "json":
+		data, err := render.IRAPJSON(controls)
+		if err != nil {
+			fatal(err)
+		}
+		fmt.Println(string(data))
+	case "csv":
+		fmt.Print(render.IRAPCSV(controls))
+	default:
+		fmt.Print(render.IRAPText(controls))
+	}
 }
 
 func cmdSSP(args []string) {

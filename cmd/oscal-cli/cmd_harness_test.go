@@ -301,6 +301,67 @@ func TestHelpShowsVerbs(t *testing.T) {
 	}
 }
 
+func TestMatrixIRAPFromCatalog(t *testing.T) {
+	so, _, code := run(t, []string{"matrix", "--irap", "--catalog", fixture("testdata/ism-catalog-irap.json")}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0", code)
+	}
+	for _, want := range []string{"ism-0009", "ism-0043", "authorising officer", "_(to complete)_"} {
+		if !strings.Contains(so, want) {
+			t.Errorf("matrix --irap output missing %q\n%s", want, so)
+		}
+	}
+	// The ISM statement with an embedded newline must not split the table row:
+	// the ism-0043 row must be on a single line.
+	for _, line := range strings.Split(strings.TrimRight(so, "\n"), "\n") {
+		if strings.HasPrefix(line, "| ism-0043") && !strings.HasSuffix(line, "| _(to complete)_ | _(to complete)_ |") {
+			t.Errorf("ism-0043 row not well-formed:\n%q", line)
+		}
+	}
+}
+
+func TestMatrixIRAPFromControlsCSV(t *testing.T) {
+	so, _, code := run(t, []string{
+		"matrix", "--irap", "--controls", fixture("testdata/controls-protected.json"), "--format", "csv",
+	}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0", code)
+	}
+	lines := strings.Split(strings.TrimRight(so, "\n"), "\n")
+	header := "control_id,label,title,statement,applicability,essential_eight,implementation,evidence,assessor_finding"
+	if lines[0] != header {
+		t.Errorf("csv header = %q, want %q", lines[0], header)
+	}
+	if len(lines) < 2 {
+		t.Fatalf("csv has <2 lines:\n%s", so)
+	}
+}
+
+func TestMatrixIRAPJSONHasNoteAndRows(t *testing.T) {
+	so, _, code := run(t, []string{"matrix", "--irap", "--catalog", fixture("testdata/ism-catalog-irap.json"), "--format", "json"}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0", code)
+	}
+	var res struct {
+		Rows []struct {
+			ControlID      string `json:"control_id"`
+			Statement      string `json:"statement"`
+			Implementation string `json:"implementation"`
+			Evidence       string `json:"evidence"`
+		} `json:"rows"`
+		Note string `json:"note"`
+	}
+	if err := json.Unmarshal([]byte(so), &res); err != nil {
+		t.Fatalf("matrix --irap json not valid: %v\n%s", err, so)
+	}
+	if len(res.Rows) != 2 {
+		t.Errorf("expected 2 rows, got %d", len(res.Rows))
+	}
+	if !strings.Contains(res.Note, "does not assert") {
+		t.Errorf("json note missing honesty text: %q", res.Note)
+	}
+}
+
 func TestNoArgsPrintsUsageAndFails(t *testing.T) {
 	_, se, code := run(t, nil, "")
 	if code == 0 {

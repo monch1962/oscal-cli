@@ -1,0 +1,53 @@
+{
+  "catalog": {
+    "uuid": "a5a2f07b-2f3e-4a5b-8c1d-00000000aa01",
+    "metadata": {
+      "title": "Information security manual PROTECTED Baseline",
+      "version": "2026.09.4"
+    },
+    "groups": [
+      {
+        "title": "Group 1",
+        "groups": [
+          {
+            "controls": [
+              {
+                "id": "ism-0009",
+                "class": "ISM-control",
+                "title": "Control: ism-0009",
+                "props": [
+                  { "name": "sort-id", "value": "catalog[1].group[01].control[01]" },
+                  { "name": "applicability", "ns": "https://cyber.gov.au/ns/ism/oscal/3.0", "value": "NC" },
+                  { "name": "applicability", "ns": "https://cyber.gov.au/ns/ism/oscal/3.0", "value": "P" },
+                  { "name": "essential-eight-applicability", "ns": "https://cyber.gov.au/ns/ism/oscal/3.0", "value": "ML2" }
+                ],
+                "parts": [
+                  {
+                    "id": "ism-0009_smt",
+                    "name": "statement",
+                    "prose": "System owners, in consultation with each system's authorising officer, identify any supplementary security controls required based upon the unique nature of each system."
+                  }
+                ]
+              },
+              {
+                "id": "ism-0043",
+                "class": "ISM-control",
+                "title": "Control: ism-0043",
+                "props": [
+                  { "name": "applicability", "ns": "https://cyber.gov.au/ns/ism/oscal/3.0", "value": "P" }
+                ],
+                "parts": [
+                  {
+                    "id": "ism-0043_smt",
+                    "name": "statement",
+                    "prose": "Systems have a cyber security incident response plan that covers the following:\n- how staff report incidents\n- who triages them"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

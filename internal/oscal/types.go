@@ -20,11 +20,20 @@ type Metadata struct {
 	Version string `json:"version"`
 }
 
-// Control is a single security control with an id, title, and props.
+// Control is a single security control with an id, title, props, and parts.
+// Parts carry the statement prose the ISM ships (the `parts.statement`
+// element beneath each control), which an author-facing IRAP matrix needs.
 type Control struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
 	Props []Prop `json:"props"`
+	Parts []Part `json:"parts"`
+}
+
+// Part is a control sub-section; `name == \"statement\"` holds the prose.
+type Part struct {
+	Name  string `json:"name"`
+	Prose string `json:"prose"`
 }
 
 // Prop is a name/value attribute (with optional ns) carrying AU-specific tags.
