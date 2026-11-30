@@ -29,7 +29,8 @@ The pack's suggested first steps, in order of increasing commitment:
 | 3. Diff | Put two versions side by side and diff them | `oscal-cli diff` | You can answer "what changed" in minutes |
 | 4. Author | Produce one real SSP for one system against that profile | `oscal-cli ssp` | A conformant SSP for a real, bounded system |
 | 5. Map | Express your cross-framework overlay as Rego rules over the spine | `oscal-cli map --policy` | A system crosses frameworks from one spine |
-| 6. Build the loop | Widen to the continuous/quarterly cadence and gate on it | diff + strict gate in CI/cron | Release changes force a review round |
+| 6. Scaffold | Emit the IRAP control-matrix scaffold from the resolved baseline | `oscal-cli matrix --irap --catalog` | A pre-filled matrix with implementation and evidence cells left open |
+| 7. Build the loop | Widen to the continuous/quarterly cadence and gate on it | diff + strict gate in CI/cron | Release changes force a review round |
 
 Each step is individually valuable and individually low-cost. Step 3 is
 where the benefit becomes visible to bystanders, because it answers the
@@ -169,6 +170,16 @@ three concrete ways:
    DOCX/XLSX and the authorising officer decides. OSCAL supports the
    assessment by keeping the assessed boundary honest against a moving ISM,
    but it does not replace the report or the decision `[verified]` `[view]`.
+   What the tooling does is cut to a smaller, cheaper first draft of the
+   same document. `oscal-cli matrix --irap --catalog` reads the resolved
+   baseline and emits the control-matrix scaffold the assessor expects, with
+   the control id, label, statement prose and classification already filled
+   in and the implementation, evidence and assessor-finding cells left open
+   for you and the assessor. It reuses the same command on every ISM release,
+   so the scaffold you hand over stays aligned with the baseline they are
+   assessing `[view]`. The honesty boundary does not move: the matrix
+   describes the controls in scope, it never asserts they are implemented
+   `[view]`.
 
 The AU adoption path, concretely: borrow the open-source fetch/diff/apply
 verbs, build the ISM-centred overlay (which is thin and high-value because

@@ -41,13 +41,13 @@ an industry view it is marked `[view]`.
 | 4 | [What security architects feel](04-perception.md) | Red (emotion) | The gut reactions on first contact, named and explored | 1,180 | 3-4 pg |
 | 5 | [The honest trade-offs](05-tradeoffs.md) | Black (caution) | The real costs and adoption barriers, including the FedRAMP evidence | 1,760 | 5-6 pg |
 | 6 | [The benefits](06-benefits.md) | Yellow (optimism) | What OSCAL genuinely buys you, and how to get it | 1,530 | 5-6 pg |
-| 7 | [Adoption paths](07-adoption.md) | Green (creativity) | Incremental paths, build vs buy, OSCAL 2.0, the Australia angle | 1,460 | 5-6 pg |
+| 7 | [Adoption paths](07-adoption.md) | Green (creativity) | Incremental paths, build vs buy, OSCAL 2.0, the Australia angle | 1,593 | 5-6 pg |
 | 8 | [OSCAL and AI security](08-ai-security.md) | All (application) | The AI RMF in OSCAL, modelling AI systems, the AI crosswalk, the AU angle | 2,080 | 7-8 pg |
 | 9 | [Competing products](09-competitors.md) | All hats | OSCAL vs the alternatives, honestly scored | 1,540 | 4-5 pg |
 | 10 | [Decision framework](10-decision.md) | Blue (synthesis) | When to adopt, what to start with, a verdict you can defend | 1,320 | 4-5 pg |
 | A | [Glossary and sources](appendix-glossary.md) | Reference | Every term used, and where to look next | 1,190 | 3-4 pg |
 
-Total approximately 18,500 words and 24 diagrams, which renders to roughly
+Total approximately 18,600 words and 24 diagrams, which renders to roughly
 55-60 pages in printed A4 at 12pt. The word count is deliberately dense
 rather than padded; individual chapters can be expanded on request to reach
 a fuller length without adding bloat.
