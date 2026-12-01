@@ -20,9 +20,9 @@ flowchart LR
     end
     subgraph YOU["Your assessment"]
         FILL["you fill implementation,<br/>evidence, assessor_finding"]
-        ATTACH["you attach evidence per finding"]
+        ATTACH["you attach evidence<br/>per finding"]
     end
-    subgraph BACK["Client side, after you return it"]
+    subgraph BACK["Client side, after<br/>you return it"]
         ING["findings --input wb.xlsx<br/>ingests the workbook"]
         AR["assessment-results JSON<br/>your findings, as data"]
         DIFF["deterministic uuids:<br/>diffable year over year"]

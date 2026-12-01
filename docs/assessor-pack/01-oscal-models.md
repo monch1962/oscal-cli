@@ -47,7 +47,7 @@ flowchart LR
         G["groups (control families)"]
         C["controls"]
         P["parts (statements)"]
-        R["props (au: classification, regulator)"]
+        R["props (au: classification,<br/>regulator)"]
         M --> G --> C --> P
         C --> R
     end
@@ -75,8 +75,8 @@ about each, and which named components are inside the boundary.
 flowchart LR
     subgraph SSP["system-security-plan"]
         M["metadata"]
-        IMP["import-profile: href to baseline"]
-        SI["system-implementation:<br/>components, users, interconnections"]
+        IMP["import-profile:<br/>href to baseline"]
+        SI["system-implementation:<br/>components, users,<br/>interconnections"]
         CI["control-implementation:<br/>implemented-requirements"]
         M --> IMP
         M --> SI
@@ -126,7 +126,7 @@ a pile of files.
 ```mermaid
 flowchart TB
     PROF["Profile (baseline)"] --> CAT["Catalog (controls)"]
-    SSP["System Security Plan (boundary)"] --> PROF
+    SSP["System Security Plan<br/>(boundary)"] --> PROF
     SSP --> CD["Component Definitions (assets)"]
     APLAN["Assessment Plan (planned)"] --> SSP
     APLAN --> PROF

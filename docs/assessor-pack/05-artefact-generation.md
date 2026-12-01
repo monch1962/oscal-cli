@@ -16,10 +16,10 @@ Write the fact once; tell it many times without re-keying.
 flowchart LR
     subgraph DATA["The OSCAL JSON spine"]
         CAT["catalog + profile"]
-        SSP["system-security-plan (+ components)"]
-        AR["assessment-results (your findings)"]
+        SSP["system-security-plan<br/>(+ components)"]
+        AR["assessment-results<br/>(your findings)"]
     end
-    subgraph RND["Templated renderers (oscal-cli)"]
+    subgraph RND["Templated renderers<br/>(oscal-cli)"]
         M["matrix --irap<br/>control-matrix scaffold"]
         T["text / csv / json / xlsx<br/>per format"]
     end
@@ -90,11 +90,11 @@ template, two states, zero re-keying.
 flowchart LR
     subgraph BEF["Before your assessment"]
         ARP1["catalog + SSP JSON"] --> R1["matrix takes the data"]
-        R1 --> EMPTY["scaffold: judgement cells blank<br/>_(to complete)_"]
+        R1 --> EMPTY["scaffold: judgement cells<br/>blank _(to complete)_"]
     end
     subgraph AFT["After your assessment"]
         ARP2["catalog + SSP + assessment-results"] --> R2["same matrix renderer"]
-        R2 --> FULL["completed: judgement cells carry your findings"]
+        R2 --> FULL["completed: judgement cells<br/>carry your findings"]
     end
     EMPTY --> AFT
     style FULL fill:#afc,stroke:#0a0

@@ -53,7 +53,7 @@ linked, and versionable.
 
 ```mermaid
 flowchart LR
-    subgraph TEAMS["Teams that produce JSON before you"]
+    subgraph TEAMS["Teams that produce<br/>JSON before you"]
         A["Regulator / ASD<br/>catalog + resolved profiles"]
         B["System owner<br/>system-security-plan"]
         C["Component reg. + IaC<br/>components + provenance"]

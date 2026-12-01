@@ -16,14 +16,14 @@ flowchart LR
     subgraph IN["The batch you receive"]
         CAT["catalog JSON<br/>(or the profile is implied)"]
         SSP["system-security-plan JSON"]
-        COMP["components: register + IaC state"]
+        COMP["components:<br/>register + IaC state"]
     end
     subgraph RD["You read it with"]
         V["oscal-cli validate --file"]
         S["your own eyes on the JSON"]
     end
     IN --> RD
-    RD --> SCOPED["a verified understanding of scope + boundary"]
+    RD --> SCOPED["a verified understanding<br/>of scope + boundary"]
     style SCOPED fill:#afc,stroke:#0a0
 ```
 
