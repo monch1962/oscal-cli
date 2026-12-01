@@ -302,4 +302,8 @@ comparison against the alternatives), and
 [docs/assessor-pack/](docs/assessor-pack/README.md) for the assessor's side of
 the spine — the OSCAL models, who produces each JSON, the Excel feedback loop
 that turns findings into an assessment-results document, and how the same JSON
-drives stakeholder artefacts.
+drives stakeholder artefacts, and
+[docs/implementation-pack/](docs/implementation-pack/README.md) for the
+platform/DevOps engineer's side — how `legacy`, `ssp`, and `components`
+operate the toolchain day to day, the migration path with its review queue,
+and the drift signal against IaC.
