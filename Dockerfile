@@ -1,22 +1,30 @@
-# oscal-cli — container image
+# oscal-cli — container image (scratch-with-certs variant)
 #
-# Multi-stage: build a static Go binary in the golang builder, then copy it
-# into a slim Alpine runtime. mutool (from mupdf-tools) is included so the
-# `legacy --connector pdf` path keeps working; every other verb is pure Go and
-# needs no runtime packages.
+# Multi-stage: build a static Go binary in the golang builder, then drop it
+# into a `scratch` image — no shell, no package manager, ~24 MB — with the
+# CA certificate bundle copied in so HTTPS works (URL ingestion, `fetch`).
 #
-# The image isn't a server; oscal-cli is a pipe-friendly CLI. Run it with the
-# container's stdin/stdout so it can read "-" (stdin) and write to stdout:
+# Deliberate tradeoffs of `scratch`:
+#   - URL ingestion and `fetch`/`apply --mirror` work (CA bundle is copied in).
+#   - The generic `legacy --connector pdf` verb does NOT ship its mutool
+#     subprocess here, so the out-of-the-box PDF path errors with
+#     "mutool not on PATH". PDF extraction is per-use-case anyway (you adapt
+#     the connector to each client's layout), so bring a compiled-in
+#     extractor if you need PDF in the image; a `scratch` image cannot
+#     install mutool at runtime.
+#   - No shell: you cannot exec in or debug with tools. `--entrypoint /oscal-cli`
+#     is the only way to reach the binary under a different name.
 #
-#   curl -s <catalog-url> | podman run -i --rm oscal-cli validate --file -
+# The image isn't a server; oscal-cli reads "-" (stdin) and writes stdout.
+# Run it with the container's stdin/stdout piped:
+#
+#   podman build -t oscal-cli .
+#   curl -sL <catalog-url> | podman run -i --rm oscal-cli validate --file -
 #   podman run -i --rm oscal-cli matrix --irap --catalog - \
 #     < data/shield-ai-catalog.oscal.json
 #
-# Build locally:
-#   podman build -t oscal-cli .
-#
-# Only the binary, mutool and their libs are in the final image; the build
-# toolchain and the Go module cache live only in the throwaway builder stage.
+# The build toolchain and Go module cache live only in the throwaway builder
+# stage; only the binary + CA bundle end up in the final image.
 
 # ---- build stage ----------------------------------------------------------
 FROM golang:1.26-alpine AS build
@@ -35,13 +43,13 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
     -o /out/oscal-cli \
     ./cmd/oscal-cli
 
-# ---- runtime stage ---------------------------------------------------------
-FROM alpine:3.20
-# CA certs so `fetch` (HTTPS to the ASD mirror) and URL ingestion work; mupdf
-# provides mutool for the PDF connector.
-RUN apk add --no-cache ca-certificates mupdf-tools
+# ---- runtime stage (scratch + CA certs) ------------------------------------
+FROM scratch
 
-COPY --from=build /out/oscal-cli /usr/local/bin/oscal-cli
+# The CA bundle comes from the builder image (golang:alpine ships it); copy it
+# in so Go's HTTPS client / TLS verifier trusts standard issuers.
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=build /out/oscal-cli /oscal-cli
 
-# stdin/stdout only; no ports, no volumes, no tty.
-ENTRYPOINT ["/usr/local/bin/oscal-cli"]
+# stdin/stdout only; no ports, no volumes, no tty, no shell.
+ENTRYPOINT ["/oscal-cli"]
