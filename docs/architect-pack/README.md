@@ -32,9 +32,13 @@ want tested.
    review. A live demo, the Meridian worked example, the six challenge
    questions, and a decision capture.
 9. [09 · Worked walkthrough: Meridian Mutual's first OSCAL year](09-walkthrough-meridian-year.md):
-   runs the whole toolchain end to end against committed fixtures — legacy
+   runs the whole toolchain end to end against committed fixtures: legacy
    data to review queue to SSP to cross-framework map to quarterly diff to
    the IRAP control-matrix scaffold. Paste and run, no network required.
+10. [10 · Where do the OSCAL files live?](10-oscal-git-directory-structure.md):
+   choosing a git directory structure for OSCAL JSON: flat, per-system,
+   layered shared-content, and the eight-question framework for picking
+   between them (30 Nov 2026).
 
 ## Run the demo first (2 minutes)
 
