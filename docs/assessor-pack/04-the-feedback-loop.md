@@ -69,36 +69,55 @@ What the workbook contains:
   "this records the assessor's view; it does not assert implementation or
   certification."
 
-Here is the layout at a glance — the ten columns of the `IRAP Scaffold` sheet,
-split into the six locked facts you read and the four columns that are yours to
-fill:
+Here is the layout at a glance, drawn the way the workbook actually looks — the
+field names across the top, two sample rows of assessment beneath. The green
+panel is the six locked facts you read; the amber panel is the four columns
+that are yours to fill:
 
 ```mermaid
 flowchart LR
-    subgraph WB["IRAP Scaffold<br/>sheet, protected"]
-      direction LR
-      subgraph RS["Locked facts<br/>read only (A-F)"]
-        A["A<br/>control_id"]
-        B["B<br/>label"]
-        C["C<br/>title"]
-        D["D<br/>statement"]
-        E["E<br/>applicability"]
-        F["F<br/>essential_eight"]
-      end
-      subgraph EF["Editable<br/>you fill (G-J)"]
-        G["G<br/>implementation"]
-        H["H<br/>evidence"]
-        I2["I<br/>assessor_<br/>finding<br/>(drop-down)"]
-        J["J<br/>auditor_notes<br/>(ignored)"]
-      end
-    end
-    DI["Instructions<br/>sheet: the<br/>contract, locked"]
-    NO["Notes sheet:<br/>editable"]
+  HA["control_id"] --- HB["label"] --- HC["title"] --- HD["statement"] --- HE["applicability"] --- HF["essential_<br/>eight"] --- HG["implementation"] --- HH["evidence"] --- HI["assessor_<br/>finding"] --- HJ["auditor_notes"]
+  A1["ism-0009"] --- B1["SR-09"] --- C1["Supplementary<br/>security<br/>controls"] --- D1["identifies<br/>supplementary<br/>controls"] --- E1["PROTECTED"] --- F1["ML2"] --- G1["Board<br/>confirms<br/>controls"] --- H1["Board<br/>minutes<br/>2026-Q3"] --- I1["Satisfied"] --- J1["·"]
+  A2["ism-0043"] --- B2["SR-43"] --- C2["Incident<br/>response<br/>plan"] --- D2["describes<br/>the incident<br/>response"] --- E2["PROTECTED"] --- F2["ML2"] --- G2["Controller<br/>procedures<br/>not verified"] --- H2["·"] --- I2["Not<br/>Satisfied"] --- J2["Follow up<br/>on<br/>evidence"]
+  linkStyle default stroke:none
+  style HA fill:#dee,stroke:#395
+  style HB fill:#dee,stroke:#395
+  style HC fill:#dee,stroke:#395
+  style HD fill:#dee,stroke:#395
+  style HE fill:#dee,stroke:#395
+  style HF fill:#dee,stroke:#395
+  style HG fill:#ffd,stroke:#a80
+  style HH fill:#ffd,stroke:#a80
+  style HI fill:#ffd,stroke:#a80
+  style HJ fill:#ffd,stroke:#a80
+  style A1 fill:#dee,stroke:#395
+  style B1 fill:#dee,stroke:#395
+  style C1 fill:#dee,stroke:#395
+  style D1 fill:#dee,stroke:#395
+  style E1 fill:#dee,stroke:#395
+  style F1 fill:#dee,stroke:#395
+  style G1 fill:#ffd,stroke:#a80
+  style H1 fill:#ffd,stroke:#a80
+  style I1 fill:#ffd,stroke:#a80
+  style J1 fill:#ffd,stroke:#a80
+  style A2 fill:#dee,stroke:#395
+  style B2 fill:#dee,stroke:#395
+  style C2 fill:#dee,stroke:#395
+  style D2 fill:#dee,stroke:#395
+  style E2 fill:#dee,stroke:#395
+  style F2 fill:#dee,stroke:#395
+  style G2 fill:#ffd,stroke:#a80
+  style H2 fill:#ffd,stroke:#a80
+  style I2 fill:#ffd,stroke:#a80
+  style J2 fill:#ffd,stroke:#a80
 ```
 
-The two extra sheets beside the scaffold hold the contract and your working
-scratch space: `Instructions` is locked (it states exactly which cells you may
-edit and the boundary), and `Notes` is free-form for your working notes.
+The green cells are locked (read only); the amber cells are where your
+assessment is recorded. The `·` marks cells the sample rows leave blank — a
+blank `evidence` or `assessor_finding` is a legitimate state, not an error.
+Above the scaffold sit two more sheets: `Instructions` is locked (it states
+exactly which cells you may edit and the boundary), and `Notes` is free-form
+for your working notes.
 
 Why lock it? Because the ingestion parses the workbook **by column reference**.
 If the assessor could insert a row or delete a column, every cell below the
