@@ -33,6 +33,7 @@ import (
 	"time"
 
 	"github.com/monch1962/oscal-cli/internal/ar"
+	"github.com/monch1962/oscal-cli/internal/components"
 	"github.com/monch1962/oscal-cli/internal/diff"
 	"github.com/monch1962/oscal-cli/internal/findingsxlsx"
 	"github.com/monch1962/oscal-cli/internal/ingest"
@@ -64,6 +65,8 @@ func main() {
 		cmdSSP(os.Args[2:])
 	case "findings":
 		cmdFindings(os.Args[2:])
+	case "components":
+		cmdComponents(os.Args[2:])
 	case "map":
 		cmdMap(os.Args[2:])
 	case "validate":
@@ -97,6 +100,8 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
   oscal-cli findings --controls FILE | --catalog FILE --system NAME --input wb.xlsx
                        [--title T] [--version V] [--format json|text]
                        ingest a populated IRAP scaffold workbook -> OSCAL assessment-results
+   oscal-cli components --register FILE --state FILE [--format text|json]
+                       diff a governed component register against an IaC snapshot
    oscal-cli fetch   --classification C [--essential-eight ML]
     oscal-cli validate --file FILE [--format text|json]
    oscal-cli legacy   --input FILE [--threshold F] [--format text|json|controls]
@@ -110,6 +115,7 @@ Verbs:
   map      evaluate a Rego overlay policy and render the matrix with mapped frameworks
   ssp      emit an OSCAL System Security Plan from a control inventory
   findings ingest a populated IRAP scaffold workbook and emit an OSCAL assessment-results document
+  components diff a governed component register against an IaC state snapshot (change signal only)
   fetch    download a resolved ISM catalog from the ASD GitHub mirror
   validate structural conformance check on an OSCAL catalog or SSP
   legacy     normalize adapter rows -> accepted/review-queue by confidence;
@@ -511,6 +517,65 @@ func displayStatus(s string) string {
 	return s
 }
 
+// cmdComponents diffs a governed component register against an IaC state
+// snapshot and prints the drift. It is a change signal only: it reads both
+// JSON files and reports stale / unmapped / changed names; it never writes to
+// the register or SSP and never asserts that a discovered resource satisfies
+// a control.
+func cmdComponents(args []string) {
+	fs := flag.NewFlagSet("components", flag.ExitOnError)
+	regP := fs.String("register", "", "governed component register JSON ({name,type[,address]} array)")
+	stateP := fs.String("state", "", "IaC state snapshot JSON ({name,type[,address]} array)")
+	format := fs.String("format", "text", "output format: text | json")
+	fs.Parse(args)
+
+	require(*regP != "" && *stateP != "", fs)
+
+	regData, err := resolveInput(*regP)
+	if err != nil {
+		fatal(err)
+	}
+	stateData, err := resolveInput(*stateP)
+	if err != nil {
+		fatal(err)
+	}
+
+	var register []components.RegisterComponent
+	if err := json.Unmarshal(regData, &register); err != nil {
+		fatal(fmt.Errorf("parse register %s: %w", *regP, err))
+	}
+	var iac []components.IacComponent
+	if err := json.Unmarshal(stateData, &iac); err != nil {
+		fatal(fmt.Errorf("parse IaC snapshot %s: %w", *stateP, err))
+	}
+
+	res := components.Diff(register, iac)
+	if *format == "json" {
+		printJSON(components.ResultJSON(res))
+		return
+	}
+	fmt.Printf("stale: %d, unmapped: %d, changed: %d\n", len(res.Stale), len(res.Unmapped), len(res.Changed))
+	for _, name := range res.Stale {
+		fmt.Printf("  - %s%s  (in register, absent from IaC)\n", name, addrSuffix(res.AddressByKey[name]))
+	}
+	for _, name := range res.Unmapped {
+		fmt.Printf("  + %s%s  (in IaC, not in register)\n", name, addrSuffix(res.AddressByKey[name]))
+	}
+	for _, name := range res.Changed {
+		fmt.Printf("  ~ %s%s  (type drift between register and IaC)\n", name, addrSuffix(res.AddressByKey[name]))
+	}
+}
+
+// addrSuffix renders an "(address: ...)" suffix, or an empty string when the
+// name carries no IaC address, so the traffic signal stays readable without
+// padding every line.
+func addrSuffix(addr string) string {
+	if addr == "" {
+		return ""
+	}
+	return fmt.Sprintf("  (address: %s)", addr)
+}
+
 func cmdValidate(args []string) {
 	fs := flag.NewFlagSet("validate", flag.ExitOnError)
 	in := fs.String("file", "", "path to an OSCAL document (catalog or system-security-plan JSON)")
@@ -671,7 +736,10 @@ func readCatalog(path string) (oscal.Catalog, error) {
 // parseComponents turns a "--components" value of the form "name=uuid,name=uuid"
 // into []ssp.Component. An empty string yields an empty (nil) slice, so the
 // system-components key stays absent from the emitted SSP when the flag is not
-// used. UUIDs are passed through verbatim, not validated.
+// used. Each name=uuid may carry optional "@name:value" provenance props
+// (e.g. "db=uuid@terraform-address:module.rds.main"), parsed into OSCAL props
+// on the component; a value with no "@" keeps the historical behaviour.
+// UUIDs are passed through verbatim, not validated.
 func parseComponents(raw string) ([]ssp.Component, error) {
 	if raw == "" {
 		return nil, nil
@@ -682,11 +750,30 @@ func parseComponents(raw string) ([]ssp.Component, error) {
 		if part == "" {
 			continue
 		}
-		name, uuid, ok := strings.Cut(part, "=")
-		if !ok || name == "" || uuid == "" {
+		name, rest, ok := strings.Cut(part, "=")
+		if !ok || name == "" || rest == "" {
 			return nil, fmt.Errorf("invalid component %q: want name=uuid", part)
 		}
-		comps = append(comps, ssp.Component{Name: strings.TrimSpace(name), UUID: strings.TrimSpace(uuid)})
+		uuid := rest
+		var props []oscal.Prop
+		if i := strings.IndexByte(uuid, '@'); i >= 0 {
+			suffix := uuid[i+1:] // preserve the @name:value tokens before truncating
+			uuid = uuid[:i]
+			if uuid == "" {
+				return nil, fmt.Errorf("invalid component %q: want name=uuid", part)
+			}
+			for _, tok := range strings.Split(suffix, "@") {
+				if tok == "" {
+					continue
+				}
+				pn, pv, ok := strings.Cut(tok, ":")
+				if !ok || pn == "" || pv == "" {
+					return nil, fmt.Errorf("invalid component prop %q: want name:value", tok)
+				}
+				props = append(props, oscal.Prop{Name: strings.TrimSpace(pn), Value: strings.TrimSpace(pv)})
+			}
+		}
+		comps = append(comps, ssp.Component{Name: strings.TrimSpace(name), UUID: strings.TrimSpace(uuid), Props: props})
 	}
 	return comps, nil
 }

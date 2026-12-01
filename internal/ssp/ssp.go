@@ -47,10 +47,13 @@ type SystemImplementation struct {
 }
 
 // Component is a named IT asset in the system, so auditor findings can bind
-// to a stable, nameable component rather than the plan as a whole.
+// to a stable, nameable component rather than the plan as a whole. Props
+// carry raw IaC provenance (e.g. a terraform-address) as OSCAL props, the
+// sanctioned extension surface; omitempty keeps output unchanged when none.
 type Component struct {
-	UUID string `json:"uuid"`
-	Name string `json:"name"`
+	UUID  string       `json:"uuid"`
+	Name  string       `json:"name"`
+	Props []oscal.Prop `json:"props,omitempty"`
 }
 
 // ControlImplementation lists the in-scope controls and their statements.

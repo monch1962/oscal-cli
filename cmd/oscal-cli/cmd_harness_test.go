@@ -496,7 +496,7 @@ func TestHelpShowsVerbs(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit = %d, want 0", code)
 	}
-	for _, want := range []string{"apply", "diff", "matrix", "ssp", "map", "validate", "legacy", "fetch"} {
+	for _, want := range []string{"apply", "diff", "matrix", "ssp", "map", "validate", "legacy", "fetch", "findings", "components"} {
 		if !strings.Contains(se, want) {
 			t.Errorf("help output missing verb %q", want)
 		}
@@ -717,6 +717,100 @@ func TestFindingsTextSummary(t *testing.T) {
 	}
 	if !strings.Contains(so, "total findings:") {
 		t.Errorf("text summary missing total:\n%s", so)
+	}
+}
+
+func TestComponentsDiffSignalsDrift(t *testing.T) {
+	reg := filepath.Join(t.TempDir(), "register.json")
+	if err := os.WriteFile(reg, []byte(`[{"name":"core-bank-db","type":"database"},{"name":"retired-app","type":"application"}]`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st := filepath.Join(t.TempDir(), "state.json")
+	if err := os.WriteFile(st, []byte(`[{"name":"core-bank-db","type":"database"},{"name":"new-runner","type":"compute"}]`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	so, se, code := run(t, []string{"components", "--register", reg, "--state", st}, "")
+	if code != 0 {
+		t.Fatalf("components exit = %d, want 0: %s", code, se)
+	}
+	// register has retired-app, snapshot does not -> stale; snapshot has
+	// new-runner, register does not -> unmapped.
+	for _, want := range []string{"stale: 1", "retired-app", "unmapped: 1", "new-runner"} {
+		if !strings.Contains(so, want) {
+			t.Errorf("components text missing %q:\n%s", want, so)
+		}
+	}
+}
+
+func TestComponentsRequiresBothFiles(t *testing.T) {
+	_, _, code := run(t, []string{"components", "--register", fixture("testdata/controls-protected.json")}, "")
+	if code == 0 {
+		t.Fatal("expected non-zero exit when --state is missing")
+	}
+}
+
+func TestComponentsJSONAndDeterminism(t *testing.T) {
+	reg := filepath.Join(t.TempDir(), "register.json")
+	_ = os.WriteFile(reg, []byte(`[{"name":"db","type":"database"},{"name":"old","type":"app"}]`), 0o644)
+	st := filepath.Join(t.TempDir(), "state.json")
+	_ = os.WriteFile(st, []byte(`[{"name":"db","type":"database"},{"name":"new","type":"compute"}]`), 0o644)
+
+	args := []string{"components", "--register", reg, "--state", st, "--format", "json"}
+	a, _, code := run(t, args, "")
+	if code != 0 {
+		t.Fatalf("components json exit = %d, want 0", code)
+	}
+	var doc struct {
+		Stale    []string `json:"stale"`
+		Unmapped []string `json:"unmapped"`
+		Changed  []string `json:"changed"`
+	}
+	if err := json.Unmarshal([]byte(a), &doc); err != nil {
+		t.Fatalf("components json not valid: %v\n%s", err, a)
+	}
+	if len(doc.Stale) != 1 || doc.Stale[0] != "old" {
+		t.Errorf("stale = %v, want [old]", doc.Stale)
+	}
+	if len(doc.Unmapped) != 1 || doc.Unmapped[0] != "new" {
+		t.Errorf("unmapped = %v, want [new]", doc.Unmapped)
+	}
+	// Determinism: same input, identical bytes.
+	b, _, code := run(t, args, "")
+	if code != 0 || a != b {
+		t.Fatal("components json output is not deterministic")
+	}
+}
+
+func TestComponentsProvenanceSuffixAppendsProps(t *testing.T) {
+	so, se, code := run(t, []string{
+		"ssp",
+		"--controls", fixture("testdata/controls-protected.json"),
+		"--system", "core-banking",
+		"--profile", "#ISM_PROTECTED",
+		"--components", "core-bank-db=00000000-0000-4000-8000-000000000001@terraform-address:module.rds.aws_db_instance.main",
+		"--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0: %s", code, se)
+	}
+	if !strings.Contains(so, "terraform-address") {
+		t.Errorf("provenance prop missing from emitted SSP:\n%s", so)
+	}
+	if strings.Contains(so, "@") {
+		t.Errorf("raw @ syntax leaked into output:\n%s", so)
+	}
+}
+
+func TestComponentsProvenanceRejectsMissingValue(t *testing.T) {
+	_, se, _ := run(t, []string{
+		"ssp",
+		"--controls", fixture("testdata/controls-protected.json"),
+		"--system", "core-banking",
+		"--components", "db=00000000-0000-4000-8000-000000000001@terraform-address:",
+		"--format", "json",
+	}, "")
+	if !strings.Contains(se, "invalid component prop") {
+		t.Errorf("stderr missing 'invalid component prop':\n%s", se)
 	}
 }
 

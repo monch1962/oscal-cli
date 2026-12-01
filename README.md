@@ -137,6 +137,32 @@ if the workbook is not a recognised scaffold, and maps columns by cell
 reference so an auditor who leaves a cell blank cannot silently shift the
 data.
 
+## System components change signal
+
+`components` diffs a governed component register against an IaC state
+snapshot, so a static register stays in step with infrastructure-as-code.
+
+```bash
+./bin/oscal-cli components --register data/work/components.json \
+  --state /tmp/terraform-resources.json
+# stale: components the register claims but IaC no longer declares
+# unmapped: resources IaC found that the register has not adopted
+# changed: components whose type differs between register and IaC
+```
+
+The IaC snapshot is a plain JSON array of `{"name","type"}` objects. Flatten
+your tool's output to that shape first (structure-coupled, per use case), for
+example with Terraform:
+
+```bash
+terraform show -json | jq -r '.values.root_module.resources[] | {name, type}'
+```
+
+It is a change signal only. It never writes to the register or the plan and
+never claims a discovered resource satisfies a control; the governed register
+stays the source of truth. Every input flag accepts a local path, `-`
+(stdin), or an `http(s)://` URL.
+
 `fetch` downloads a resolved-profile catalog (classification or Essential Eight)
 from ASD's public mirror and caches it under `build/<version>/` (`build/` = latest):
 

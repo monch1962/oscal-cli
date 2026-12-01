@@ -135,6 +135,44 @@ func TestEmptyComponentsKeepSSPByteIdenticalShape(t *testing.T) {
 	}
 }
 
+func TestComponentCarriesOSCALProps(t *testing.T) {
+	comps := []Component{
+		{
+			UUID: "c1f0e0b0-0000-4000-8000-000000000001",
+			Name: "core-bank-db",
+			Props: []oscal.Prop{
+				{Name: "terraform-address", Value: "module.rds.aws_db_instance.main"},
+			},
+		},
+	}
+	got, err := Build(testControls(), Options{SystemID: "meridian-prod", Profile: "#ISM_PROTECTED", Components: comps})
+	if err != nil {
+		t.Fatalf("Build error: %v", err)
+	}
+	if !strings.Contains(string(got), "terraform-address") {
+		t.Errorf("provenance prop missing from emitted SSP:\n%s", got)
+	}
+}
+
+func TestComponentWithoutPropsHasNoPropsKey(t *testing.T) {
+	comps := []Component{{UUID: "c1f0e0b0-0000-4000-8000-000000000001", Name: "plain"}}
+	got, err := Build(testControls(), Options{SystemID: "meridian-prod", Profile: "#ISM_PROTECTED", Components: comps})
+	if err != nil {
+		t.Fatalf("Build error: %v", err)
+	}
+	var d Document
+	if err := json.Unmarshal(got, &d); err != nil {
+		t.Fatal(err)
+	}
+	c := d.SystemSecurityPlan.SystemImplementation.Components[0]
+	if len(c.Props) != 0 {
+		t.Fatalf("empty props must be omitted, got %v", c.Props)
+	}
+	if strings.Contains(string(got), `"props": null`) {
+		t.Errorf("props must not serialize as null when absent:\n%s", got)
+	}
+}
+
 func TestTextIncludesSystemAndControls(t *testing.T) {
 	data, err := Build(testControls(), Options{SystemID: "meridian-prod", Title: "Meridian Core Banking", Version: "1.0", Profile: "#ISM_PROTECTED"})
 	if err != nil {
