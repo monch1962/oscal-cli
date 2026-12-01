@@ -234,6 +234,40 @@ func TestSSPRequiresSystemID(t *testing.T) {
 	}
 }
 
+func TestLegacyConnectorXLSX(t *testing.T) {
+	// legacy --connector xlsx extracts rows from a real workbook and then
+	// normalizes them, so the walkthrough's "paste and run" is one command.
+	so, se, code := run(t, []string{"legacy", "--connector", "xlsx", "--input", fixture("data/work/meridian-asset-register.xlsx")}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0: %s", code, se)
+	}
+	if !strings.Contains(so, "accepted: 7") {
+		t.Errorf("xlsx connector output missing 'accepted: 7':\n%s", so)
+	}
+	if !strings.Contains(so, "core-banking  ism-1405  Implemented") {
+		t.Errorf("xlsx connector output missing expected accepted row:\n%s", so)
+	}
+}
+
+func TestLegacyConnectorPDF(t *testing.T) {
+	// Same for PDF: mutool must be on PATH for the extraction step. If it is
+	// missing, the verb fails with a clear error rather than producing rows.
+	so, se, code := run(t, []string{"legacy", "--connector", "pdf", "--input", fixture("data/work/meridian-policy-review.pdf")}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0: %s", code, se)
+	}
+	if !strings.Contains(so, "accepted: 8") {
+		t.Errorf("pdf connector output missing 'accepted: 8':\n%s", so)
+	}
+}
+
+func TestLegacyConnectorUnknownValue(t *testing.T) {
+	_, _, code := run(t, []string{"legacy", "--connector", "docx", "--input", fixture("data/work/adapter_rows.json")}, "")
+	if code == 0 {
+		t.Fatal("expected non-zero exit for an unsupported connector value")
+	}
+}
+
 func TestLegacySurfacesConflict(t *testing.T) {
 	so, _, code := run(t, []string{"legacy", "--input", fixture("data/work/adapter_rows.json")}, "")
 	if code != 0 {

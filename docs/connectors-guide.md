@@ -3,10 +3,14 @@
 A practical guide for a security architect or developer who needs to bring a
 client's legacy compliance store (spreadsheets, PDFs, Word documents,
 Confluence spaces) into the OSCAL spine through the `legacy` verb. Written
-around the reference XLSX connector in
-[`internal/legacyxlsx`](../internal/legacyxlsx/), which exists so you have a
-small, working, stdlib-only implementation to copy rather than a spec to
-interpret.
+around the reference connectors in
+[`internal/legacyxlsx`](../internal/legacyxlsx/) (Excel) and
+[`internal/legacypdf`](../internal/legacypdf/) (PDF), which exist so you have
+small, working, stdlib-only implementations to copy rather than a spec to
+interpret. Both are wired into the CLI as `legacy --connector xlsx|pdf`, and
+sample files live in `data/work/` (`meridian-asset-register.xlsx`,
+`meridian-policy-review.pdf`) so the walkthrough's extraction commands are
+paste-and-run.
 
 This document is organised with the Six Thinking Hats so the reasoning is
 visible: framing, then facts, then a deep dive into the code you will touch,
@@ -51,9 +55,12 @@ a fifth format means writing one small connector; nothing downstream changes.
 
 ## White Hat (facts): what the implementation actually does
 
-The reference connector is `internal/legacyxlsx/`, a single Go package with
-one exported function, `Extract(data []byte, source string) ([]legacy.RawRow, error)`.
-It reads a genuine Excel workbook and emits adapter rows.
+The reference connectors are `internal/legacyxlsx/` and
+`internal/legacypdf/`, two small Go packages, each with one exported entry
+point: `Extract(data []byte, source string) ([]legacy.RawRow, error)`. They
+read a genuine Excel workbook or PDF and emit adapter rows. The Excel
+connector is stdlib-only; the PDF connector shells out to `mutool` for the
+text layer and parses it with stdlib.
 
 - An `.xlsx` is a **ZIP archive of XML parts**, not a text file. The package
   opens it with the Go standard library `archive/zip` and `encoding/xml`, so
@@ -262,14 +269,18 @@ confidence layers unchanged.
 
 ### Path B: PDF (text-based)
 
-The schema document's primitive is `mutool draw -F text` to pull text, then
-an `ism-\d+` pattern over the flow. PDF text is layout, not structure, so
-this scores low confidence by default, and table cells need row-anchoring
-heuristics to attribute a status to the right control. Start by emitting the
-harness outer loop unchanged (header search, confidence, skip-missing) and
-swap only the reader: a function that resolves a PDF page into a `[][]string`
-grid instead of the ZIP reader. The `legacy` gate and its review queue are
-the safety net you want for the low-confidence rows low-fidelity PDFs
+Now shipped as the reference [`internal/legacypdf`](../internal/legacypdf/)
+connector, driven by `oscal-cli legacy --connector pdf --input <file>`. Its
+primitive is the schema document's: `mutool draw -F text` to pull text, then
+an `ism-\d+` pattern over the flow, attributing each control id the fields
+that follow it. PDF text is layout, not structure, so the confidence ceiling
+is deliberately lower than the spreadsheet's (0.85 vs 0.95), and table cells
+need positional heuristics to attribute a status to the right control. The
+sample `data/work/meridian-policy-review.pdf` shows the exact layout the
+parser expects (each row: control id, system, status, owner, blank-separated);
+a PDF whose report layout differs needs the parse adjusted, exactly as the
+structure caveat in the walkthrough says. The `legacy` gate and its review
+queue are the safety net for the low-confidence rows low-fidelity PDFs
 produce.
 
 ### Path C: Word (DOCX)

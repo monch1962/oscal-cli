@@ -156,9 +156,10 @@ normalization gate acts on.
 
 ### How each connector pulls its format
 
-The connectors themselves are a per-client step because every client's file
-shapes differ, and they do not ship in `oscal-cli`. The repo implements and
-documents the *contract* and the *gate* that every connection depends on:
+Two connectors ship in the repo as working reference implementations (XLSX
+and PDF, wired into `legacy --connector`); the rest are a per-client step
+because every client's file shapes differ. The repo implements and documents
+the *contract* and the *gate* that every connection depends on:
 the schema contract is fixed in
 [`docs/legacy-extraction-schema.md`](../legacy-extraction-schema.md) (the
 `RawRow` shape, the confidence split, the conflict rule, the handoff to
@@ -218,6 +219,75 @@ flowchart LR
 Every format converges on the same `RawRow` shape; the gate and the `ssp`
 handoff behave identically regardless of which connector produced the row.
 That is the point of the uniform contract.
+
+### Running the connectors: XLSX and PDF
+
+Two of the connectors ship in the repo as runnable reference implementations,
+and two sample files are committed under `data/work/` so you can run this
+exactly as written: `meridian-asset-register.xlsx` (a workbook with a
+Control / System / Status / Owner / Classification sheet) and
+`meridian-policy-review.pdf` (a policy-review register whose text layer
+lists the same claims). The `legacy` verb drives either connector in one
+command:
+
+```bash
+oscal-cli legacy --connector xlsx --input data/work/meridian-asset-register.xlsx
+```
+
+```
+accepted: 7   review queue: 0 (threshold 0.80)
+
+accepted:
+  acc  core-banking  ism-0043  Partially
+  acc  core-banking  ism-1405  Implemented
+  acc  core-banking  ism-1507  Implemented
+  acc  core-banking  ism-1508  Implemented
+  acc  meridian-core  ism-0718  Implemented
+  acc  meridian-core  ism-1348  Planned
+  acc  meridian-core  ism-1784  Pending
+```
+
+The XLSX connector opens the workbook as a ZIP, reads
+`xl/sharedStrings.xml` and the worksheet, and maps the header row onto the
+schema. Each row earns confidence from a clean column match, so all seven
+land at 0.95 and clear the gate. The PDF connector takes the same path via a
+different reader:
+
+```bash
+oscal-cli legacy --connector pdf --input data/work/meridian-policy-review.pdf
+```
+
+```
+accepted: 8   review queue: 0 (threshold 0.80)
+
+accepted:
+  acc  core-banking  ism-0043  Partially
+  acc  core-banking  ism-0141  Implemented
+  acc  core-banking  ism-1405  Implemented
+  acc  core-banking  ism-1507  Implemented
+  acc  core-banking  ism-1508  Implemented
+  acc  meridian-core  ism-1784  Pending
+  acc  meridian-core  ism-1984  Planned
+  acc  meridian-core  ism-2000  Implemented
+```
+
+The PDF connector extracts the text layer with `mutool draw -F text`, then
+attributes each `ism-XXXX` the three fields that follow it in the text flow.
+Because PDF text is layout, not structure, its confidence ceiling is lower
+than the spreadsheet's, and a control ID that fails to pattern-match, or a
+status value outside the recognised set, costs confidence and can push a row
+into the review queue rather than past it.
+
+**The structure caveat, stated plainly.** Both connectors are built against
+the structure of the data in *these* files: the XLSX connector reads a
+header row naming Control/System/Status/Owner/Classification, and the PDF
+connector expects each control id followed by its system, status and owner.
+If a client's workbook or PDF lays the data out differently (different
+column names, a merged header cell, extra columns interleaved, a report
+format instead of a table), the connector code must be adjusted to that
+structure first. The connectors exist to be adapted, not to be universal
+parsers. `docs/connectors-guide.md` walks exactly which seams change for
+each layout.
 
 ### The normalization gate
 

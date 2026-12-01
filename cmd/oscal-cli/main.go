@@ -16,6 +16,7 @@
 //	                                                                     download a resolved ISM catalog
 //	validate --file FILE [--format text|json]                           structural conformance check
 //	legacy   --input FILE [--threshold F] [--format text|json|controls] normalize adapter rows
+//	legacy   --connector xlsx|pdf --input FILE [--threshold F]          extract rows from a workbook/PDF, then normalize
 //
 // It is intentionally demo-grade: it proves the spine, not a GRC platform.
 package main
@@ -31,6 +32,8 @@ import (
 	"github.com/monch1962/oscal-cli/internal/diff"
 	"github.com/monch1962/oscal-cli/internal/ingest"
 	"github.com/monch1962/oscal-cli/internal/legacy"
+	"github.com/monch1962/oscal-cli/internal/legacypdf"
+	"github.com/monch1962/oscal-cli/internal/legacyxlsx"
 	"github.com/monch1962/oscal-cli/internal/mapping"
 	"github.com/monch1962/oscal-cli/internal/mirror"
 	"github.com/monch1962/oscal-cli/internal/oscal"
@@ -87,6 +90,7 @@ Usage:
    oscal-cli fetch   --classification C [--essential-eight ML]
     oscal-cli validate --file FILE [--format text|json]
    oscal-cli legacy   --input FILE [--threshold F] [--format text|json|controls]
+   oscal-cli legacy   --connector xlsx|pdf --input FILE [--threshold F]
    oscal-cli help
 
 Verbs:
@@ -97,7 +101,10 @@ Verbs:
   ssp      emit an OSCAL System Security Plan from a control inventory
   fetch    download a resolved ISM catalog from the ASD GitHub mirror
   validate structural conformance check on an OSCAL catalog or SSP
-  legacy     normalize adapter rows -> accepted/review-queue by confidence
+  legacy     normalize adapter rows -> accepted/review-queue by confidence;
+             with --connector xlsx|pdf, extract rows from the file first
+             (the connector parses the file's structure; a file laid out
+             differently needs the connector's parsing adjusted)
 
 Formats:
   text     human-readable (default)
@@ -430,9 +437,10 @@ func cmdValidate(args []string) {
 
 func cmdLegacy(args []string) {
 	fs := flag.NewFlagSet("legacy", flag.ExitOnError)
-	in := fs.String("input", "", "path to adapter rows JSON (a raw-row array)")
+	in := fs.String("input", "", "path to adapter rows JSON, or a workbook/PDF when --connector is set")
 	threshold := fs.Float64("threshold", 0.8, "confidence below which a row goes to the review queue")
 	format := fs.String("format", "text", "output format: text | json | controls")
+	connector := fs.String("connector", "", "extract rows from a file first: xlsx | pdf (else --input is raw RawRow JSON)")
 	fs.Parse(args)
 
 	if *in == "" {
@@ -444,8 +452,15 @@ func cmdLegacy(args []string) {
 		fatal(err)
 	}
 	var rows []legacy.RawRow
-	if err := json.Unmarshal(data, &rows); err != nil {
-		fatal(fmt.Errorf("parse raw rows: %w", err))
+	if *connector != "" {
+		rows, err = runConnector(*connector, data, *in)
+		if err != nil {
+			fatal(err)
+		}
+	} else {
+		if err := json.Unmarshal(data, &rows); err != nil {
+			fatal(fmt.Errorf("parse raw rows: %w", err))
+		}
 	}
 	out, err := legacy.Normalize(rows, legacy.Options{Threshold: *threshold})
 	if err != nil {
@@ -489,6 +504,22 @@ func orFull(s string) string {
 		return "-"
 	}
 	return s
+}
+
+// runConnector extracts RawRow claims from a legacy file via the reference
+// connectors, so `legacy --connector xlsx|pdf --input <file>` is the
+// walkthrough's one-command extraction. The connector used depends on the
+// structure of the data in the file; a file whose layout differs from what
+// the connector expects needs the connector's parsing adjusted first.
+func runConnector(name string, data []byte, source string) ([]legacy.RawRow, error) {
+	switch name {
+	case "xlsx":
+		return legacyxlsx.Extract(data, "excel:"+source)
+	case "pdf":
+		return legacypdf.Extract(data, "pdf:"+source)
+	default:
+		return nil, fmt.Errorf("unsupported connector %q (supported: xlsx, pdf)", name)
+	}
 }
 
 // readInput reads a path, or stdin when path is "-" (so oscal-cli can pipe
