@@ -36,13 +36,13 @@ instead. The change feels small. It is not.
 
 ```mermaid
 flowchart LR
-    OLD["ISM catalog v2025.1"] --> D["oscal-cli diff"]
-    NEW["ISM catalog v2025.2"] --> D
+    OLD["ISM catalog<br/>v2025. 1"] --> D["oscal-cli diff"]
+    NEW["ISM catalog<br/>v2025. 2"] --> D
     D --> ADDED["added controls"]
-    D --> REMOVED["removed controls"]
-    D --> CHANGED["changed controls"]
-    CHANGED --> YOURS["which of OUR mapped<br/>controls<br/>are affected?"]
-    YOURS --> OUT["= a join, answered in<br/>minutes"]
+    D --> REMOVED["removed<br/>controls"]
+    D --> CHANGED["changed<br/>controls"]
+    CHANGED --> YOURS["which of OUR<br/>mapped<br/>controls<br/>are affected?"]
+    YOURS --> OUT["= a join,<br/>answered in<br/>minutes"]
     style D fill:#ffd,stroke:#aa0
 ```
 
@@ -67,11 +67,11 @@ That one fact is what keeps the whole model cheap to maintain.
 
 ```mermaid
 flowchart LR
-    SPINE["ISM catalog<br/>(one control spine)"] --> OL1["APRA CPS 234 overlay"]
-    SPINE --> OL2["Essential Eight overlay"]
+    SPINE["ISM catalog<br/>(one control<br/>spine)"] --> OL1["APRA CPS 234<br/>overlay"]
+    SPINE --> OL2["Essential Eight<br/>overlay"]
     SPINE --> OL3["SOCI overlay"]
     SPINE --> OL4["AI RMF subset"]
-    OL1 --> ONE["a single ISM control<br/>can satisfy obligations<br/>under several"] 
+    OL1 --> ONE["a single ISM<br/>control<br/>can satisfy<br/>obligations<br/>under several"] 
     OL2 --> ONE
     OL3 --> ONE
     OL4 --> ONE
@@ -115,11 +115,11 @@ part of the same graph as the baseline, the system, and the mapping.
 
 ```mermaid
 flowchart TB
-    SSP["System Security Plan"] --> APLAN["Assessment Plan"]
-    APLAN --> ARES["Assessment Results"]
-    ARES --> POAM["Plan of Action and<br/>Milestones"]
-    ARES -. "finding references control<br/>& observation" .-> SSP
-    POAM -. "remediation references<br/>finding" .-> ARES
+    SSP["System Security<br/>Plan"] --> APLAN["Assessment<br/>Plan"]
+    APLAN --> ARES["Assessment<br/>Results"]
+    ARES --> POAM["Plan of Action<br/>and<br/>Milestones"]
+    ARES -. "finding<br/>references<br/>control<br/>& observation" .-> SSP
+    POAM -. "remediation<br/>references<br/>finding" .-> ARES
     style ARES fill:#afc,stroke:#0a0
     style POAM fill:#ffd,stroke:#aa0
 ```

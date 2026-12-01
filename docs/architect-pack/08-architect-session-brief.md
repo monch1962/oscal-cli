@@ -21,10 +21,10 @@ agreement for its own sake.
 ```mermaid
 flowchart LR
     A["0 · Framing<br>(5 min)"] --> B["1 · Live demo<br>(15 min)"]
-    B --> C["2 · Worked example<br>(15 min)"]
-    C --> D["3 · Six questions<br>(40 min)"]
-    D --> E["4 · Decision capture<br>(10 min)"]
-    E --> F["5 · Leave-behind<br>(5 min)"]
+    B --> C["2 · Worked<br/>example<br/>(15 min)"]
+    C --> D["3 · Six<br/>questions<br/>(40 min)"]
+    D --> E["4 · Decision<br/>capture<br/>(10 min)"]
+    E --> F["5 · Leave-<br/>behind<br/>(5 min)"]
 ```
 
 ## The room's time budget

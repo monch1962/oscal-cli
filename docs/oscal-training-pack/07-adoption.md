@@ -48,13 +48,13 @@ review queue.
 
 ```mermaid
 flowchart LR
-    PDF["PDF posture"] --> RAW["RawRow (uniform)<br/>source, system, control,"]
+    PDF["PDF posture"] --> RAW["RawRow<br/>(uniform)<br/>source, system,<br/>control,"]
     XLS["Excel register"] --> RAW
     DOC["Word SSPs"] --> RAW
-    WIKI["Confluence export"] --> RAW
-    RAW --> NORM["deterministic normaliser<br/>+ confidence threshold"]
-    NORM --> ACC["ACCEPTED -> ssp<br/>engineering"]
-    NORM --> REV["REVIEW QUEUE (flagged<br/>conflicts): a human<br/>decides,<br/>never auto-merge"]
+    WIKI["Confluence<br/>export"] --> RAW
+    RAW --> NORM["deterministic<br/>normaliser<br/>+ confidence<br/>threshold"]
+    NORM --> ACC["ACCEPTED -><br/>ssp<br/>engineering"]
+    NORM --> REV["REVIEW<br/>QUEUE<br/>(flagged<br/>conflicts): a<br/>human<br/>decides,<br/>never auto-<br/>merge"]
     style RAW fill:#bbf
     style REV fill:#ffd,stroke:#aa0
 ```
@@ -73,23 +73,23 @@ is what to build, what to buy, and what to borrow.
 
 ```mermaid
 flowchart LR
-    subgraph BUILD["BUILD (in-house, small)"]
-        B1["diff of two releases"]
-        B2["validate a document"]
-        B3["map: overlay -> spine"]
-        B4["awareness of AUs:<br/>classification, regulator<br/>props"]
+    subgraph BUILD["BUILD (in-<br/>house, small)"]
+        B1["diff of two<br/>releases"]
+        B2["validate a<br/>document"]
+        B3["map: overlay -><br/>spine"]
+        B4["awareness of<br/>AUs:<br/>classification,<br/>regulator<br/>props"]
     end
-    subgraph BORROW["BORROW (open source)"]
+    subgraph BORROW["BORROW<br/>(open source)"]
         F1["oscal-cli verbs"]
-        F2["trestle (object mgmt,<br/>validation,"]
+        F2["trestle (object<br/>mgmt,<br/>validation,"]
         F3["validation,"]
-        F4["XCCDF/Tanium -> results)"]
-        F5["OSCAL converters + REST<br/>API"]
+        F4["XCCDF/ Tanium<br/>-> results)"]
+        F5["OSCAL<br/>converters +<br/>REST<br/>API"]
     end
-    subgraph BUY["BUY (commercial,<br/>carefully)"]
-        C1["a GRC product with OSCAL<br/>import/export"]
-        C2["a compliance-as-code<br/>platform"]
-        C3["assessor tooling when<br/>required"]
+    subgraph BUY["BUY<br/>(commercial,<br/>carefully)"]
+        C1["a GRC product<br/>with OSCAL<br/>import/ export"]
+        C2["a compliance-<br/>as- code<br/>platform"]
+        C3["assessor tooling<br/>when<br/>required"]
     end
     BUILD --> BORROW
     BORROW --> BUY
@@ -115,11 +115,11 @@ judgement.
 
 ```mermaid
 flowchart LR
-    ISMK["ISM release (quarterly)"] --> MAPPING["the cross-walk<br/>(owned by one<br/>accountable person)"]
-    REG["framework overlays change"] --> MAPPING
-    MAPPING --> REVIEW["review: did changed<br/>controls still map?"]
-    REVIEW --> RECORD["record + move<br/>reviewed-release head"]
-    RECORD --> GATE["gate: release change<br/>forces a review round"]
+    ISMK["ISM release<br/>(quarterly)"] --> MAPPING["the cross- walk<br/>(owned by one<br/>accountable<br/>person)"]
+    REG["framework<br/>overlays<br/>change"] --> MAPPING
+    MAPPING --> REVIEW["review: did<br/>changed<br/>controls still<br/>map?"]
+    REVIEW --> RECORD["record + move<br/>reviewed-<br/>release head"]
+    RECORD --> GATE["gate: release<br/>change<br/>forces a review<br/>round"]
     style MAPPING fill:#ffd,stroke:#aa0
 ```
 

@@ -11,10 +11,10 @@ project owner.
 
 ```mermaid
 flowchart LR
-    P0["Phase 0 · Decide & scope"] --> P1["Phase 1 · Reconstruct the<br/>spine"]
-    P1 --> P2["Phase 2 · Auto-extract<br/>with a review gate"]
-    P2 --> P3["Phase 3 · Baseline, first<br/>diff, first report"]
-    P3 --> P4["Phase 4 · Operate the<br/>cadence"]
+    P0["Phase 0 ·<br/>Decide & scope"] --> P1["Phase 1 ·<br/>Reconstruct the<br/>spine"]
+    P1 --> P2["Phase 2 · Auto-<br/>extract<br/>with a review<br/>gate"]
+    P2 --> P3["Phase 3 ·<br/>Baseline, first<br/>diff, first report"]
+    P3 --> P4["Phase 4 ·<br/>Operate the<br/>cadence"]
     P4 -.->|quarterly| P1
     style P2 stroke:#c33,stroke-width:2px
 ```

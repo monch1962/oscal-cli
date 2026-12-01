@@ -53,20 +53,20 @@ linked, and versionable.
 
 ```mermaid
 flowchart LR
-    subgraph TEAMS["Teams that produce<br/>JSON before you"]
-        A["Regulator / ASD<br/>catalog + resolved<br/>profiles"]
-        B["System owner<br/>system-security-plan"]
-        C["Component reg. + IaC<br/>components + provenance"]
+    subgraph TEAMS["Teams that<br/>produce<br/>JSON before<br/>you"]
+        A["Regulator / ASD<br/>catalog +<br/>resolved<br/>profiles"]
+        B["System owner<br/>system-<br/>security- plan"]
+        C["Component<br/>reg. + IaC<br/>components +<br/>provenance"]
     end
-    subgraph YOU["Your assessment"]
-        D["You assess the JSON<br/>+ test the reality"]
-        E["You fill the Excel<br/>template<br/>= your findings"]
-        F["findings verb turns Excel<br/>into assessment-results<br/>JSON"]
+    subgraph YOU["Your<br/>assessment"]
+        D["You assess the<br/>JSON<br/>+ test the reality"]
+        E["You fill the<br/>Excel<br/>template<br/>= your findings"]
+        F["findings verb<br/>turns Excel<br/>into<br/>assessment-<br/>results<br/>JSON"]
     end
-    subgraph AFTER["What your JSON becomes"]
-        G["Artefact generation<br/>reports for stakeholders"]
-        H["POA&M / remediation<br/>off the findings"]
-        I["Next quarter's re-assess<br/>diffs cleanly"]
+    subgraph AFTER["What your<br/>JSON becomes"]
+        G["Artefact<br/>generation<br/>reports for<br/>stakeholders"]
+        H["POA&M /<br/>remediation<br/>off the findings"]
+        I["Next quarter's<br/>re- assess<br/>diffs cleanly"]
     end
     A --> D
     B --> D

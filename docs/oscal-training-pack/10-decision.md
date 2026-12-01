@@ -81,10 +81,10 @@ and diff and apply and validate verbs against the ISM resolved profile.
 
 ```mermaid
 flowchart LR
-    B["Bound one system +<br/>baseline"] --> D["Stand up borrow stack<br/>(fetch, apply, validate,<br/>diff)"]
-    D --> S["Produce one real SSP"]
-    S --> X["Own the cross-walk<br/>(named owner)"]
-    X --> W["Widen one system at a time"]
+    B["Bound one<br/>system +<br/>baseline"] --> D["Stand up<br/>borrow stack<br/>(fetch, apply,<br/>validate,<br/>diff)"]
+    D --> S["Produce one<br/>real SSP"]
+    S --> X["Own the cross-<br/>walk<br/>(named owner)"]
+    X --> W["Widen one<br/>system at a<br/>time"]
     style S fill:#afc,stroke:#0a0
     style X fill:#ffd,stroke:#aa0
 ```

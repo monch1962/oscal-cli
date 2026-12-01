@@ -13,14 +13,14 @@ flowchart LR
     XLSX["XLSX"] --> ADAPTER
     DOCX["DOCX"] --> ADAPTER
     CONF["Confluence"] --> ADAPTER
-    ADAPTER --> RAW["RawRow array<br/>(confidence per row)"]
+    ADAPTER --> RAW["RawRow array<br/>(confidence per<br/>row)"]
     RAW --> NORM["oscal-cli legacy"]
     NORM --> ACCEPT{confidence ≥ threshold?}
-    ACCEPT -- "yes" --> C["--format controls"]
+    ACCEPT -- "yes" --> C["-- format<br/>controls"]
     ACCEPT -- "no" --> RQ["review_queue<br>(owner decides)"]
     C --> SSP["oscal-cli ssp"]
-    SSP --> PLAN["System Security Plan"]
-    PLAN --> VALIDATE["oscal-cli validate"]
+    SSP --> PLAN["System Security<br/>Plan"]
+    PLAN --> VALIDATE["oscal- cli<br/>validate"]
     RQ -.->|reconcile, re-ingest| NORM
     style RQ stroke:#c33,stroke-width:2px
 ```

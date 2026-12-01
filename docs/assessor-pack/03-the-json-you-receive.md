@@ -13,17 +13,17 @@ you open the directory. Every file below exists in `testdata/` and
 
 ```mermaid
 flowchart LR
-    subgraph IN["The batch you receive"]
+    subgraph IN["The batch you<br/>receive"]
         CAT["catalog JSON<br/>(or the profile is<br/>implied)"]
-        SSP["system-security-plan JSON"]
-        COMP["components:<br/>register + IaC state"]
+        SSP["system-<br/>security- plan<br/>JSON"]
+        COMP["components:<br/>register + IaC<br/>state"]
     end
     subgraph RD["You read it with"]
-        V["oscal-cli validate --file"]
-        S["your own eyes on the JSON"]
+        V["oscal- cli<br/>validate -- file"]
+        S["your own eyes<br/>on the JSON"]
     end
     IN --> RD
-    RD --> SCOPED["a verified understanding<br/>of scope + boundary"]
+    RD --> SCOPED["a verified<br/>understanding<br/>of scope +<br/>boundary"]
     style SCOPED fill:#afc,stroke:#0a0
 ```
 

@@ -35,16 +35,16 @@ to each other, and each ISM release re-opens all of them:
 
 ```mermaid
 flowchart TD
-    subgraph SRC["Where Meridian's evidence<br/>lives today"]
-        A["CISO spreadsheet"]
-        B["Policy Word documents"]
-        C["SIEM reports and evidence<br/>PDFs"]
-        D["System owner notes<br/>in Confluence"]
+    subgraph SRC["Where<br/>Meridian's<br/>evidence<br/>lives today"]
+        A["CISO<br/>spreadsheet"]
+        B["Policy Word<br/>documents"]
+        C["SIEM reports<br/>and evidence<br/>PDFs"]
+        D["System owner<br/>notes<br/>in Confluence"]
     end
-    subgraph REG["Four registers, hand<br/>re-keyed"]
+    subgraph REG["Four registers,<br/>hand<br/>re- keyed"]
         E["ISM register"]
-        F["APRA CPS 234 register"]
-        G["SOCI / CIRMP register"]
+        F["APRA CPS 234<br/>register"]
+        G["SOCI / CIRMP<br/>register"]
         H["PSPF register"]
     end
     A --> E
@@ -56,7 +56,7 @@ flowchart TD
     D --> E
     D --> G
     D --> H
-    REG -. "quarterly ISM release<br/>re-opens all of them" .-> A
+    REG -. "quarterly ISM<br/>release<br/>re- opens all of<br/>them" .-> A
 ```
 
 The pain is structural: the same ISM control appears in four registers, each
@@ -72,22 +72,22 @@ from that single spine so they stay consistent by construction:
 
 ```mermaid
 flowchart TD
-    subgraph SPINE["One spine: the ISM in<br/>OSCAL"]
-        C["ISM catalog (ASD-shipped)"]
-        R["Resolved PROTECTED<br/>baseline"]
+    subgraph SPINE["One spine: the<br/>ISM in<br/>OSCAL"]
+        C["ISM catalog<br/>(ASD- shipped)"]
+        R["Resolved<br/>PROTECTED<br/>baseline"]
     end
     C --> R
-    subgraph MAP["AU props + Rego overlay"]
-        O["au:classification,<br/>au:essential-eight,<br/>regulator and sector<br/>props;<br/>data/au_mapping.rego"]
+    subgraph MAP["AU props +<br/>Rego overlay"]
+        O["au:<br/>classification,<br/>au: essential-<br/>eight,<br/>regulator and<br/>sector<br/>props;<br/>data/ au_<br/>mapping. rego"]
     end
     R --> O
-    subgraph OUT["Artifacts derived<br/>from the same spine"]
-        S["SSP — the system boundary<br/>+ named components"]
-        M["Cross-framework<br/>traceability matrix"]
-        D["Quarterly ISM diff"]
-        I["IRAP control-matrix<br/>scaffold"]
-        AR["Assessment results<br/>(filled scaffold returns<br/>as data)"]
-        CD["Component-register<br/>drift signal"]
+    subgraph OUT["Artifacts derived<br/>from the same<br/>spine"]
+        S["SSP — the<br/>system<br/>boundary<br/>+ named<br/>components"]
+        M["Cross-<br/>framework<br/>traceability<br/>matrix"]
+        D["Quarterly ISM<br/>diff"]
+        I["IRAP control-<br/>matrix<br/>scaffold"]
+        AR["Assessment<br/>results<br/>(filled scaffold<br/>returns<br/>as data)"]
+        CD["Component-<br/>register<br/>drift signal"]
     end
     O --> S
     I --> AR
@@ -219,21 +219,21 @@ diagram:
 
 ```mermaid
 flowchart LR
-    XLSX["Excel (XLSX)"] --> CX["connector: ZIP +<br/>sharedStrings"]
-    PDF["PDF"] --> CP["connector: mutool text<br/>+ ism-id pattern"]
-    DOCX["Word (DOCX)"] --> CD["connector: unzip<br/>document.xml"]
-    CONF["Confluence pages"] --> CC["connector: REST / space<br/>export"]
+    XLSX["Excel (XLSX)"] --> CX["connector: ZIP<br/>+<br/>sharedStrings"]
+    PDF["PDF"] --> CP["connector:<br/>mutool text<br/>+ ism- id<br/>pattern"]
+    DOCX["Word (DOCX)"] --> CD["connector:<br/>unzip<br/>document. xml"]
+    CONF["Confluence<br/>pages"] --> CC["connector:<br/>REST / space<br/>export"]
     CX --> RAW
     CP --> RAW
     CD --> RAW
     CC --> RAW
-    RAW["RawRow array<br/>(uniform shape,<br/>confidence per row)"]
+    RAW["RawRow array<br/>(uniform shape,<br/>confidence per<br/>row)"]
     RAW --> GATE["oscal-cli legacy"]
     GATE --> ACCEPT{confidence ≥ threshold?}
-    ACCEPT -- "yes" --> CTL["--format controls"]
-    ACCEPT -- "no" --> RQ["review queue (owner<br/>decides)"]
-    CTL --> SSPOUT["oscal-cli ssp (Stage 2)"]
-    RQ -. "reconcile, re-ingest" .-> RAW
+    ACCEPT -- "yes" --> CTL["-- format<br/>controls"]
+    ACCEPT -- "no" --> RQ["review queue<br/>(owner<br/>decides)"]
+    CTL --> SSPOUT["oscal- cli ssp<br/>(Stage 2)"]
+    RQ -. "reconcile, re-<br/>ingest" .-> RAW
     style RQ stroke:#c33,stroke-width:2px
 ```
 
@@ -520,12 +520,12 @@ revisions:
 
 ```mermaid
 flowchart LR
-    IN["system id + profile +<br/>version"] --> H["SHA-256 digest"]
-    H --> B["truncate to 16 bytes"]
-    B --> V4["set version-4 bits + RFC<br/>4122 variant"]
-    V4 --> U["stable UUID per plan"]
-    U --> EFFECT["same command, same bytes"]
-    EFFECT --> DIFF["diff two revisions cleanly"]
+    IN["system id +<br/>profile +<br/>version"] --> H["SHA-256 digest"]
+    H --> B["truncate to 16<br/>bytes"]
+    B --> V4["set version- 4<br/>bits + RFC<br/>4122 variant"]
+    V4 --> U["stable UUID per<br/>plan"]
+    U --> EFFECT["same<br/>command,<br/>same bytes"]
+    EFFECT --> DIFF["diff two<br/>revisions<br/>cleanly"]
 ```
 
 The practical consequence: Meridian can put a plan under version control and
@@ -616,11 +616,11 @@ as short rules over the spine, not as a second full control catalogue.
 
 ```mermaid
 flowchart LR
-    CTRL["ISM control + AU props"] --> SPLIT["split comma-joined values"]
-    SPLIT --> R1["apra regulator? -><br/>apra-cps234"]
-    SPLIT --> R2["soci sector / cirmp? -><br/>soci-cirmp"]
-    SPLIT --> R3["has au:classification? -><br/>pspf"]
-    SPLIT --> R4["has au:essential-eight? -><br/>essential-eight"]
+    CTRL["ISM control +<br/>AU props"] --> SPLIT["split comma-<br/>joined values"]
+    SPLIT --> R1["apra regulator?<br/>-><br/>apra- cps234"]
+    SPLIT --> R2["soci sector /<br/>cirmp? -><br/>soci- cirmp"]
+    SPLIT --> R3["has au:<br/>classification ?<br/>-><br/>pspf"]
+    SPLIT --> R4["has au:<br/>essential-<br/>eight? -><br/>essential- eight"]
     R1 --> TAGS["framework tags"]
     R2 --> TAGS
     R3 --> TAGS
@@ -687,8 +687,8 @@ Meridian relies on becomes a named item to re-review:
 
 ```mermaid
 flowchart LR
-    OLD["old release"] --> S1["index controls by ID"]
-    NEW["new release"] --> S2["index controls by ID"]
+    OLD["old release"] --> S1["index controls<br/>by ID"]
+    NEW["new release"] --> S2["index controls<br/>by ID"]
     S1 --> A{id in new?}
     S2 --> A
     A -- "in both" --> C{content equal?}

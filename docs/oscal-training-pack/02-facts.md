@@ -82,18 +82,18 @@ layers and, in the current release, eight models `[verified]`:
 ```mermaid
 flowchart TB
     subgraph CONTROL["Control layer"]
-        CAT["Catalog model<br/>(what the controls are)"]
-        PROF["Profile model<br/>(the baseline you select)"]
-        MAP["Control Mapping model<br/>(how controls across<br/>catalogs relate)"]
+        CAT["Catalog model<br/>(what the<br/>controls are)"]
+        PROF["Profile model<br/>(the baseline<br/>you select)"]
+        MAP["Control<br/>Mapping model<br/>(how controls<br/>across<br/>catalogs relate)"]
     end
-    subgraph IMPL["Implementation layer"]
-        COMP["Component Definition model<br/>(what a product/service<br/>supports)"]
-        SSP["System Security Plan model<br/>(how a system implements<br/>the baseline)"]
+    subgraph IMPL["Implementation<br/>layer"]
+        COMP["Component<br/>Definition model<br/>(what a product/<br/>service<br/>supports)"]
+        SSP["System Security<br/>Plan model<br/>(how a system<br/>implements<br/>the baseline)"]
     end
-    subgraph ASSESS["Assessment layer"]
-        APLAN["Assessment Plan model<br/>(how you will assess)"]
-        ARES["Assessment Results model<br/>(what you found)"]
-        POAM["Plan of Action and<br/>Milestones<br/>(what you will fix)"]
+    subgraph ASSESS["Assessment<br/>layer"]
+        APLAN["Assessment<br/>Plan model<br/>(how you will<br/>assess)"]
+        ARES["Assessment<br/>Results model<br/>(what you<br/>found)"]
+        POAM["Plan of Action<br/>and<br/>Milestones<br/>(what you will<br/>fix)"]
     end
     CONTROL --> IMPL --> ASSESS
     style CONTROL fill:#fbf
@@ -146,10 +146,10 @@ changed.
 
 ```mermaid
 flowchart LR
-    subgraph ANY["Any OSCAL model"]
-        M["metadata<br/>(title, version, parties)"]
-        BODY["model-specific content"]
-        BM["back matter<br/>(resources, citations)"]
+    subgraph ANY["Any OSCAL<br/>model"]
+        M["metadata<br/>(title, version,<br/>parties)"]
+        BODY["model-<br/>specific<br/>content"]
+        BM["back matter<br/>(resources,<br/>citations)"]
     end
     M --> BODY
     BODY --> BM
@@ -175,11 +175,11 @@ tooling `[verified]`.
 
 ```mermaid
 flowchart LR
-    X["XML"] -- "convert, lossless" --> J["JSON"]
-    J -- "convert, lossless" --> X
-    J -- "YAML is a superset of JSON" --> Y["YAML"]
+    X["XML"] -- "convert,<br/>lossless" --> J["JSON"]
+    J -- "convert,<br/>lossless" --> X
+    J -- "YAML is a<br/>superset of<br/>JSON" --> Y["YAML"]
     Y -- "subset" --> J
-    subgraph SAME["All express the same<br/>information model"]
+    subgraph SAME["All express the<br/>same<br/>information<br/>model"]
         X
         J
         Y
@@ -201,12 +201,12 @@ each stage, using a generic example rather than any real organisation:
 
 ```mermaid
 flowchart LR
-    C["Catalog.json<br/>NIST 800-53 or ISM<br/>controls"] --> PROF["Profile.json<br/>your baseline: pick +<br/>tailor"]
-    PROF --> SSP["Security-Plan.json<br/>controls implemented<br/>+ by which component"]
-    COMP["Component-Definition.json<br/>product X supports<br/>controls a, b, c"] --> SSP
-    PROF --> APLAN["Assessment-Plan.json<br/>what you will test"]
-    SSP --> ARES["Assessment-Results.json<br/>what you found"]
-    ARES --> POAM["POAM.json<br/>risks + remediation"]
+    C["Catalog. json<br/>NIST 800- 53 or<br/>ISM<br/>controls"] --> PROF["Profile. json<br/>your baseline:<br/>pick +<br/>tailor"]
+    PROF --> SSP["Security- Plan.<br/>json<br/>controls<br/>implemented<br/>+ by which<br/>component"]
+    COMP["Component-<br/>Definition. json<br/>product X<br/>supports<br/>controls a, b, c"] --> SSP
+    PROF --> APLAN["Assessment-<br/>Plan. json<br/>what you will<br/>test"]
+    SSP --> ARES["Assessment-<br/>Results. json<br/>what you found"]
+    ARES --> POAM["POAM. json<br/>risks +<br/>remediation"]
     style SSP fill:#9f9,stroke:#0a0
 ```
 

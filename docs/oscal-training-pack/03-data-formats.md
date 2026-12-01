@@ -31,12 +31,12 @@ Within any one of these, the broad layout is identical:
 
 ```mermaid
 flowchart TD
-    ROOT["root element<br/>(catalog / profile<br/>/ ssp / ...)"] --> UUID["@uuid<br/>(changes on every<br/>content change)"]
+    ROOT["root element<br/>(catalog / profile<br/>/ ssp / ...)"] --> UUID["@uuid<br/>(changes on<br/>every<br/>content change)"]
     ROOT --> META["metadata"]
-    META --> TITLE["title, version, published,<br/>oscal-version"]
+    META --> TITLE["title, version,<br/>published,<br/>oscal- version"]
     META --> ROLES["roles / parties /<br/>locations"]
-    ROOT --> BODY["model-specific content"]
-    ROOT --> BACK["back matter<br/>(resources, citations,<br/>embedded graphics)"]
+    ROOT --> BODY["model-<br/>specific<br/>content"]
+    ROOT --> BACK["back matter<br/>(resources,<br/>citations,<br/>embedded<br/>graphics)"]
     style UUID fill:#ffd,stroke:#aa0
     style META fill:#eee
     style BACK fill:#eee
@@ -62,10 +62,10 @@ ISM is an OSCAL catalog too `[verified]`.
 flowchart LR
     subgraph CAT["catalog"]
         META["metadata"]
-        G1["groups: control families"]
-        G11["groups: sub-families"]
+        G1["groups: control<br/>families"]
+        G11["groups: sub-<br/>families"]
         C1["controls"]
-        P1["parts: statements"]
+        P1["parts:<br/>statements"]
         PR1["props"]
         META --> G1
         G1 --> G11
@@ -138,7 +138,7 @@ flowchart LR
         M["metadata"]
         IM["imports: href -><br/>catalog(s)"]
         SEL["select: include /<br/>exclude controls"]
-        ALTER["alter: add, replace, set<br/>params, add props on<br/>selected controls"]
+        ALTER["alter: add,<br/>replace, set<br/>params, add<br/>props on<br/>selected<br/>controls"]
         M --> IM --> SEL
         SEL --> ALTER
     end
@@ -173,13 +173,13 @@ actual system. This is the model most architects will spend the most time in.
 
 ```mermaid
 flowchart LR
-    subgraph SSP["system-security-plan"]
+    subgraph SSP["system-<br/>security- plan"]
         M["metadata"]
-        IMP["import-profile:<br/>href -> the profile"]
-        SYSCHAR["system-characteristics:<br/>authorization boundary,"]
-        SYSCHAR2["information types,<br/>inventory"]
-        SYSIMP["system-implementation:<br/>components, users,<br/>interconnections"]
-        CTRLIMPL["control-implementation:<br/>implemented-requirements"]
+        IMP["import- profile:<br/>href -> the<br/>profile"]
+        SYSCHAR["system-<br/>characteristic s:<br/>authorization<br/>boundary,"]
+        SYSCHAR2["information<br/>types,<br/>inventory"]
+        SYSIMP["system-<br/>implementation:<br/>components,<br/>users,<br/>interconnectio<br/>ns"]
+        CTRLIMPL["control-<br/>implementation:<br/>implemented-<br/>requirements"]
         M --> IMP
         M --> SYSCHAR --> SYSCHAR2
         M --> SYSIMP
@@ -249,12 +249,12 @@ defines itself once `[verified]`.
 
 ```mermaid
 flowchart LR
-    subgraph CD["component-definition"]
+    subgraph CD["component-<br/>definition"]
         M["metadata"]
-        IMP["import: other<br/>component definitions"]
-        COMP1["component: name, type,<br/>controls supported + how"]
-        COMP2["component: another product<br/>/ policy"]
-        CAP["capability: group<br/>of components"]
+        IMP["import: other<br/>component<br/>definitions"]
+        COMP1["component:<br/>name, type,<br/>controls<br/>supported +<br/>how"]
+        COMP2["component:<br/>another product<br/>/ policy"]
+        CAP["capability:<br/>group<br/>of components"]
         M --> IMP
         M --> COMP1
         M --> COMP2
@@ -289,23 +289,23 @@ and a glorified control spreadsheet. This is where evidence becomes data.
 
 ```mermaid
 flowchart LR
-    subgraph AP["assessment-plan"]
+    subgraph AP["assessment-<br/>plan"]
         M["metadata"]
-        IMP["import-ap: the SSP +<br/>baseline"]
-        ACT["review / assess:<br/>activities planned"]
+        IMP["import- ap: the<br/>SSP +<br/>baseline"]
+        ACT["review / assess:<br/>activities<br/>planned"]
         M --> IMP --> ACT
     end
-    subgraph AR["assessment-results"]
+    subgraph AR["assessment-<br/>results"]
         M2["metadata"]
-        IMPORT["import: SSP, plan"]
-        RESULTS["results: observations,<br/>findings, risks,<br/>attached activities"]
+        IMPORT["import: SSP,<br/>plan"]
+        RESULTS["results:<br/>observations,<br/>findings, risks,<br/>attached<br/>activities"]
         M2 --> IMPORT --> RESULTS
     end
-    subgraph PO["plan-of-action-<br/>and-milestones"]
+    subgraph PO["plan- of-<br/>action-<br/>and-<br/>milestones"]
         M3["metadata"]
         IMPORT3["import: SSP"]
-        RISKS["risks: weakness,<br/>statement, plan to<br/>remediate"]
-        POAM["poam-items: each item +<br/>disposition/status"]
+        RISKS["risks:<br/>weakness,<br/>statement, plan<br/>to<br/>remediate"]
+        POAM["poam- items:<br/>each item +<br/>disposition/<br/>status"]
         M3 --> IMPORT3 --> RISKS --> POAM
     end
     AP --> AR
@@ -361,18 +361,18 @@ many-to-many mappings across multiple catalogs and profiles at once
 
 ```mermaid
 flowchart LR
-    subgraph CM["control-mapping"]
+    subgraph CM["control-<br/>mapping"]
         M["metadata"]
-        PROV["provenance: source<br/>resource"]
-        MAPPING["mapping:<br/>source -> target controls"]
+        PROV["provenance:<br/>source<br/>resource"]
+        MAPPING["mapping:<br/>source -> target<br/>controls"]
         M --> PROV
         M --> MAPPING
     end
-    MAPPING --> SRC["source catalog control"]
-    MAPPING --> TGT["target catalog control"]
-    TGT -- "equivalent-to / equal-to" --> SRC
-    SRC -- "subset-of / superset-of" --> TGT
-    SRC -- "intersects-with /<br/>no-relationship" --> TGT
+    MAPPING --> SRC["source catalog<br/>control"]
+    MAPPING --> TGT["target catalog<br/>control"]
+    TGT -- "equivalent- to /<br/>equal- to" --> SRC
+    SRC -- "subset- of /<br/>superset- of" --> TGT
+    SRC -- "intersects- with /<br/>no- relationship" --> TGT
     style MAPPING fill:#afc,stroke:#0a0
 ```
 
@@ -405,15 +405,15 @@ controls across the whole thing to other frameworks.
 ```mermaid
 flowchart TB
     PROF["Profile"] --> CAT["Catalog"]
-    SSP["System Security Plan"] --> PROF
-    SSP --> CD["Component Definitions"]
-    APLAN["Assessment Plan"] --> SSP
+    SSP["System Security<br/>Plan"] --> PROF
+    SSP --> CD["Component<br/>Definitions"]
+    APLAN["Assessment<br/>Plan"] --> SSP
     APLAN --> PROF
-    ARES["Assessment Results"] --> APLAN
+    ARES["Assessment<br/>Results"] --> APLAN
     ARES --> SSP
     POAM["POA&M"] --> SSP
     POAM --> ARES
-    MAP["Control Mapping"] -.-> CAT
+    MAP["Control<br/>Mapping"] -.-> CAT
     MAP -.-> PROF
     style SSP fill:#9f9,stroke:#0a0
 ```

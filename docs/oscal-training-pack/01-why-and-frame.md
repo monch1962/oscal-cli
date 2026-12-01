@@ -31,13 +31,13 @@ organisations, including good ones.
 
 ```mermaid
 flowchart LR
-    subgraph TODAY["Today: documents that<br/>assert"]
-        W["Word SSP"] --> A1["An assessor reads it"]
-        X["Excel control register"] --> A2["A spread of owners keep it"]
-        Y["SharePoint evidence cache"] --> A3["Screenshots and logs"]
-        Z["PDF audit report"] --> A4["A human compiles it again"]
+    subgraph TODAY["Today:<br/>documents that<br/>assert"]
+        W["Word SSP"] --> A1["An assessor<br/>reads it"]
+        X["Excel control<br/>register"] --> A2["A spread of<br/>owners keep it"]
+        Y["SharePoint<br/>evidence cache"] --> A3["Screenshots<br/>and logs"]
+        Z["PDF audit<br/>report"] --> A4["A human<br/>compiles it<br/>again"]
     end
-    A1 --> P["The authorising officer<br/>decides"]
+    A1 --> P["The authorising<br/>officer<br/>decides"]
     A2 --> P
     A3 --> P
     A4 --> P
@@ -60,11 +60,11 @@ diffed, validated, shared and reused.
 
 ```mermaid
 flowchart LR
-    subgraph OSCAL["With OSCAL: data that<br/>links"]
-        C["Catalog<br/>(the controls)"] --> Pr["Profile<br/>(the baseline you pick)"]
-        Pr --> SSP["System Security Plan<br/>(how you meet it)"]
-        SSP --> AR["Assessment Results<br/>(evidence you offer)"]
-        AR --> POAM["Plan of Actions and<br/>Milestones<br/>(what you will fix)"]
+    subgraph OSCAL["With OSCAL:<br/>data that<br/>links"]
+        C["Catalog<br/>(the controls)"] --> Pr["Profile<br/>(the baseline<br/>you pick)"]
+        Pr --> SSP["System Security<br/>Plan<br/>(how you meet<br/>it)"]
+        SSP --> AR["Assessment<br/>Results<br/>(evidence you<br/>offer)"]
+        AR --> POAM["Plan of Actions<br/>and<br/>Milestones<br/>(what you will<br/>fix)"]
     end
     C -. "one spine" .-> MANY
     style SSP fill:#9f9,stroke:#0a0

@@ -44,17 +44,17 @@ you, not re-filtering manually.
 flowchart LR
     subgraph CAT["catalog"]
         M["metadata"]
-        G["groups (control families)"]
+        G["groups (control<br/>families)"]
         C["controls"]
-        P["parts (statements)"]
-        R["props (au: classification,<br/>regulator)"]
+        P["parts<br/>(statements)"]
+        R["props (au:<br/>classification,<br/>regulator)"]
         M --> G --> C --> P
         C --> R
     end
-    subgraph PROF["profile (resolved)"]
+    subgraph PROF["profile<br/>(resolved)"]
         MP["metadata"]
-        IMP["imports: href to catalog"]
-        SEL["select: the in-scope<br/>controls"]
+        IMP["imports: href to<br/>catalog"]
+        SEL["select: the in-<br/>scope<br/>controls"]
         MP --> IMP --> SEL
     end
     CAT --> PROF
@@ -73,11 +73,11 @@ about each, and which named components are inside the boundary.
 
 ```mermaid
 flowchart LR
-    subgraph SSP["system-security-plan"]
+    subgraph SSP["system-<br/>security- plan"]
         M["metadata"]
-        IMP["import-profile:<br/>href to baseline"]
-        SI["system-implementation:<br/>components, users,<br/>interconnections"]
-        CI["control-implementation:<br/>implemented-requirements"]
+        IMP["import- profile:<br/>href to baseline"]
+        SI["system-<br/>implementation:<br/>components,<br/>users,<br/>interconnectio<br/>ns"]
+        CI["control-<br/>implementation:<br/>implemented-<br/>requirements"]
         M --> IMP
         M --> SI
         M --> CI
@@ -105,7 +105,7 @@ vocabulary. It is the *data* form of your judgement.
 
 ```mermaid
 flowchart LR
-    subgraph AR["assessment-results"]
+    subgraph AR["assessment-<br/>results"]
         M["metadata"]
         R["results"]
         F["findings"]
@@ -113,7 +113,7 @@ flowchart LR
         F --> R
         O --> R
     end
-    F --> RB["bound to control +<br/>component"]
+    F --> RB["bound to control<br/>+<br/>component"]
     style F fill:#afc,stroke:#0a0
 ```
 
@@ -125,14 +125,14 @@ a pile of files.
 
 ```mermaid
 flowchart TB
-    PROF["Profile (baseline)"] --> CAT["Catalog (controls)"]
-    SSP["System Security Plan<br/>(boundary)"] --> PROF
-    SSP --> CD["Component Definitions<br/>(assets)"]
-    APLAN["Assessment Plan (planned)"] --> SSP
+    PROF["Profile<br/>(baseline)"] --> CAT["Catalog<br/>(controls)"]
+    SSP["System Security<br/>Plan<br/>(boundary)"] --> PROF
+    SSP --> CD["Component<br/>Definitions<br/>(assets)"]
+    APLAN["Assessment<br/>Plan (planned)"] --> SSP
     APLAN --> PROF
-    ARES["Assessment Results (found)"] --> APLAN
+    ARES["Assessment<br/>Results (found)"] --> APLAN
     ARES --> SSP
-    POAM["POA&M (remediate)"] --> SSP
+    POAM["POA&M<br/>(remediate)"] --> SSP
     POAM --> ARES
     style ARES fill:#afc,stroke:#0a0
 ```

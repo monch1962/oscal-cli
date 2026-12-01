@@ -50,15 +50,15 @@ categories and subcategories. In OSCAL this becomes, without any forcing:
 
 ```mermaid
 flowchart TD
-    subgraph CATALOG["OSCAL Catalog: AI RMF 1.0"]
-        G["GROUPS: AI RMF functions"]
-        SUB["groups: categories"]
-        C["controls: subcategories"]
-        PART["parts: statement +<br/>guidance"]
+    subgraph CATALOG["OSCAL<br/>Catalog: AI<br/>RMF 1. 0"]
+        G["GROUPS: AI<br/>RMF functions"]
+        SUB["groups:<br/>categories"]
+        C["controls:<br/>subcategories"]
+        PART["parts: statement<br/>+<br/>guidance"]
         G --> SUB --> C --> PART
     end
-    subgraph FRAMEWORK["AI RMF 1.0 core"]
-        F1["GOVERN (19 subcats)"]
+    subgraph FRAMEWORK["AI RMF 1. 0<br/>core"]
+        F1["GOVERN (19<br/>subcats)"]
         F2["MAP (18)"]
         F3["MEASURE (22)"]
         F4["MANAGE (13)"]
@@ -67,7 +67,7 @@ flowchart TD
         F3 --> CAT
         F4 --> CAT
     end
-    CAT["Total: 19 categories,<br/>72 subcategories"]
+    CAT["Total: 19<br/>categories,<br/>72<br/>subcategories"]
     style F1 fill:#bbf,stroke:#339
     style F4 fill:#bbf,stroke:#339
 ```
@@ -97,17 +97,17 @@ implementation.
 
 ```mermaid
 flowchart LR
-    MDL["Component: LLM model v2.3"]
-    GWY["Component: serving gateway"]
-    GDL["Component: guardrails<br/>service"]
-    DAT["Component: training-<br/>data pipeline"]
-    POL["Component: AI use policy"]
-    MDL --> CAP1["Capability: inference<br/>runtime"]
+    MDL["Component:<br/>LLM model v2.<br/>3"]
+    GWY["Component:<br/>serving gateway"]
+    GDL["Component:<br/>guardrails<br/>service"]
+    DAT["Component:<br/>training-<br/>data pipeline"]
+    POL["Component: AI<br/>use policy"]
+    MDL --> CAP1["Capability:<br/>inference<br/>runtime"]
     GWY --> CAP1
-    GDL --> CAP2["Capability: content safety"]
+    GDL --> CAP2["Capability:<br/>content safety"]
     DAT --> CAP2
-    POL --> CAP3["Capability: governance"]
-    CAP1 --> SSP["System Security Plan<br/>(one AI workload<br/>in the system)"]
+    POL --> CAP3["Capability:<br/>governance"]
+    CAP1 --> SSP["System Security<br/>Plan<br/>(one AI<br/>workload<br/>in the system)"]
     CAP2 --> SSP
     CAP3 --> SSP
     style SSP fill:#9f9,stroke:#0a0
@@ -155,12 +155,12 @@ types: `equivalent-to`, `equal-to`, `subset-of`, `superset-of`,
 
 ```mermaid
 flowchart LR
-    AI["AI RMF subcategory<br/>(e.g. MEASURE:<br/>testing metrics)"]
-    ISM["ISM AI control<br/>(e.g. model resource<br/>limits)"]
-    NIST["NIST 800-53 control"]
+    AI["AI RMF<br/>subcategory<br/>(e. g.<br/>MEASURE:<br/>testing metrics)"]
+    ISM["ISM AI control<br/>(e. g. model<br/>resource<br/>limits)"]
+    NIST["NIST 800- 53<br/>control"]
     AI == "subset-of" ==> NIST
     ISM == "superset-of" ==> AI
-    NIST == "intersects-with" ==> ISM
+    NIST == "intersects- with" ==> ISM
     AI --> M1["AI RMF catalog"]
     ISM --> M2["ISM catalog"]
     NIST --> M3["800-53 catalog"]

@@ -46,10 +46,10 @@ everything OSCAL touches.
 
 ```mermaid
 flowchart LR
-    JSON["a payload (catalog / SSP /<br/>AR)"] --> V["oscal-cli validate"]
-    V -- "structure OK" --> WELL["well-formed, conformant"]
-    WELL --> STILL["still just a CLAIM<br/>about reality"]
-    STILL --> TEST["your assessment:<br/>the only thing<br/>that verifies it"]
+    JSON["a payload<br/>(catalog / SSP /<br/>AR)"] --> V["oscal- cli<br/>validate"]
+    V -- "structure OK" --> WELL["well- formed,<br/>conformant"]
+    WELL --> STILL["still just a<br/>CLAIM<br/>about reality"]
+    STILL --> TEST["your<br/>assessment:<br/>the only thing<br/>that verifies it"]
     style WELL fill:#fb8,stroke:#c44
     style TEST fill:#afc,stroke:#0a0
 ```

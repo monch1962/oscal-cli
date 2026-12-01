@@ -13,23 +13,23 @@ and cannot carry.
 
 ```mermaid
 flowchart TD
-    subgraph REG["Regulator (ASD)"]
+    subgraph REG["Regulator<br/>(ASD)"]
         CAT["catalog<br/>the ISM controls"]
-        PROF["resolved profile<br/>per classification / E8"]
+        PROF["resolved profile<br/>per<br/>classification /<br/>E8"]
     end
-    subgraph SYSO["System owner's team"]
-        SSP["system-security-plan<br/>the boundary + statement"]
-        COMP["component register / IaC<br/>state"]
+    subgraph SYSO["System owner's<br/>team"]
+        SSP["system-<br/>security- plan<br/>the boundary +<br/>statement"]
+        COMP["component<br/>register / IaC<br/>state"]
     end
-    subgraph ING["Ingestion / automation<br/>team"]
-        LEG["legacy / connectors<br/>bring old stores in"]
-        DRIFT["components change-signal<br/>keeps register honest"]
+    subgraph ING["Ingestion /<br/>automation<br/>team"]
+        LEG["legacy /<br/>connectors<br/>bring old stores<br/>in"]
+        DRIFT["components<br/>change- signal<br/>keeps register<br/>honest"]
     end
-    subgraph ASR["You, the assessor"]
-        AR["assessment-results<br/>your findings"]
+    subgraph ASR["You, the<br/>assessor"]
+        AR["assessment-<br/>results<br/>your findings"]
     end
     subgraph OUT["Stakeholders"]
-        BOARD["board / CISO reports"]
+        BOARD["board / CISO<br/>reports"]
         GRC["GRC tools"]
         POAM["POA&M owners"]
     end

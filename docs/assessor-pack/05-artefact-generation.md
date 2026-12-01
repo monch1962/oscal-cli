@@ -14,20 +14,20 @@ Write the fact once; tell it many times without re-keying.
 
 ```mermaid
 flowchart LR
-    subgraph DATA["The OSCAL JSON spine"]
+    subgraph DATA["The OSCAL<br/>JSON spine"]
         CAT["catalog + profile"]
-        SSP["system-security-plan<br/>(+ components)"]
-        AR["assessment-results<br/>(your findings)"]
+        SSP["system-<br/>security- plan<br/>(+ components)"]
+        AR["assessment-<br/>results<br/>(your findings)"]
     end
-    subgraph RND["Templated renderers<br/>(oscal-cli)"]
-        M["matrix --irap<br/>control-matrix scaffold"]
-        T["text / csv / json / xlsx<br/>per format"]
+    subgraph RND["Templated<br/>renderers<br/>(oscal- cli)"]
+        M["matrix -- irap<br/>control- matrix<br/>scaffold"]
+        T["text / csv / json /<br/>xlsx<br/>per format"]
     end
-    subgraph AUD["Stakeholder artefacts"]
-        OWN["system owner matrix<br/>(what to fix)"]
-        BRD["board / CISO summary<br/>(the posture at a glance)"]
-        GRC["CSV for GRC / reporting<br/>tools"]
-        NEXT["next-quarter re-assess<br/>(diff vs last results)"]
+    subgraph AUD["Stakeholder<br/>artefacts"]
+        OWN["system owner<br/>matrix<br/>(what to fix)"]
+        BRD["board / CISO<br/>summary<br/>(the posture at<br/>a glance)"]
+        GRC["CSV for GRC /<br/>reporting<br/>tools"]
+        NEXT["next- quarter<br/>re- assess<br/>(diff vs last<br/>results)"]
     end
     CAT --> RND
     SSP --> RND
@@ -88,13 +88,13 @@ template, two states, zero re-keying.
 
 ```mermaid
 flowchart LR
-    subgraph BEF["Before your assessment"]
-        ARP1["catalog + SSP JSON"] --> R1["matrix takes the data"]
-        R1 --> EMPTY["scaffold: judgement cells<br/>blank _(to complete)_"]
+    subgraph BEF["Before your<br/>assessment"]
+        ARP1["catalog + SSP<br/>JSON"] --> R1["matrix takes the<br/>data"]
+        R1 --> EMPTY["scaffold:<br/>judgement cells<br/>blank _(to<br/>complete)_"]
     end
-    subgraph AFT["After your assessment"]
-        ARP2["catalog + SSP +<br/>assessment-results"] --> R2["same matrix renderer"]
-        R2 --> FULL["completed: judgement cells<br/>carry your findings"]
+    subgraph AFT["After your<br/>assessment"]
+        ARP2["catalog + SSP +<br/>assessment-<br/>results"] --> R2["same matrix<br/>renderer"]
+        R2 --> FULL["completed:<br/>judgement cells<br/>carry your<br/>findings"]
     end
     EMPTY --> AFT
     style FULL fill:#afc,stroke:#0a0

@@ -15,20 +15,20 @@ protected shape, and the conversion to OSCAL happens for you.
 ```mermaid
 flowchart LR
     subgraph C["Client side"]
-        SCAFF["matrix --irap --format<br/>xlsx<br/>a protected scaffold<br/>workbook"]
-        GEN["exactly the control rows<br/>from the baseline"]
+        SCAFF["matrix -- irap<br/>-- format<br/>xlsx<br/>a protected<br/>scaffold<br/>workbook"]
+        GEN["exactly the<br/>control rows<br/>from the<br/>baseline"]
     end
-    subgraph YOU["Your assessment"]
-        FILL["you fill implementation,<br/>evidence, assessor_finding"]
-        ATTACH["you attach evidence<br/>per finding"]
+    subgraph YOU["Your<br/>assessment"]
+        FILL["you fill<br/>implementation,<br/>evidence,<br/>assessor_<br/>finding"]
+        ATTACH["you attach<br/>evidence<br/>per finding"]
     end
     subgraph BACK["Client side, after<br/>you return it"]
-        ING["findings --input wb.xlsx<br/>ingests the workbook"]
-        AR["assessment-results JSON<br/>your findings, as data"]
-        DIFF["deterministic uuids:<br/>diffable year over year"]
+        ING["findings --<br/>input wb. xlsx<br/>ingests the<br/>workbook"]
+        AR["assessment-<br/>results JSON<br/>your findings,<br/>as data"]
+        DIFF["deterministic<br/>uuids:<br/>diffable year<br/>over year"]
     end
     SCAFF --> GEN --> FILL --> ATTACH
-    FILL --> YOURETURN["you return the workbook"]
+    FILL --> YOURETURN["you return the<br/>workbook"]
     YOURETURN --> ING --> AR --> DIFF
     style FILL fill:#ffd,stroke:#aa0
     style AR fill:#afc,stroke:#0a0
@@ -79,11 +79,11 @@ recognised.
 
 ```mermaid
 flowchart LR
-    WC["Workbook rows,<br/>one per control"] --> MAP["columns mapped<br/>by cell reference"]
+    WC["Workbook rows,<br/>one per control"] --> MAP["columns<br/>mapped<br/>by cell<br/>reference"]
     MAP --> BLANK{"a cell blank?"}
     BLANK -- "no" --> COR["row read as-is"]
-    BLANK -- "yes" --> SKIP["that cell stays absent,<br/>row survives"]
-    MAP -. "header row missing /<br/>control id out of scope" .-> FAIL["error: fail closed"]
+    BLANK -- "yes" --> SKIP["that cell stays<br/>absent,<br/>row survives"]
+    MAP -. "header row<br/>missing /<br/>control id out of<br/>scope" .-> FAIL["error: fail closed"]
     style FAIL stroke:#c33,stroke-width:2px
 ```
 
