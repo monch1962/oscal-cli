@@ -22,7 +22,7 @@ to that idea from different audiences.
 | [`architect-pack/`](architect-pack/README.md) | The decision pack | Security architects in a review |
 | [`oscal-training-pack/`](oscal-training-pack/README.md) | A six-hats course on the models | Security architects learning OSCAL |
 | [`assessor-pack/`](assessor-pack/README.md) | The assessor walkthrough | Independent security assessors |
-| [`implementation-pack/`](implementation-pack/README.md) | The operator walkthrough | Platform / DevOps engineers |
+| [`devops-pack/`](devops-pack/README.md) | The operator walkthrough | Platform / DevOps engineers |
 | [`baseline-pack/`](baseline-pack/README.md) | The owner walkthrough | GRC analysts, baseline owners |
 | `implementation-plan.md` | The client-ready migration plan | The working team and its project owner |
 | `connectors-guide.md` | The reference connector + adaptation | Developers building per-format adapters |
@@ -42,12 +42,12 @@ runnable offline against committed fixtures.
 | [`oscal-training-pack/`](oscal-training-pack/README.md) | An experienced security architect who does not yet know OSCAL | The models, format, adoption, decision |
 | [`architect-pack/`](architect-pack/README.md) | Security architects giving feedback in a structured session | Deciding whether / how to adopt the spine |
 | [`assessor-pack/`](assessor-pack/README.md) | A security assessor who knows the job but not the JSON | Reading and recording against the spine |
-| [`implementation-pack/`](implementation-pack/README.md) | A platform / SRE / DevOps engineer | Operating the toolchain day to day |
+| [`devops-pack/`](devops-pack/README.md) | A platform / SRE / DevOps engineer | Operating the toolchain day to day |
 | [`baseline-pack/`](baseline-pack/README.md) | A GRC analyst / compliance owner | Owning the ISM baseline and the cross-walk |
 
-The architect pack is the oldest and the widest; the assessor, implementation,
-and baseline packs are its side-of-the-spine readers, and each cross-references
-the architect material it assumes. The training pack is the model-by-model
+The architect pack is the oldest and the widest; the assessor, devops, and
+baseline packs are its side-of-the-spine readers, and each cross-references the
+architect material it assumes. The training pack is the model-by-model
 foundation that the other packs point to for depth (`03-data-formats.md`).
 
 ## The loose documents
