@@ -9,15 +9,15 @@ next to nothing about the *machine-readable* way these obligations are now
 represented.
 
 Your job is the quiet one that the whole model leans on. The architects decided
-what the spine is (`docs/architect-pack/`), the implementers build against it
-(`docs/implementation-pack/`), the assessors record against it
+what the spine is (`docs/architect-pack/`), the platform engineers build
+against it (`docs/devops-pack/`), the assessors record against it
 (`docs/assessor-pack/`). Your job is the record that makes all three agree: the
 **baseline** a system is built to, and the **cross-walk** that says which
 framework obligations each ISM control satisfies. When the ISM ships a new
 release, you are the one who absorbs the delta before anyone else builds or
 assesses against it.
 
-Like the assessor and implementation packs, this one uses Edward De Bono's Six
+Like the assessor and devops packs, this one uses Edward De Bono's Six
 Thinking Hats as its learning arc and treats the diagrams as load-bearing. Each
 chapter wears one hat: the facts first, then the honest limits, then the
 benefits tied to mechanisms, then a paste-and-run walkthrough of the whole

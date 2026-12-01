@@ -540,14 +540,14 @@ git commit -m "feat(cli): ssp --component-def composes the plan's components fro
 
 ---
 
-### Task B3: README + implementation-pack documentation
+### Task B3: README + devops-pack documentation
 
 **Objective:** Document the author→validate→compose loop with paste-and-run
 commands and real output, plus a component-definition diagram.
 
 **Files:**
 - Modify: `README.md` (Verbs block + a short section)
-- Modify: `docs/implementation-pack/04-components-and-iac.md` (or a new chapter
+- Modify: `docs/devops-pack/04-components-and-iac.md` (or a new chapter
   bullet) pointing at the authoring flow
 - Mermaid: label lines ≤ ~14 chars / ≤116px (the GitHub 120px clip budget —
   audit and fix before merging)
@@ -563,7 +563,7 @@ plan's components from it and records capability props. Show the tree shape
 
 **Step 3:** Commit:
 ```bash
-git add README.md docs/implementation-pack/
+git add README.md docs/devops-pack/
 git commit -m "docs: document the component-definition authoring + ingest flow"
 ```
 
