@@ -69,6 +69,37 @@ What the workbook contains:
   "this records the assessor's view; it does not assert implementation or
   certification."
 
+Here is the layout at a glance — the ten columns of the `IRAP Scaffold` sheet,
+split into the six locked facts you read and the four columns that are yours to
+fill:
+
+```mermaid
+flowchart LR
+    subgraph WB["IRAP Scaffold<br/>sheet, protected"]
+      direction LR
+      subgraph RS["Locked facts<br/>read only (A-F)"]
+        A["A<br/>control_id"]
+        B["B<br/>label"]
+        C["C<br/>title"]
+        D["D<br/>statement"]
+        E["E<br/>applicability"]
+        F["F<br/>essential_eight"]
+      end
+      subgraph EF["Editable<br/>you fill (G-J)"]
+        G["G<br/>implementation"]
+        H["H<br/>evidence"]
+        I2["I<br/>assessor_<br/>finding<br/>(drop-down)"]
+        J["J<br/>auditor_notes<br/>(ignored)"]
+      end
+    end
+    DI["Instructions<br/>sheet: the<br/>contract, locked"]
+    NO["Notes sheet:<br/>editable"]
+```
+
+The two extra sheets beside the scaffold hold the contract and your working
+scratch space: `Instructions` is locked (it states exactly which cells you may
+edit and the boundary), and `Notes` is free-form for your working notes.
+
 Why lock it? Because the ingestion parses the workbook **by column reference**.
 If the assessor could insert a row or delete a column, every cell below the
 edit would silently shift onto the wrong control and the finding would be
