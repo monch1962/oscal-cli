@@ -310,8 +310,12 @@ func TestLegacyConnectorXLSX(t *testing.T) {
 }
 
 func TestLegacyConnectorPDF(t *testing.T) {
-	// Same for PDF: mutool must be on PATH for the extraction step. If it is
-	// missing, the verb fails with a clear error rather than producing rows.
+	// Same for PDF: mutool must be on PATH for the extraction step. The CI
+	// runner does not ship mutool, so skip the end-to-end path exactly as the
+	// legacypdf package test does; the parse layer is covered by pure tests.
+	if _, err := exec.LookPath("mutool"); err != nil {
+		t.Skip("mutool not on PATH; skipping PDF connector")
+	}
 	so, se, code := run(t, []string{"legacy", "--connector", "pdf", "--input", fixture("data/work/meridian-policy-review.pdf")}, "")
 	if code != 0 {
 		t.Fatalf("exit = %d, want 0: %s", code, se)

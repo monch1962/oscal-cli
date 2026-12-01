@@ -2,12 +2,21 @@ package legacypdf
 
 import (
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/monch1962/oscal-cli/internal/legacy"
 )
+
+// fixture returns the absolute path of a repo fixture file. The test working
+// directory is this package's dir (<root>/internal/legacypdf/), so the repo
+// root is two levels up — the same convention as the CLI harness.
+func fixture(rel string) string {
+	wd, _ := os.Getwd()
+	return filepath.Join(filepath.Dir(filepath.Dir(wd)), rel)
+}
 
 // The PDF connector's parse layer is structure-coupled: it reads the text
 // layer produced by mutool and attributes columns by position relative to an
@@ -155,7 +164,7 @@ func TestExtractReadsRealPDFEndToEnd(t *testing.T) {
 	if !mutoolAvailable() {
 		t.Skip("mutool not on PATH; skipping end-to-end PDF extraction")
 	}
-	data, err := os.ReadFile("/home/davidm/Projects/oscal-cli/data/work/meridian-policy-review.pdf")
+	data, err := os.ReadFile(fixture("data/work/meridian-policy-review.pdf"))
 	if err != nil {
 		t.Fatal(err)
 	}
