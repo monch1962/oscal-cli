@@ -20,7 +20,7 @@ flowchart TD
         OL["apra-cps234 · soci-cirmp ·<br/>pspf · essential-eight"]
     end
     subgraph SPINE["Spine (ASD-shipped OSCAL)"]
-        ISM["ISM catalogue + resolved profiles<br/>per classification &<br/>Essential Eight ML1–ML3"]
+        ISM["ISM catalogue +<br/>resolved profiles<br/>per classification &<br/>Essential Eight ML1–ML3"]
     end
 
     ISM --> OL

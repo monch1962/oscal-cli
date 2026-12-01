@@ -78,7 +78,7 @@ flowchart TD
     end
     C --> R
     subgraph MAP["AU props + Rego overlay"]
-        O["au:classification, au:essential-eight,<br/>regulator and sector props;<br/>data/au_mapping.rego"]
+        O["au:classification,<br/>au:essential-eight,<br/>regulator and sector props;<br/>data/au_mapping.rego"]
     end
     R --> O
     subgraph OUT["Artifacts derived<br/>from the same spine"]
