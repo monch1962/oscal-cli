@@ -19,7 +19,10 @@ want tested.
    points we want challenged, not agreed with.
 6. [06 · Worked example: Meridian Mutual Bank](06-worked-example-meridian-mutual.md):
    a concrete ADI, PROTECTED data, E8 ML2, under ISM + CPS 234 + SOCI + PSPF,
-   rendered as a live traceability matrix.
+   rendered as a live traceability matrix. Assumes a substantial and growing
+   AI presence that is included in Meridian's OSCAL documentation (AI
+   workloads as components, ISM AI controls in scope, agentic concepts with
+   no ISM anchor recorded honestly).
 7. [07 · Who owns the cross-walk](07-crosswalk-ownership.md): the governance
    answer to the gap the ADR flagged, a named owner + versioned review cadence.
    The end-to-end engagement plan is `docs/implementation-plan.md` (a working

@@ -26,6 +26,25 @@ Meridian Mutual is an authorised deposit-taking institution (ADI) with:
   - the **PSPF** (protective security), for the government-related data it
     holds under contract.
 
+Two working assumptions shape how this example is written:
+
+- **Meridian has a substantial and growing AI presence.** Fraud-detection
+  models sit on its payment flows, a customer-facing assistant handles
+  service queries, credit-decisioning models inform lending, and internal
+  copilots support staff. The portfolio is expected to grow on a yearly
+  cadence.
+- **That AI presence is included in Meridian's OSCAL documentation, not
+  appended to it.** Each AI workload is a component definition in the same
+  spine the rest of this pack builds: a named thing that implements
+  controls, carrying its model version and lineage. The ISM's AI controls
+  (ism-2072, AI models stored in a non-executable file format; ism-2091,
+  resource limits enforced for AI models) sit in the same catalog as every
+  other control. Agentic concepts that map to no single ISM control are
+  recorded as having no direct anchor rather than forced onto a
+  nearest-guess link, and the absence is defensible in an assessment where
+  a forced link is not. The walkthrough (`09`) carries these assumptions
+  through the boundary, the quarterly diff, and the assessor scaffold.
+
 The compliance problem Meridian faces is precisely the one OSCAL is meant to
 solve: its control owners re-key the same requirements into four separate
 tracking and reporting exercises, and a single system change re-opens four
@@ -87,6 +106,12 @@ This example is deliberately scoped and it does not oversell itself:
 - **It is a sample, not Meridian's full inventory.** A real ADI has hundreds
   of in-scope ISM controls across its systems; eleven are shown for legibility.
   The mechanism scales; the table stops at eleven so a person can read it.
+- **The AI assumption is carried, not proved.** Meridian's AI workloads are
+  part of the boundary this example assumes; the matrix does not show them
+  because the eleven illustrative rows are the traditional controls. The
+  walkthrough (`09`) shows where the AI components, the ISM AI controls
+  (ism-2072, ism-2091) and the no-direct-anchor agentic concepts sit in the
+  OSCAL artifacts.
 
 ## What it is for
 

@@ -112,6 +112,13 @@ What becomes possible that was hard or impossible before:
   deterministic UUIDs, Meridian can checksum and version its control
   position across revisions. Before, a Word register had no checksum and no
   change history.
+- **AI is in the boundary, not bolted on.** Meridian's AI workloads are
+  components in the same spine, the ISM's AI controls (ism-2072, ism-2091)
+  are in the same catalog, and agentic concepts that map to no single ISM
+  control are recorded as having no anchor rather than forced onto a
+  nearest guess. The quarterly diff and the assessor scaffold cover AI the
+  same way they cover everything else, because the spine does not
+  distinguish the model from the ledger.
 
 The diagrams compress the walkthrough that follows: each stage below is one
 of the arrows in the second diagram drawn as a real command.
@@ -423,6 +430,40 @@ enterprise:
   control is satisfied." Satisfaction is the assessor's finding, not the
   tool's output.
 
+### AI in the boundary
+
+The worked example (`06`) assumes Meridian's AI presence is substantial and
+growing, and that assumption lands here: the boundary is where AI stops
+being a slide and becomes part of the documented system. Three consequences
+matter for the architect:
+
+- **AI workloads are components, not footnotes.** Meridian's fraud-detection
+  models, customer assistant, credit-decisioning models and internal
+  copilots are each a component definition: a thing that implements
+  controls, carrying model version and lineage. An agentic system spans
+  model, tools, memory and orchestration, so it is a *capability* over
+  several components, never one monolithic component, and a change to a
+  single tool is a visible diff. The AI RMF ships in OSCAL form, so the AI
+  control catalog is selected and imported, not hand-built, and framework
+  updates diff the same way an ISM release does.
+- **The ISM AI controls are in scope like any other.** ism-2072 (AI models
+  stored in a non-executable file format) and ism-2091 (resource limits
+  enforced for AI models) are ISM controls; they belong in the in-scope
+  list and appear in the SSP exactly like ism-1405 or ism-1507. Meridian
+  does not run a separate AI register; it runs the same register.
+- **Agentic concepts with no ISM anchor are recorded, not forced.**
+  Self-replication barriers, deployment-context obfuscation, in-process
+  code-execution sandbox sufficiency: these map to no single ISM control.
+  The honest move is `no_direct_ism_anchor: true` with an empty control
+  mapping, so the absence is a named, reviewable fact rather than a
+  nearest-guess link that an assessor can find and dismantle. The absence
+  is defensible; the forced link is not.
+
+The boundary therefore carries the same honesty rule for AI as for
+everything else: the SSP records what Meridian says is in scope and what it
+claims about each component. Whether a model's guardrails actually hold is
+the assessor's finding, not the tool's output.
+
 ### Why the UUIDs are deterministic
 
 The JSON form closes the catalog → profile → SSP spine that the compliance
@@ -627,6 +668,17 @@ release equals the latest, the JSON emits `null` for empty lists rather than
 `[]`; a consumer must treat both as "no change," which the review check
 already does.)
 
+The AI assumption rides the same quarterly wave. ASD has been adding AI
+controls to the ISM on the quarterly cadence (the early additions like
+ism-2072 and ism-2091, with the set still growing), so the diff that names
+a changed traditional control is the same diff that names a changed AI
+control. Meridian does not maintain a separate watch on "AI changes"; the
+spine diff is the watch. When a new AI control appears in `added`, the
+review round decides whether it applies to the fraud models, the assistant,
+or the copilots, exactly as it would for any other control, and the
+`no_direct_ism_anchor` discipline keeps the agentic gaps visible in the
+same review.
+
 ## Stage 5 — Prepare the assessor scaffold
 
 When an IRAP assessment approaches, Meridian hands its assessor a control-matrix
@@ -696,6 +748,13 @@ the IRAP assessor. This is the artifact the assessor expects, produced from
 the same one command on every ISM release, so the scaffold Meridian hands over
 stays aligned with the baseline being assessed.
 
+Because the AI assumption lives in the boundary (Stage 2), the AI controls
+are in this scaffold by default: ism-2072 and ism-2091 appear as rows like
+any other control, and the agentic concepts with no ISM anchor appear in the
+accompanying boundary documentation as named gaps, not as rows with
+fabricated statements. The assessor sees the same spine Meridian runs on,
+AI included, with the same blank cells left for judgement.
+
 ## Stage 6 — Conformance check before anything ships
 
 Before Meridian treats an artifact as authoritative, `validate` checks its
@@ -734,6 +793,9 @@ oscal-cli legacy --input data/work/adapter_rows.json --format controls \
 
 That is the arc of a working year: legacy store → review queue → accepted
 rows → SSP → cross-framework map → quarterly diff → assessor scaffold.
+AI is not a separate arc: the fraud models and the copilots entered the
+spine at Stage 1 with everything else, their AI controls ride the same
+quarterly diff, and the scaffold hands the assessor the same honest rows.
 Each stage is individually useful; together they are a way of working that
 goes from "evidence locked in spreadsheets" to "a versioned, diffable,
 assessor-ready control position" — without once asserting that any of it is
