@@ -13,7 +13,7 @@ flowchart LR
     XLSX["XLSX"] --> ADAPTER
     DOCX["DOCX"] --> ADAPTER
     CONF["Confluence"] --> ADAPTER
-    ADAPTER --> RAW["RawRow array (confidence per row)"]
+    ADAPTER --> RAW["RawRow array<br/>(confidence per row)"]
     RAW --> NORM["oscal-cli legacy"]
     NORM --> ACCEPT{confidence ≥ threshold?}
     ACCEPT -- "yes" --> C["--format controls"]

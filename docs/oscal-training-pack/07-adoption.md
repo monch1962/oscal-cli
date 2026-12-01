@@ -54,7 +54,7 @@ flowchart LR
     WIKI["Confluence export"] --> RAW
     RAW --> NORM["deterministic normaliser<br/>+ confidence threshold"]
     NORM --> ACC["ACCEPTED -> ssp engineering"]
-    NORM --> REV["REVIEW QUEUE (flagged conflicts)<br/>a human decides, never auto-merge"]
+    NORM --> REV["REVIEW QUEUE (flagged<br/>conflicts): a human decides,<br/>never auto-merge"]
     style RAW fill:#bbf
     style REV fill:#ffd,stroke:#aa0
 ```
@@ -115,11 +115,11 @@ judgement.
 
 ```mermaid
 flowchart LR
-    ISMK["ISM release (quarterly)"] --> MAPPING["the cross-walk<br/>(owned by one accountable person)"]
+    ISMK["ISM release (quarterly)"] --> MAPPING["the cross-walk<br/>(owned by one<br/>accountable person)"]
     REG["framework overlays change"] --> MAPPING
-    MAPPING --> REVIEW["review: did changed controls still map?"]
-    REVIEW --> RECORD["record + move reviewed-release head"]
-    RECORD --> GATE["gate: release change forces a review round"]
+    MAPPING --> REVIEW["review: did changed<br/>controls still map?"]
+    REVIEW --> RECORD["record + move<br/>reviewed-release head"]
+    RECORD --> GATE["gate: release change<br/>forces a review round"]
     style MAPPING fill:#ffd,stroke:#aa0
 ```
 

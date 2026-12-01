@@ -31,12 +31,12 @@ Within any one of these, the broad layout is identical:
 
 ```mermaid
 flowchart TD
-    ROOT["root element<br/>(catalog / profile / ssp / ...)"] --> UUID["@uuid<br/>(changes on every content change)"]
+    ROOT["root element<br/>(catalog / profile<br/>/ ssp / ...)"] --> UUID["@uuid<br/>(changes on every<br/>content change)"]
     ROOT --> META["metadata"]
     META --> TITLE["title, version, published,<br/>oscal-version"]
     META --> ROLES["roles / parties / locations"]
     ROOT --> BODY["model-specific content"]
-    ROOT --> BACK["back matter<br/>(resources, citations, embedded graphics)"]
+    ROOT --> BACK["back matter<br/>(resources, citations,<br/>embedded graphics)"]
     style UUID fill:#ffd,stroke:#aa0
     style META fill:#eee
     style BACK fill:#eee
@@ -137,8 +137,8 @@ flowchart LR
     subgraph PROF["profile"]
         M["metadata"]
         IM["imports: href -> catalog(s)"]
-        SEL["select: include / exclude controls"]
-        ALTER["alter: add, replace, set params,<br/>add props on selected controls"]
+        SEL["select: include /<br/>exclude controls"]
+        ALTER["alter: add, replace, set<br/>params, add props on<br/>selected controls"]
         M --> IM --> SEL
         SEL --> ALTER
     end
@@ -175,7 +175,7 @@ actual system. This is the model most architects will spend the most time in.
 flowchart LR
     subgraph SSP["system-security-plan"]
         M["metadata"]
-        IMP["import-profile: href -> the profile"]
+        IMP["import-profile:<br/>href -> the profile"]
         SYSCHAR["system-characteristics:<br/>authorization boundary,"]
         SYSCHAR2["information types, inventory"]
         SYSIMP["system-implementation:<br/>components, users,<br/>interconnections"]
@@ -251,10 +251,10 @@ defines itself once `[verified]`.
 flowchart LR
     subgraph CD["component-definition"]
         M["metadata"]
-        IMP["import: other component definitions"]
+        IMP["import: other<br/>component definitions"]
         COMP1["component: name, type,<br/>controls supported + how"]
         COMP2["component: another product / policy"]
-        CAP["capability: group of components"]
+        CAP["capability: group<br/>of components"]
         M --> IMP
         M --> COMP1
         M --> COMP2

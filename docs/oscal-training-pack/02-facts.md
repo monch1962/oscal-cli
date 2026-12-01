@@ -84,11 +84,11 @@ flowchart TB
     subgraph CONTROL["Control layer"]
         CAT["Catalog model<br/>(what the controls are)"]
         PROF["Profile model<br/>(the baseline you select)"]
-        MAP["Control Mapping model<br/>(how controls across catalogs relate)"]
+        MAP["Control Mapping model<br/>(how controls across<br/>catalogs relate)"]
     end
     subgraph IMPL["Implementation layer"]
-        COMP["Component Definition model<br/>(what a product/service supports)"]
-        SSP["System Security Plan model<br/>(how a system implements the baseline)"]
+        COMP["Component Definition model<br/>(what a product/service<br/>supports)"]
+        SSP["System Security Plan model<br/>(how a system implements<br/>the baseline)"]
     end
     subgraph ASSESS["Assessment layer"]
         APLAN["Assessment Plan model<br/>(how you will assess)"]
@@ -179,7 +179,7 @@ flowchart LR
     J -- "convert, lossless" --> X
     J -- "YAML is a superset of JSON" --> Y["YAML"]
     Y -- "subset" --> J
-    subgraph SAME["All express the same information model"]
+    subgraph SAME["All express the same<br/>information model"]
         X
         J
         Y
@@ -202,8 +202,8 @@ each stage, using a generic example rather than any real organisation:
 ```mermaid
 flowchart LR
     C["Catalog.json<br/>NIST 800-53 or ISM controls"] --> PROF["Profile.json<br/>your baseline: pick + tailor"]
-    PROF --> SSP["Security-Plan.json<br/>controls implemented + by which component"]
-    COMP["Component-Definition.json<br/>product X supports controls a, b, c"] --> SSP
+    PROF --> SSP["Security-Plan.json<br/>controls implemented<br/>+ by which component"]
+    COMP["Component-Definition.json<br/>product X supports<br/>controls a, b, c"] --> SSP
     PROF --> APLAN["Assessment-Plan.json<br/>what you will test"]
     SSP --> ARES["Assessment-Results.json<br/>what you found"]
     ARES --> POAM["POAM.json<br/>risks + remediation"]

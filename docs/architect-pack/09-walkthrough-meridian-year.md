@@ -35,11 +35,11 @@ to each other, and each ISM release re-opens all of them:
 
 ```mermaid
 flowchart TD
-    subgraph SRC["Where Meridian's evidence lives today"]
+    subgraph SRC["Where Meridian's evidence<br/>lives today"]
         A["CISO spreadsheet"]
         B["Policy Word documents"]
         C["SIEM reports and evidence PDFs"]
-        D["System owner notes in Confluence"]
+        D["System owner notes<br/>in Confluence"]
     end
     subgraph REG["Four registers, hand re-keyed"]
         E["ISM register"]
@@ -78,16 +78,16 @@ flowchart TD
     end
     C --> R
     subgraph MAP["AU props + Rego overlay"]
-        O["au:classification, au:essential-eight, regulator and sector props; data/au_mapping.rego"]
+        O["au:classification, au:essential-eight,<br/>regulator and sector props;<br/>data/au_mapping.rego"]
     end
     R --> O
-    subgraph OUT["Artifacts derived from the same spine"]
-        S["SSP — the system boundary + named components"]
-        M["Cross-framework traceability matrix"]
+    subgraph OUT["Artifacts derived<br/>from the same spine"]
+        S["SSP — the system boundary<br/>+ named components"]
+        M["Cross-framework<br/>traceability matrix"]
         D["Quarterly ISM diff"]
         I["IRAP control-matrix scaffold"]
-        AR["Assessment results (filled scaffold returns as data)"]
-        CD["Component-register drift signal"]
+        AR["Assessment results<br/>(filled scaffold returns<br/>as data)"]
+        CD["Component-register<br/>drift signal"]
     end
     O --> S
     I --> AR
@@ -220,14 +220,14 @@ diagram:
 ```mermaid
 flowchart LR
     XLSX["Excel (XLSX)"] --> CX["connector: ZIP + sharedStrings"]
-    PDF["PDF"] --> CP["connector: mutool text + ism-id pattern"]
+    PDF["PDF"] --> CP["connector: mutool text<br/>+ ism-id pattern"]
     DOCX["Word (DOCX)"] --> CD["connector: unzip document.xml"]
     CONF["Confluence pages"] --> CC["connector: REST / space export"]
     CX --> RAW
     CP --> RAW
     CD --> RAW
     CC --> RAW
-    RAW["RawRow array (uniform shape, confidence per row)"]
+    RAW["RawRow array<br/>(uniform shape,<br/>confidence per row)"]
     RAW --> GATE["oscal-cli legacy"]
     GATE --> ACCEPT{confidence ≥ threshold?}
     ACCEPT -- "yes" --> CTL["--format controls"]

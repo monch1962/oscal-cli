@@ -71,7 +71,7 @@ flowchart LR
     SPINE --> OL2["Essential Eight overlay"]
     SPINE --> OL3["SOCI overlay"]
     SPINE --> OL4["AI RMF subset"]
-    OL1 --> ONE["a single ISM control can satisfy<br/>obligations under several"] 
+    OL1 --> ONE["a single ISM control<br/>can satisfy obligations<br/>under several"] 
     OL2 --> ONE
     OL3 --> ONE
     OL4 --> ONE

@@ -11,16 +11,16 @@ framework; each framework is expressed as rules about the same catalogue.
 ```mermaid
 flowchart TD
     subgraph DECISION["Decision (human)"]
-        IRAP["IRAP report · authorising officer (DOCX/XLSX)"]
+        IRAP["IRAP report · authorising<br/>officer (DOCX/XLSX)"]
     end
     subgraph EVIDENCE["Evidence (vendor-native)"]
         VENDOR["LZA/CATS, Wiz → OSCAL export"]
     end
-    subgraph OVERLAYS["Overlays (Rego rules keyed to AU props)"]
-        OL["apra-cps234 · soci-cirmp · pspf · essential-eight"]
+    subgraph OVERLAYS["Overlays<br/>(Rego rules keyed to AU props)"]
+        OL["apra-cps234 · soci-cirmp ·<br/>pspf · essential-eight"]
     end
     subgraph SPINE["Spine (ASD-shipped OSCAL)"]
-        ISM["ISM catalogue + resolved profiles<br>per classification & Essential Eight ML1–ML3"]
+        ISM["ISM catalogue + resolved profiles<br/>per classification &<br/>Essential Eight ML1–ML3"]
     end
 
     ISM --> OL

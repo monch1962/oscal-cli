@@ -83,7 +83,7 @@ and diff and apply and validate verbs against the ISM resolved profile.
 flowchart LR
     B["Bound one system + baseline"] --> D["Stand up borrow stack<br/>(fetch, apply, validate, diff)"]
     D --> S["Produce one real SSP"]
-    S --> X["Own the cross-walk (named owner)"]
+    S --> X["Own the cross-walk<br/>(named owner)"]
     X --> W["Widen one system at a time"]
     style S fill:#afc,stroke:#0a0
     style X fill:#ffd,stroke:#aa0

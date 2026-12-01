@@ -67,7 +67,7 @@ flowchart TD
         F3 --> CAT
         F4 --> CAT
     end
-    CAT["Total: 19 categories, 72 subcategories"]
+    CAT["Total: 19 categories,<br/>72 subcategories"]
     style F1 fill:#bbf,stroke:#339
     style F4 fill:#bbf,stroke:#339
 ```
@@ -100,14 +100,14 @@ flowchart LR
     MDL["Component: LLM model v2.3"]
     GWY["Component: serving gateway"]
     GDL["Component: guardrails service"]
-    DAT["Component: training-data pipeline"]
+    DAT["Component: training-<br/>data pipeline"]
     POL["Component: AI use policy"]
     MDL --> CAP1["Capability: inference runtime"]
     GWY --> CAP1
     GDL --> CAP2["Capability: content safety"]
     DAT --> CAP2
     POL --> CAP3["Capability: governance"]
-    CAP1 --> SSP["System Security Plan<br/>(one AI workload in the system)"]
+    CAP1 --> SSP["System Security Plan<br/>(one AI workload<br/>in the system)"]
     CAP2 --> SSP
     CAP3 --> SSP
     style SSP fill:#9f9,stroke:#0a0
@@ -155,7 +155,7 @@ types: `equivalent-to`, `equal-to`, `subset-of`, `superset-of`,
 
 ```mermaid
 flowchart LR
-    AI["AI RMF subcategory<br/>(e.g. MEASURE: testing metrics)"]
+    AI["AI RMF subcategory<br/>(e.g. MEASURE:<br/>testing metrics)"]
     ISM["ISM AI control<br/>(e.g. model resource limits)"]
     NIST["NIST 800-53 control"]
     AI == "subset-of" ==> NIST

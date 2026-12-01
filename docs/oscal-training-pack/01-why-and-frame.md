@@ -37,7 +37,7 @@ flowchart LR
         Y["SharePoint evidence cache"] --> A3["Screenshots and logs"]
         Z["PDF audit report"] --> A4["A human compiles it again"]
     end
-    A1 --> P["The authorising officer decides"]
+    A1 --> P["The authorising officer<br/>decides"]
     A2 --> P
     A3 --> P
     A4 --> P
