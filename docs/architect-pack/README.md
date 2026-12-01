@@ -24,7 +24,9 @@ want tested.
    answer to the gap the ADR flagged, a named owner + versioned review cadence.
    The end-to-end engagement plan is `docs/implementation-plan.md` (a working
    team follows `01`–`07` to run the migration); the legacy data move uses the
-   `legacy` verb + schema in `docs/legacy-extraction-schema.md`.
+   `legacy` verb + schema in `docs/legacy-extraction-schema.md`, and the
+   reference XLSX connector plus the adaptation paths for any other format
+   live in [`docs/connectors-guide.md`](../connectors-guide.md).
 8. [08 · Architect session brief](08-architect-session-brief.md): the
    facilitator's run-book that turns the pack into one structured 90 minute
    review. A live demo, the Meridian worked example, the six challenge

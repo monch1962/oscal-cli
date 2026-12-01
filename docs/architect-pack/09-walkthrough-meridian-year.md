@@ -162,8 +162,12 @@ documents the *contract* and the *gate* that every connection depends on:
 the schema contract is fixed in
 [`docs/legacy-extraction-schema.md`](../legacy-extraction-schema.md) (the
 `RawRow` shape, the confidence split, the conflict rule, the handoff to
-`ssp`), and the `legacy` verb enforces it. The per-format extractors you
-write make use of these proven primitives, which are stable and reusable:
+`ssp`), and the `legacy` verb enforces it. If you want to see a working,
+copy-and-adapt example of exactly this, the reference XLSX connector and the
+paths for adapting it to PDF/Word/Confluence are in
+[`docs/connectors-guide.md`](../connectors-guide.md). The per-format
+extractors you write make use of these proven primitives, which are stable
+and reusable:
 
 - **Excel (XLSX).** An XLSX file is a ZIP archive; a connector reads
   `xl/sharedStrings.xml` (the shared string table) and the sheet XML, maps
