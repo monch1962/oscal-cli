@@ -11,14 +11,109 @@ paste the commands.
 
 ```bash
 go build -o bin/oscal-cli ./cmd/oscal-cli
-BIN=./bin/oscal-cli
+export PATH="$PWD/bin:$PATH"
 ```
+
+Run the commands from the repo root. Every reference below is the real tool,
+`oscal-cli`, invoked exactly as it is called.
 
 **Boundary, kept throughout:** the tool describes and structures; it never
 asserts that Meridian is compliant. The overlay map
 (`data/au_mapping.rego`) is illustrative, not regulator-verified. An OSCAL
 SSP records the statement Meridian makes about itself; an assessor decides
 whether it is true. Every artifact below carries that limit.
+
+---
+
+## The shift: before OSCAL, after OSCAL
+
+The stages below are the tool doing the work. To see why they matter, put
+Meridian's position before OSCAL next to its position after. Before, the
+same control facts are re-keyed into four separate registers that never talk
+to each other, and each ISM release re-opens all of them:
+
+```mermaid
+flowchart TD
+    subgraph SRC["Where Meridian's evidence lives today"]
+        A["CISO spreadsheet"]
+        B["Policy Word documents"]
+        C["SIEM reports and evidence PDFs"]
+        D["System owner notes in Confluence"]
+    end
+    subgraph REG["Four registers, hand re-keyed"]
+        E["ISM register"]
+        F["APRA CPS 234 register"]
+        G["SOCI / CIRMP register"]
+        H["PSPF register"]
+    end
+    A --> E
+    A --> F
+    B --> F
+    B --> H
+    C --> E
+    C --> G
+    D --> E
+    D --> G
+    D --> H
+    REG -. "quarterly ISM release re-opens all of them" .-> A
+```
+
+The pain is structural: the same ISM control appears in four registers, each
+typed and checked by hand, each reviewed in a different monthly cycle. One
+system change re-opens four reviews. Nothing is diffable, nothing is
+machine-checked, and the quarterly ISM release is a manual re-read of the
+whole manual.
+
+After OSCAL, one spine replaces the four registers. The ISM catalog is the
+source of truth, the AU props and Rego overlay express the other frameworks'
+obligations on top of it, and every artifact Meridian produces is derived
+from that single spine so they stay consistent by construction:
+
+```mermaid
+flowchart TD
+    subgraph SPINE["One spine: the ISM in OSCAL"]
+        C["ISM catalog (ASD-shipped)"]
+        R["Resolved PROTECTED baseline"]
+    end
+    C --> R
+    subgraph MAP["AU props + Rego overlay"]
+        O["au:classification, au:essential-eight, regulator and sector props; data/au_mapping.rego"]
+    end
+    R --> O
+    subgraph OUT["Artifacts derived from the same spine"]
+        S["SSP — the system boundary"]
+        M["Cross-framework traceability matrix"]
+        D["Quarterly ISM diff"]
+        I["IRAP control-matrix scaffold"]
+    end
+    O --> S
+    O --> M
+    R --> D
+    R --> I
+```
+
+What becomes possible that was hard or impossible before:
+
+- **One fact, verified once.** A control is recorded against the ISM spine
+  once; `map` derives whether it satisfies CPS 234, SOCI and PSPF from the
+  overlay rather than a second human transcription. Before, four registers
+  silently disagreed; after, they cannot.
+- **Quarterly ISM releases become a diff, not a re-read.** Before, Meridian
+  re-opened every register and re-read the manual. After, `oscal-cli diff`
+  names exactly which ISM controls changed and which of Meridian's
+  framework obligations are affected — a forced review of only what moved.
+- **The assessment boundary is prepared, not re-keyed.** Before, the IRAP
+  control-matrix scaffold was typed fresh from the manual each assessment.
+  After, `matrix --irap` emits it from the resolved baseline in seconds,
+  aligned to the release being assessed, with the implementation and
+  evidence cells left open for the assessor.
+- **Evidence can be attributed and diffed.** Because the SSP uses
+  deterministic UUIDs, Meridian can checksum and version its control
+  position across revisions. Before, a Word register had no checksum and no
+  change history.
+
+The diagrams compress the walkthrough that follows: each stage below is one
+of the arrows in the second diagram drawn as a real command.
 
 ---
 
@@ -30,7 +125,7 @@ Uniform RawRow per claim, with a confidence score). `legacy` splits those
 rows into an accepted set and a human-review queue.
 
 ```bash
-$BIN legacy --input data/work/adapter_rows.json
+oscal-cli legacy --input data/work/adapter_rows.json
 ```
 
 ```
@@ -61,7 +156,7 @@ an OSCAL System Security Plan. `ssp` produces both a human-readable summary
 and a machine-readable OSCAL document.
 
 ```bash
-$BIN ssp --controls data/work/meridian-mutual-controls.json \
+oscal-cli ssp --controls data/work/meridian-mutual-controls.json \
   --system meridian-core --title "Meridian Core Banking" \
   --version 1.1 --profile "#ISM_PROTECTED"
 ```
@@ -92,7 +187,7 @@ The JSON form closes the catalog → profile → SSP spine that the compliance
 story depends on:
 
 ```bash
-$BIN ssp --controls data/work/meridian-mutual-controls.json \
+oscal-cli ssp --controls data/work/meridian-mutual-controls.json \
   --system meridian-core --title "Meridian Core Banking" \
   --version 1.1 --profile "#ISM_PROTECTED" --format json
 ```
@@ -130,7 +225,7 @@ under several frameworks at once. `map` renders Meridian's inventory through
 the Rego overlay and shows, per control, which frameworks it satisfies:
 
 ```bash
-$BIN map --controls data/work/meridian-mutual-controls.json \
+oscal-cli map --controls data/work/meridian-mutual-controls.json \
   --policy data/au_mapping.rego --format csv
 ```
 
@@ -159,7 +254,7 @@ should only need to re-review what actually changed, not re-read the whole
 manual. `diff` compares two catalogues:
 
 ```bash
-$BIN diff --old testdata/ism-catalog-old.json --new testdata/ism-catalog.json
+oscal-cli diff --old testdata/ism-catalog-old.json --new testdata/ism-catalog.json
 ```
 
 ```
@@ -170,7 +265,7 @@ added: 0, removed: 0, changed: 1
 Machine-readable form, so a cron or CI check can consume it:
 
 ```bash
-$BIN diff --old testdata/ism-catalog-old.json --new testdata/ism-catalog.json --format json
+oscal-cli diff --old testdata/ism-catalog-old.json --new testdata/ism-catalog.json --format json
 ```
 
 ```json
@@ -198,7 +293,7 @@ scaffold. `matrix --irap` emits it from the controls in scope, with the factual
 columns filled and the implementation / evidence columns left open.
 
 ```bash
-$BIN matrix --irap --controls data/work/meridian-mutual-controls.json
+oscal-cli matrix --irap --controls data/work/meridian-mutual-controls.json
 ```
 
 ```
@@ -220,7 +315,7 @@ resolved baseline, the scaffold fills the real statement text ASD publishes
 source determines how much prose is available):
 
 ```bash
-$BIN matrix --irap --catalog testdata/ism-catalog-irap.json
+oscal-cli matrix --irap --catalog testdata/ism-catalog-irap.json
 ```
 
 ```
@@ -244,7 +339,7 @@ structure. It accepts both catalog shapes (flat `controls` and the real ISM's
 nested `groups`) and exits non-zero on any problem, so it can gate CI:
 
 ```bash
-$BIN validate --file testdata/ism-catalog.json
+oscal-cli validate --file testdata/ism-catalog.json
 ```
 
 ```
@@ -262,8 +357,8 @@ Because every document-taking verb accepts `-` for stdin, Meridian can close
 the migration as a single pipe — legacy extraction straight into an SSP:
 
 ```bash
-$BIN legacy --input data/work/adapter_rows.json --format controls \
-  | $BIN ssp --controls - --system core-banking --profile "#ISM_PROTECTED" --format json
+oscal-cli legacy --input data/work/adapter_rows.json --format controls \
+  | oscal-cli ssp --controls - --system core-banking --profile "#ISM_PROTECTED" --format json
 ```
 
 ```json
