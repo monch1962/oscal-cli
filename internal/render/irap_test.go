@@ -110,6 +110,28 @@ func TestIRAPTextHasFooterAndSafeCell(t *testing.T) {
 	}
 }
 
+func TestEllipsisWords(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		n    int
+		want string
+	}{
+		{"shorter than limit returned as-is", "short text", 90, "short text"},
+		{"exactly the limit not ellipsised", "abcdefghij", 10, "abcdefghij"},
+		{"longer cuts at word boundary", "one two three four five six", 12, "one two…"},
+		{"no space in window cuts whole window", "abcdefghijklmnopqrstuvwxyz", 10, "abcdefghij…"},
+		{"empty string stays empty", "", 5, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ellipsisWords(tc.in, tc.n); got != tc.want {
+				t.Errorf("ellipsisWords(%q,%d) = %q, want %q", tc.in, tc.n, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestIRAPJSONHasBlankCellsAndNote(t *testing.T) {
 	controls := []oscal.Control{
 		controlWithProps("ism-0009", "Control: ism-0009", "some statement"),

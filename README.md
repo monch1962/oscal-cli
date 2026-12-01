@@ -150,18 +150,35 @@ snapshot, so a static register stays in step with infrastructure-as-code.
 # changed: components whose type differs between register and IaC
 ```
 
-The IaC snapshot is a plain JSON array of `{"name","type"}` objects. Flatten
-your tool's output to that shape first (structure-coupled, per use case), for
-example with Terraform:
+The register and the snapshot are plain JSON arrays of `{"name","type"}` (an
+optional `"address"` carries a stable IaC reference, e.g. a Terraform address
+or ARN). Flatten your tool's output to that shape first (structure-coupled,
+per use case), for example with Terraform:
 
 ```bash
-terraform show -json | jq -r '.values.root_module.resources[] | {name, type}'
+terraform show -json | jq -r '.values.root_module.resources[] | {name, type, address}'
 ```
+
+When an `address` is present on either side, `components` prints it beside
+each drifted name, so a rename is visible as two rows sharing an address
+(`core-bank-db` -> `core-bank-db-v2`, both `arn:rds:core`) instead of opaque
+stale+unmapped noise. `--format json` emits the same signal as
+`{"stale":[],"unmapped":[],"changed":[],"address_by_key":{}}` for CI. Diffing
+keys on the governed name only; the address is a human-join diagnostic, not a
+match key.
 
 It is a change signal only. It never writes to the register or the plan and
 never claims a discovered resource satisfies a control; the governed register
 stays the source of truth. Every input flag accepts a local path, `-`
 (stdin), or an `http(s)://` URL.
+
+The register's stable addresses can ride onto the SSP itself as OSCAL props:
+`ssp --components name=uuid@terraform-address:<addr>` attaches the provenance
+as `props` on the component in the emitted plan, the sanctioned OSCAL
+extension surface for data the core model does not formally carry. Component
+uuids are passed through verbatim (not validated), so linking an asset to a
+stable per-subject identity stays the author's job. A value with no `@` keeps
+the historical shape byte-identical.
 
 `fetch` downloads a resolved-profile catalog (classification or Essential Eight)
 from ASD's public mirror and caches it under `build/<version>/` (`build/` = latest):

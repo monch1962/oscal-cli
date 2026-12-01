@@ -108,6 +108,41 @@ func TestParseUnknownStatusDoesNotClaimCredit(t *testing.T) {
 	}
 }
 
+func TestParseNextIDStopsFieldGather(t *testing.T) {
+	// A block with no blank separator before the next ism id must still stop
+	// at the id; the following id becomes its own row, not a field of this one.
+	text := "ism-0001\ncore-banking\nImplemented\nsec-ops\nism-0002\ncore-banking\nPlanned\niam-team\n"
+	rows, err := Parse(text, "pdf:a.pdf")
+	if err != nil {
+		t.Fatalf("Parse error: %v", err)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("got %d rows, want 2 (ids separated with no blank line)", len(rows))
+	}
+	if rows[0].ControlID != "ism-0001" || rows[0].Owner != "sec-ops" {
+		t.Errorf("row 0 = %+v, want ism-0001/sec-ops", rows[0])
+	}
+	if rows[1].ControlID != "ism-0002" || rows[1].Owner != "iam-team" {
+		t.Errorf("row 1 = %+v, want ism-0002/iam-team", rows[1])
+	}
+}
+
+func TestParseBlankAfterFieldsEndsBlock(t *testing.T) {
+	// A blank line terminates a partial block; a lone id after it must not
+	// inherit the previous row's fields (it becomes its own empty-fields row).
+	text := "ism-0003\ncore-banking\nImplemented\n\nism-0004\n"
+	rows, _ := Parse(text, "pdf:a.pdf")
+	if len(rows) != 2 {
+		t.Fatalf("got %d rows, want 2 (ism-0003 block then lone ism-0004)", len(rows))
+	}
+	if rows[0].System != "core-banking" || rows[0].Status != "Implemented" {
+		t.Errorf("row 0 = %+v, want core-banking/Implemented", rows[0])
+	}
+	if rows[1].ControlID != "ism-0004" || rows[1].System != "" {
+		t.Errorf("row 1 = %+v, want ism-0004 with empty fields", rows[1])
+	}
+}
+
 func TestParseDeterministic(t *testing.T) {
 	a, _ := Parse(sampleText, "pdf:a.pdf")
 	b, _ := Parse(sampleText, "pdf:a.pdf")

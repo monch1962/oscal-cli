@@ -112,10 +112,9 @@ func Parse(text, source string) ([]legacy.RawRow, error) {
 		// attributed fields, up to the next ism id or the end (the cell block).
 		fields := gatherFields(lines[i:])
 		rows = append(rows, buildRow(line, fields, source))
-		// Advance past the consumed lines. gatherFields told us how many
-		// non-empty lines were consumed; blank gaps and the next id belong to
-		// the next iteration.
-		consumed := countFields(fields) + leadingBlanks(lines[i:])
+		// Advance past the consumed lines: the content fields plus any blanks
+		// before the next id belong to the block just consumed.
+		consumed := len(fields) + leadingBlanks(lines[i:])
 		i += consumed
 	}
 	if len(rows) == 0 {
@@ -160,10 +159,6 @@ func leadingBlanks(rest []string) int {
 	}
 	return n
 }
-
-// countFields reports how many non-empty lines gatherFields consumed so Parse
-// can advance the scan pointer past them (it already advanced past the id).
-func countFields(fs []string) int { return len(fs) }
 
 func collapse(s string) string {
 	return strings.Join(runs.Split(strings.TrimSpace(s), -1), " ")

@@ -12,6 +12,9 @@
 //	matrix  --irap --catalog FILE | --controls FILE [--format text|json|csv|xlsx] [--out PATH]
 //	                                                                     emit an IRAP control-matrix scaffold (xlsx is a protected workbook; --out required)
 //	map     --controls FILE --policy FILE [--format text|json|csv]      evaluate Rego overlay policy, render matrix w/ frameworks
+//	findings --controls FILE | --catalog FILE --system NAME --input wb.xlsx [--format json|text]
+//	                                                                     ingest a populated IRAP scaffold workbook -> OSCAL assessment-results
+//	components --register FILE --state FILE [--format text|json]         diff a governed component register against an IaC snapshot
 //	fetch   --classification C [--essential-eight ML] [--out DIR] [--base URL]
 //	                                                                     download a resolved ISM catalog
 //	validate --file FILE [--format text|json]                           structural conformance check
@@ -719,18 +722,16 @@ func resolveInput(path string) ([]byte, error) {
 	return os.ReadFile(path)
 }
 
-// readCatalog loads an OSCAL catalog from a path, URL, or "-"; it routes a
-// remote source to CatalogFromBytes rather than the filesystem loader, so
-// apply / diff / matrix can ingest from a URL directly.
+// readCatalog loads an OSCAL catalog from a path, URL, or "-"; it routes
+// every source through resolveInput (which already handles local / stdin /
+// http(s) uniformly) and then CatalogFromBytes, so apply / diff / matrix can
+// ingest from a URL or a pipe exactly as they read a file.
 func readCatalog(path string) (oscal.Catalog, error) {
-	if strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") || path == "-" {
-		data, err := resolveInput(path)
-		if err != nil {
-			return oscal.Catalog{}, err
-		}
-		return ingest.CatalogFromBytes(data)
+	data, err := resolveInput(path)
+	if err != nil {
+		return oscal.Catalog{}, err
 	}
-	return ingest.Catalog(path)
+	return ingest.CatalogFromBytes(data)
 }
 
 // parseComponents turns a "--components" value of the form "name=uuid,name=uuid"
