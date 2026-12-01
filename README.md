@@ -1,12 +1,25 @@
 # oscal-cli
 
 A thin, demo-grade OSCAL toolchain for the **OSCAL-for-Australia** approach. It
-proves the spine: ingest an ISM OSCAL catalog, apply a classification / Essential
-Eight baseline, compute a quarterly ISM delta, and render an author-facing
-traceability matrix.
+closes the one-spine loop: ingest an ISM OSCAL catalog, apply a classification /
+Essential Eight baseline, diff two ISM releases, render an author-facing
+traceability matrix, evaluate a Rego cross-framework overlay, emit an OSCAL
+System Security Plan, send an IRAP control-matrix scaffold to an assessor and
+ingest the returned workbook as an OSCAL assessment-results document, migrate a
+legacy compliance store into the spine, and signal component drift against
+infrastructure-as-code.
 
 It is intentionally **not** a GRC platform or compliance engine. It makes the
 control-intake and cross-framework mapping discipline visible and versioned.
+
+The verbs, in the order the spine is built:
+
+`apply` (baseline) → `map` (cross-walk) → `ssp` (plan) → `matrix --irap`
+(scaffold) → `findings` (assessment results), with `diff` (ISM delta),
+`legacy` (migration), `components` (component-drift signal), `fetch` (mirror)
+and `validate` (structural conformance) around the core. Each verb is small, is
+deterministic (same input, same bytes), and describes or records rather than
+certifies.
 
 ## Build
 
@@ -37,21 +50,29 @@ go build -o bin/oscal-cli ./cmd/oscal-cli
 # Author-facing traceability matrix (one control satisfying several frameworks)
 ./bin/oscal-cli matrix --controls testdata/controls-protected.json
 
+# Evaluate the Rego cross-framework overlay (one ISM control satisfying several frameworks)
+./bin/oscal-cli map --controls testdata/controls-protected.json --policy data/au_mapping.rego
+
 # Emit an OSCAL System Security Plan from a control inventory
 ./bin/oscal-cli ssp --controls data/work/meridian-mutual-controls.json \
   --system meridian-prod --title "Meridian Core Banking" \
   --version 1.1 --profile "#ISM_PROTECTED"
 
 # Structural conformance check on a catalog or plan (missing/duplicate elements -> non-zero exit)
-./bin/oscal-cli validate --file build/live/ISM_catalog.json
-./bin/oscal-cli validate --file /tmp/meridian-plan.json
+./bin/oscal-cli validate --file testdata/ism-catalog.json
+./bin/oscal-cli validate --file testdata/ism-catalog-irap.json
+
+# ...or validate an SSP straight from a pipe (ssp --format json | validate --file -)
+./bin/oscal-cli ssp --controls data/work/meridian-mutual-controls.json \
+  --system core-banking --profile "#ISM_PROTECTED" --format json \
+  | ./bin/oscal-cli validate --file -
 
 # Migrate a legacy compliance store (PDF/Word/Excel/Confluence) into the spine:
 # normalize adapter rows -> accepted vs review-queue by confidence, then hand
 # accepted rows to ssp. See docs/legacy-extraction-schema.md.
-./bin/oscal-cli legacy --input /tmp/adapter_rows.json              # text summary
-./bin/oscal-cli legacy --input /tmp/adapter_rows.json --format json
-./bin/oscal-cli legacy --input /tmp/adapter_rows.json --format controls \
+./bin/oscal-cli legacy --input data/work/adapter_rows.json            # text summary
+./bin/oscal-cli legacy --input data/work/adapter_rows.json --format json
+./bin/oscal-cli legacy --input data/work/adapter_rows.json --format controls \
   | ./bin/oscal-cli ssp --controls - --system core-banking --profile "#ISM_PROTECTED" --format json
 
 # Machine-readable output (pipe into GRC tooling, CI, dashboards)
@@ -143,8 +164,8 @@ data.
 snapshot, so a static register stays in step with infrastructure-as-code.
 
 ```bash
-./bin/oscal-cli components --register data/work/components.json \
-  --state /tmp/terraform-resources.json
+./bin/oscal-cli components --register data/work/meridian-components.json \
+  --state data/work/meridian-iac-state.json
 # stale: components the register claims but IaC no longer declares
 # unmapped: resources IaC found that the register has not adopted
 # changed: components whose type differs between register and IaC
@@ -160,9 +181,10 @@ terraform show -json | jq -r '.values.root_module.resources[] | {name, type, add
 ```
 
 When an `address` is present on either side, `components` prints it beside
-each drifted name, so a rename is visible as two rows sharing an address
-(`core-bank-db` -> `core-bank-db-v2`, both `arn:rds:core`) instead of opaque
-stale+unmapped noise. `--format json` emits the same signal as
+each drifted name, so a rename is visible as two rows sharing the intent
+(`core-banking-db` stale, `core-banking-db-v2` unmapped, both under an
+`aws:rds:db/` address) instead of opaque stale+unmapped noise. `--format json`
+emits the same signal as
 `{"stale":[],"unmapped":[],"changed":[],"address_by_key":{}}` for CI. Diffing
 keys on the governed name only; the address is a human-join diagnostic, not a
 match key.
@@ -271,15 +293,24 @@ CPS 234 + SOCI together, without duplication.
 ## Layout
 
 ```
-cmd/oscal-cli/        CLI entry point (apply | diff | matrix | map | fetch)
-internal/oscal/       minimal OSCAL types (catalog, profile, props)
+cmd/oscal-cli/        CLI entry point (apply | diff | matrix | map | ssp | findings | components | legacy | fetch | validate)
+internal/oscal/       minimal OSCAL types (catalog, profile, props, metadata)
 internal/ingest/      load an ISM OSCAL catalog (flat or nested groups)
 internal/resolve/     apply classification / Essential Eight baseline
 internal/diff/        quarterly catalog change set
-internal/render/      traceability matrix (markdown text, JSON, CSV) + machine output
+internal/render/      traceability matrix + IRAP scaffold (markdown text, JSON, CSV, XLSX)
+internal/mapping/     evaluate a Rego overlay policy over control props
+internal/ssp/         emit an OSCAL System Security Plan (deterministic UUIDs)
+internal/ar/          assemble an OSCAL assessment-results document from findings
+internal/findingsxlsx/ read a populated IRAP scaffold workbook back into findings
 internal/legacy/      normalize adapter rows -> accepted/review-queue by confidence
+internal/legacyxlsx/  reference XLSX connector (legacy --connector xlsx)
+internal/legacypdf/   reference PDF connector (legacy --connector pdf)
+internal/components/  diff a governed component register against an IaC snapshot
+internal/validate/    structural conformance check on catalog / SSP
 internal/mirror/      resolve + fetch resolved-profile catalogs from the ASD GitHub mirror
 testdata/             sample ISM catalog + controls for offline tests
+data/work/            committed fixtures for walkthroughs (SSP inventory, components, IRAP scaffold)
 ```
 
 ## License
