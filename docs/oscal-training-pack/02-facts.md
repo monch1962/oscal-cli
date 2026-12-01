@@ -93,7 +93,7 @@ flowchart TB
     subgraph ASSESS["Assessment layer"]
         APLAN["Assessment Plan model<br/>(how you will assess)"]
         ARES["Assessment Results model<br/>(what you found)"]
-        POAM["Plan of Action and Milestones<br/>(what you will fix)"]
+        POAM["Plan of Action and<br/>Milestones<br/>(what you will fix)"]
     end
     CONTROL --> IMPL --> ASSESS
     style CONTROL fill:#fbf
@@ -201,7 +201,7 @@ each stage, using a generic example rather than any real organisation:
 
 ```mermaid
 flowchart LR
-    C["Catalog.json<br/>NIST 800-53 or ISM controls"] --> PROF["Profile.json<br/>your baseline: pick + tailor"]
+    C["Catalog.json<br/>NIST 800-53 or ISM<br/>controls"] --> PROF["Profile.json<br/>your baseline: pick +<br/>tailor"]
     PROF --> SSP["Security-Plan.json<br/>controls implemented<br/>+ by which component"]
     COMP["Component-Definition.json<br/>product X supports<br/>controls a, b, c"] --> SSP
     PROF --> APLAN["Assessment-Plan.json<br/>what you will test"]

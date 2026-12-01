@@ -53,8 +53,8 @@ flowchart LR
     DOC["Word SSPs"] --> RAW
     WIKI["Confluence export"] --> RAW
     RAW --> NORM["deterministic normaliser<br/>+ confidence threshold"]
-    NORM --> ACC["ACCEPTED -> ssp engineering"]
-    NORM --> REV["REVIEW QUEUE (flagged<br/>conflicts): a human decides,<br/>never auto-merge"]
+    NORM --> ACC["ACCEPTED -> ssp<br/>engineering"]
+    NORM --> REV["REVIEW QUEUE (flagged<br/>conflicts): a human<br/>decides,<br/>never auto-merge"]
     style RAW fill:#bbf
     style REV fill:#ffd,stroke:#aa0
 ```
@@ -77,19 +77,19 @@ flowchart LR
         B1["diff of two releases"]
         B2["validate a document"]
         B3["map: overlay -> spine"]
-        B4["awareness of AUs: classification, regulator props"]
+        B4["awareness of AUs:<br/>classification, regulator<br/>props"]
     end
     subgraph BORROW["BORROW (open source)"]
         F1["oscal-cli verbs"]
-        F2["trestle (object mgmt, validation,"]
+        F2["trestle (object mgmt,<br/>validation,"]
         F3["validation,"]
         F4["XCCDF/Tanium -> results)"]
-        F5["OSCAL converters + REST API"]
+        F5["OSCAL converters + REST<br/>API"]
     end
-    subgraph BUY["BUY (commercial, carefully)"]
-        C1["a GRC product with OSCAL import/export"]
-        C2["a compliance-as-code platform"]
-        C3["assessor tooling when required"]
+    subgraph BUY["BUY (commercial,<br/>carefully)"]
+        C1["a GRC product with OSCAL<br/>import/export"]
+        C2["a compliance-as-code<br/>platform"]
+        C3["assessor tooling when<br/>required"]
     end
     BUILD --> BORROW
     BORROW --> BUY

@@ -54,7 +54,7 @@ flowchart LR
     subgraph PROF["profile (resolved)"]
         MP["metadata"]
         IMP["imports: href to catalog"]
-        SEL["select: the in-scope controls"]
+        SEL["select: the in-scope<br/>controls"]
         MP --> IMP --> SEL
     end
     CAT --> PROF
@@ -113,7 +113,7 @@ flowchart LR
         F --> R
         O --> R
     end
-    F --> RB["bound to control + component"]
+    F --> RB["bound to control +<br/>component"]
     style F fill:#afc,stroke:#0a0
 ```
 
@@ -127,7 +127,7 @@ a pile of files.
 flowchart TB
     PROF["Profile (baseline)"] --> CAT["Catalog (controls)"]
     SSP["System Security Plan<br/>(boundary)"] --> PROF
-    SSP --> CD["Component Definitions (assets)"]
+    SSP --> CD["Component Definitions<br/>(assets)"]
     APLAN["Assessment Plan (planned)"] --> SSP
     APLAN --> PROF
     ARES["Assessment Results (found)"] --> APLAN

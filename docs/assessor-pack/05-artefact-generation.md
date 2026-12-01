@@ -26,7 +26,7 @@ flowchart LR
     subgraph AUD["Stakeholder artefacts"]
         OWN["system owner matrix<br/>(what to fix)"]
         BRD["board / CISO summary<br/>(the posture at a glance)"]
-        GRC["CSV for GRC / reporting tools"]
+        GRC["CSV for GRC / reporting<br/>tools"]
         NEXT["next-quarter re-assess<br/>(diff vs last results)"]
     end
     CAT --> RND
@@ -93,7 +93,7 @@ flowchart LR
         R1 --> EMPTY["scaffold: judgement cells<br/>blank _(to complete)_"]
     end
     subgraph AFT["After your assessment"]
-        ARP2["catalog + SSP + assessment-results"] --> R2["same matrix renderer"]
+        ARP2["catalog + SSP +<br/>assessment-results"] --> R2["same matrix renderer"]
         R2 --> FULL["completed: judgement cells<br/>carry your findings"]
     end
     EMPTY --> AFT

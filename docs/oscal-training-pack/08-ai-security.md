@@ -54,7 +54,7 @@ flowchart TD
         G["GROUPS: AI RMF functions"]
         SUB["groups: categories"]
         C["controls: subcategories"]
-        PART["parts: statement + guidance"]
+        PART["parts: statement +<br/>guidance"]
         G --> SUB --> C --> PART
     end
     subgraph FRAMEWORK["AI RMF 1.0 core"]
@@ -99,10 +99,10 @@ implementation.
 flowchart LR
     MDL["Component: LLM model v2.3"]
     GWY["Component: serving gateway"]
-    GDL["Component: guardrails service"]
+    GDL["Component: guardrails<br/>service"]
     DAT["Component: training-<br/>data pipeline"]
     POL["Component: AI use policy"]
-    MDL --> CAP1["Capability: inference runtime"]
+    MDL --> CAP1["Capability: inference<br/>runtime"]
     GWY --> CAP1
     GDL --> CAP2["Capability: content safety"]
     DAT --> CAP2
@@ -156,7 +156,7 @@ types: `equivalent-to`, `equal-to`, `subset-of`, `superset-of`,
 ```mermaid
 flowchart LR
     AI["AI RMF subcategory<br/>(e.g. MEASURE:<br/>testing metrics)"]
-    ISM["ISM AI control<br/>(e.g. model resource limits)"]
+    ISM["ISM AI control<br/>(e.g. model resource<br/>limits)"]
     NIST["NIST 800-53 control"]
     AI == "subset-of" ==> NIST
     ISM == "superset-of" ==> AI

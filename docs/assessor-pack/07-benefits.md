@@ -21,9 +21,9 @@ commandeable, deterministic diff — not a human recollection.
 
 ```mermaid
 flowchart LR
-    PREV["previous assessment-results"] --> DM["oscal-cli diff"]
+    PREV["previous<br/>assessment-results"] --> DM["oscal-cli diff"]
     CURR["this assessment-results"] --> DM
-    DM --> NAMED["exactly which findings changed"]
+    DM --> NAMED["exactly which findings<br/>changed"]
     style NAMED fill:#afc,stroke:#0a0
 ```
 

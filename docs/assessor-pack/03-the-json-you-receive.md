@@ -14,7 +14,7 @@ you open the directory. Every file below exists in `testdata/` and
 ```mermaid
 flowchart LR
     subgraph IN["The batch you receive"]
-        CAT["catalog JSON<br/>(or the profile is implied)"]
+        CAT["catalog JSON<br/>(or the profile is<br/>implied)"]
         SSP["system-security-plan JSON"]
         COMP["components:<br/>register + IaC state"]
     end

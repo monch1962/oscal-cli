@@ -13,13 +13,13 @@ The flow you are about to run:
 
 ```mermaid
 flowchart TD
-    A["1. validate the batch<br/>reads scope + boundary"] --> B["2. read the catalog (rules)"]
-    B --> C["3. read the SSP and components<br/>(boundary, self-statement)"]
+    A["1. validate the batch<br/>reads scope + boundary"] --> B["2. read the catalog<br/>(rules)"]
+    B --> C["3. read the SSP and<br/>components<br/>(boundary, self-statement)"]
     C --> D["4. check component drift<br/>(scoping gaps)"]
     D --> E["5. receive the<br/>scaffold workbook"]
     E["6. fill in your findings"]
     E --> F["7. findings ingests it<br/>-> assessment-results JSON"]
-    F --> H["8. prove results deterministic<br/>(they will be diffed)"]
+    F --> H["8. prove results<br/>deterministic<br/>(they will be diffed)"]
     style F fill:#afc,stroke:#0a0
 ```
 

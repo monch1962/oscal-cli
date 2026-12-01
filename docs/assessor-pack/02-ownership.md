@@ -19,9 +19,9 @@ flowchart TD
     end
     subgraph SYSO["System owner's team"]
         SSP["system-security-plan<br/>the boundary + statement"]
-        COMP["component register / IaC state"]
+        COMP["component register / IaC<br/>state"]
     end
-    subgraph ING["Ingestion / automation team"]
+    subgraph ING["Ingestion / automation<br/>team"]
         LEG["legacy / connectors<br/>bring old stores in"]
         DRIFT["components change-signal<br/>keeps register honest"]
     end

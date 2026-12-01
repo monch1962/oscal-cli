@@ -54,14 +54,14 @@ linked, and versionable.
 ```mermaid
 flowchart LR
     subgraph TEAMS["Teams that produce<br/>JSON before you"]
-        A["Regulator / ASD<br/>catalog + resolved profiles"]
+        A["Regulator / ASD<br/>catalog + resolved<br/>profiles"]
         B["System owner<br/>system-security-plan"]
         C["Component reg. + IaC<br/>components + provenance"]
     end
     subgraph YOU["Your assessment"]
         D["You assess the JSON<br/>+ test the reality"]
-        E["You fill the Excel template<br/>= your findings"]
-        F["findings verb turns Excel<br/>into assessment-results JSON"]
+        E["You fill the Excel<br/>template<br/>= your findings"]
+        F["findings verb turns Excel<br/>into assessment-results<br/>JSON"]
     end
     subgraph AFTER["What your JSON becomes"]
         G["Artefact generation<br/>reports for stakeholders"]

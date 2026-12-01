@@ -31,7 +31,7 @@ organisations, including good ones.
 
 ```mermaid
 flowchart LR
-    subgraph TODAY["Today: documents that assert"]
+    subgraph TODAY["Today: documents that<br/>assert"]
         W["Word SSP"] --> A1["An assessor reads it"]
         X["Excel control register"] --> A2["A spread of owners keep it"]
         Y["SharePoint evidence cache"] --> A3["Screenshots and logs"]
@@ -60,11 +60,11 @@ diffed, validated, shared and reused.
 
 ```mermaid
 flowchart LR
-    subgraph OSCAL["With OSCAL: data that links"]
+    subgraph OSCAL["With OSCAL: data that<br/>links"]
         C["Catalog<br/>(the controls)"] --> Pr["Profile<br/>(the baseline you pick)"]
         Pr --> SSP["System Security Plan<br/>(how you meet it)"]
         SSP --> AR["Assessment Results<br/>(evidence you offer)"]
-        AR --> POAM["Plan of Actions and Milestones<br/>(what you will fix)"]
+        AR --> POAM["Plan of Actions and<br/>Milestones<br/>(what you will fix)"]
     end
     C -. "one spine" .-> MANY
     style SSP fill:#9f9,stroke:#0a0

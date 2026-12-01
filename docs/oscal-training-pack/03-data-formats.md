@@ -34,7 +34,7 @@ flowchart TD
     ROOT["root element<br/>(catalog / profile<br/>/ ssp / ...)"] --> UUID["@uuid<br/>(changes on every<br/>content change)"]
     ROOT --> META["metadata"]
     META --> TITLE["title, version, published,<br/>oscal-version"]
-    META --> ROLES["roles / parties / locations"]
+    META --> ROLES["roles / parties /<br/>locations"]
     ROOT --> BODY["model-specific content"]
     ROOT --> BACK["back matter<br/>(resources, citations,<br/>embedded graphics)"]
     style UUID fill:#ffd,stroke:#aa0
@@ -136,7 +136,7 @@ This is the model that makes "baselines" first-class.
 flowchart LR
     subgraph PROF["profile"]
         M["metadata"]
-        IM["imports: href -> catalog(s)"]
+        IM["imports: href -><br/>catalog(s)"]
         SEL["select: include /<br/>exclude controls"]
         ALTER["alter: add, replace, set<br/>params, add props on<br/>selected controls"]
         M --> IM --> SEL
@@ -177,7 +177,7 @@ flowchart LR
         M["metadata"]
         IMP["import-profile:<br/>href -> the profile"]
         SYSCHAR["system-characteristics:<br/>authorization boundary,"]
-        SYSCHAR2["information types, inventory"]
+        SYSCHAR2["information types,<br/>inventory"]
         SYSIMP["system-implementation:<br/>components, users,<br/>interconnections"]
         CTRLIMPL["control-implementation:<br/>implemented-requirements"]
         M --> IMP
@@ -253,7 +253,7 @@ flowchart LR
         M["metadata"]
         IMP["import: other<br/>component definitions"]
         COMP1["component: name, type,<br/>controls supported + how"]
-        COMP2["component: another product / policy"]
+        COMP2["component: another product<br/>/ policy"]
         CAP["capability: group<br/>of components"]
         M --> IMP
         M --> COMP1
@@ -291,7 +291,7 @@ and a glorified control spreadsheet. This is where evidence becomes data.
 flowchart LR
     subgraph AP["assessment-plan"]
         M["metadata"]
-        IMP["import-ap: the SSP + baseline"]
+        IMP["import-ap: the SSP +<br/>baseline"]
         ACT["review / assess:<br/>activities planned"]
         M --> IMP --> ACT
     end
@@ -301,10 +301,10 @@ flowchart LR
         RESULTS["results: observations,<br/>findings, risks,<br/>attached activities"]
         M2 --> IMPORT --> RESULTS
     end
-    subgraph PO["plan-of-action-and-milestones"]
+    subgraph PO["plan-of-action-<br/>and-milestones"]
         M3["metadata"]
         IMPORT3["import: SSP"]
-        RISKS["risks: weakness,<br/>statement, plan to remediate"]
+        RISKS["risks: weakness,<br/>statement, plan to<br/>remediate"]
         POAM["poam-items: each item +<br/>disposition/status"]
         M3 --> IMPORT3 --> RISKS --> POAM
     end
@@ -363,7 +363,7 @@ many-to-many mappings across multiple catalogs and profiles at once
 flowchart LR
     subgraph CM["control-mapping"]
         M["metadata"]
-        PROV["provenance: source resource"]
+        PROV["provenance: source<br/>resource"]
         MAPPING["mapping:<br/>source -> target controls"]
         M --> PROV
         M --> MAPPING
@@ -372,7 +372,7 @@ flowchart LR
     MAPPING --> TGT["target catalog control"]
     TGT -- "equivalent-to / equal-to" --> SRC
     SRC -- "subset-of / superset-of" --> TGT
-    SRC -- "intersects-with / no-relationship" --> TGT
+    SRC -- "intersects-with /<br/>no-relationship" --> TGT
     style MAPPING fill:#afc,stroke:#0a0
 ```
 

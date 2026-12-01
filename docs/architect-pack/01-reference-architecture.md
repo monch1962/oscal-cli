@@ -14,9 +14,9 @@ flowchart TD
         IRAP["IRAP report · authorising<br/>officer (DOCX/XLSX)"]
     end
     subgraph EVIDENCE["Evidence (vendor-native)"]
-        VENDOR["LZA/CATS, Wiz → OSCAL export"]
+        VENDOR["LZA/CATS, Wiz → OSCAL<br/>export"]
     end
-    subgraph OVERLAYS["Overlays<br/>(Rego rules keyed to AU props)"]
+    subgraph OVERLAYS["Overlays<br/>(Rego rules keyed to AU<br/>props)"]
         OL["apra-cps234 · soci-cirmp ·<br/>pspf · essential-eight"]
     end
     subgraph SPINE["Spine (ASD-shipped OSCAL)"]

@@ -41,8 +41,8 @@ flowchart LR
     D --> ADDED["added controls"]
     D --> REMOVED["removed controls"]
     D --> CHANGED["changed controls"]
-    CHANGED --> YOURS["which of OUR mapped controls<br/>are affected?"]
-    YOURS --> OUT["= a join, answered in minutes"]
+    CHANGED --> YOURS["which of OUR mapped<br/>controls<br/>are affected?"]
+    YOURS --> OUT["= a join, answered in<br/>minutes"]
     style D fill:#ffd,stroke:#aa0
 ```
 
@@ -117,9 +117,9 @@ part of the same graph as the baseline, the system, and the mapping.
 flowchart TB
     SSP["System Security Plan"] --> APLAN["Assessment Plan"]
     APLAN --> ARES["Assessment Results"]
-    ARES --> POAM["Plan of Action and Milestones"]
-    ARES -. "finding references control & observation" .-> SSP
-    POAM -. "remediation references finding" .-> ARES
+    ARES --> POAM["Plan of Action and<br/>Milestones"]
+    ARES -. "finding references control<br/>& observation" .-> SSP
+    POAM -. "remediation references<br/>finding" .-> ARES
     style ARES fill:#afc,stroke:#0a0
     style POAM fill:#ffd,stroke:#aa0
 ```

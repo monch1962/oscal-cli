@@ -15,7 +15,7 @@ protected shape, and the conversion to OSCAL happens for you.
 ```mermaid
 flowchart LR
     subgraph C["Client side"]
-        SCAFF["matrix --irap --format xlsx<br/>a protected scaffold workbook"]
+        SCAFF["matrix --irap --format<br/>xlsx<br/>a protected scaffold<br/>workbook"]
         GEN["exactly the control rows<br/>from the baseline"]
     end
     subgraph YOU["Your assessment"]

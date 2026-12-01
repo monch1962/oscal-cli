@@ -38,10 +38,10 @@ flowchart TD
     subgraph SRC["Where Meridian's evidence<br/>lives today"]
         A["CISO spreadsheet"]
         B["Policy Word documents"]
-        C["SIEM reports and evidence PDFs"]
+        C["SIEM reports and evidence<br/>PDFs"]
         D["System owner notes<br/>in Confluence"]
     end
-    subgraph REG["Four registers, hand re-keyed"]
+    subgraph REG["Four registers, hand<br/>re-keyed"]
         E["ISM register"]
         F["APRA CPS 234 register"]
         G["SOCI / CIRMP register"]
@@ -56,7 +56,7 @@ flowchart TD
     D --> E
     D --> G
     D --> H
-    REG -. "quarterly ISM release re-opens all of them" .-> A
+    REG -. "quarterly ISM release<br/>re-opens all of them" .-> A
 ```
 
 The pain is structural: the same ISM control appears in four registers, each
@@ -72,20 +72,20 @@ from that single spine so they stay consistent by construction:
 
 ```mermaid
 flowchart TD
-    subgraph SPINE["One spine: the ISM in OSCAL"]
+    subgraph SPINE["One spine: the ISM in<br/>OSCAL"]
         C["ISM catalog (ASD-shipped)"]
-        R["Resolved PROTECTED baseline"]
+        R["Resolved PROTECTED<br/>baseline"]
     end
     C --> R
     subgraph MAP["AU props + Rego overlay"]
-        O["au:classification,<br/>au:essential-eight,<br/>regulator and sector props;<br/>data/au_mapping.rego"]
+        O["au:classification,<br/>au:essential-eight,<br/>regulator and sector<br/>props;<br/>data/au_mapping.rego"]
     end
     R --> O
     subgraph OUT["Artifacts derived<br/>from the same spine"]
         S["SSP — the system boundary<br/>+ named components"]
         M["Cross-framework<br/>traceability matrix"]
         D["Quarterly ISM diff"]
-        I["IRAP control-matrix scaffold"]
+        I["IRAP control-matrix<br/>scaffold"]
         AR["Assessment results<br/>(filled scaffold returns<br/>as data)"]
         CD["Component-register<br/>drift signal"]
     end
@@ -219,10 +219,10 @@ diagram:
 
 ```mermaid
 flowchart LR
-    XLSX["Excel (XLSX)"] --> CX["connector: ZIP + sharedStrings"]
+    XLSX["Excel (XLSX)"] --> CX["connector: ZIP +<br/>sharedStrings"]
     PDF["PDF"] --> CP["connector: mutool text<br/>+ ism-id pattern"]
-    DOCX["Word (DOCX)"] --> CD["connector: unzip document.xml"]
-    CONF["Confluence pages"] --> CC["connector: REST / space export"]
+    DOCX["Word (DOCX)"] --> CD["connector: unzip<br/>document.xml"]
+    CONF["Confluence pages"] --> CC["connector: REST / space<br/>export"]
     CX --> RAW
     CP --> RAW
     CD --> RAW
@@ -231,7 +231,7 @@ flowchart LR
     RAW --> GATE["oscal-cli legacy"]
     GATE --> ACCEPT{confidence ≥ threshold?}
     ACCEPT -- "yes" --> CTL["--format controls"]
-    ACCEPT -- "no" --> RQ["review queue (owner decides)"]
+    ACCEPT -- "no" --> RQ["review queue (owner<br/>decides)"]
     CTL --> SSPOUT["oscal-cli ssp (Stage 2)"]
     RQ -. "reconcile, re-ingest" .-> RAW
     style RQ stroke:#c33,stroke-width:2px
@@ -520,9 +520,9 @@ revisions:
 
 ```mermaid
 flowchart LR
-    IN["system id + profile + version"] --> H["SHA-256 digest"]
+    IN["system id + profile +<br/>version"] --> H["SHA-256 digest"]
     H --> B["truncate to 16 bytes"]
-    B --> V4["set version-4 bits + RFC 4122 variant"]
+    B --> V4["set version-4 bits + RFC<br/>4122 variant"]
     V4 --> U["stable UUID per plan"]
     U --> EFFECT["same command, same bytes"]
     EFFECT --> DIFF["diff two revisions cleanly"]
@@ -617,10 +617,10 @@ as short rules over the spine, not as a second full control catalogue.
 ```mermaid
 flowchart LR
     CTRL["ISM control + AU props"] --> SPLIT["split comma-joined values"]
-    SPLIT --> R1["apra regulator? -> apra-cps234"]
-    SPLIT --> R2["soci sector / cirmp? -> soci-cirmp"]
-    SPLIT --> R3["has au:classification? -> pspf"]
-    SPLIT --> R4["has au:essential-eight? -> essential-eight"]
+    SPLIT --> R1["apra regulator? -><br/>apra-cps234"]
+    SPLIT --> R2["soci sector / cirmp? -><br/>soci-cirmp"]
+    SPLIT --> R3["has au:classification? -><br/>pspf"]
+    SPLIT --> R4["has au:essential-eight? -><br/>essential-eight"]
     R1 --> TAGS["framework tags"]
     R2 --> TAGS
     R3 --> TAGS
