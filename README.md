@@ -111,6 +111,24 @@ the included flat fixtures; for the live regulator-shipped baseline the resolved
 profile catalog *already IS* the selected baseline (it uses `applicability` props,
 not `au:*`), so `--mirror` lists all its controls.
 
+## Run it in a container
+
+`Dockerfile` builds a slim Alpine image with the static binary plus mutool
+(for the PDF connector) and CA certs (for HTTPS). It is a pipe-friendly CLI,
+not a server, so ingest stdin with `-i` and read results from stdout:
+
+```bash
+podman build -t oscal-cli .
+
+# stdin -> stdout, straight through the container
+curl -sL <catalog-url> | podman run -i --rm oscal-cli validate --file -
+podman run -i --rm oscal-cli matrix --irap --catalog - \
+  < data/shield-ai-catalog.oscal.json
+
+# fetch still works (HTTPS from inside the container)
+podman run -i --rm oscal-cli apply --mirror --classification PROTECTED
+```
+
 ## Resolved-profile catalogs and flattening
 
 The real ISM OSCAL published by ASD is deeply nested (catalog → groups → …

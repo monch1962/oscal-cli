@@ -1,0 +1,7 @@
+.git
+build/
+*.md
+testdata/
+docs/
+LICENSE
+README.md
