@@ -6,16 +6,19 @@
 // Verbs:
 //
 //	apply   --catalog FILE --classification C [--essential-eight ML] [--format text|json]
-//	apply   --mirror --classification C                                 fetch + list from the live ISM mirror
+//	apply   --mirror --classification C [--version TAG] [--out DIR] [--base URL]
+//	                                                                      fetch + list from the live ISM mirror
 //	diff    --old FILE --new FILE [--format text|json]                  control-level ISM delta
 //	matrix  --controls FILE [--format text|json|csv]                    render traceability matrix
 //	matrix  --irap --catalog FILE | --controls FILE [--format text|json|csv|xlsx] [--out PATH]
 //	                                                                     emit an IRAP control-matrix scaffold (xlsx is a protected workbook; --out required)
 //	map     --controls FILE --policy FILE [--format text|json|csv]      evaluate Rego overlay policy, render matrix w/ frameworks
-//	findings --controls FILE | --catalog FILE --system NAME --input wb.xlsx [--format json|text]
+//	ssp     --controls FILE --system NAME [--title T] [--version V] [--profile HREF] [--components name=uuid,...]
+//	                                                                     emit an OSCAL System Security Plan from a control inventory
+//	findings --controls FILE | --catalog FILE --system NAME --input wb.xlsx [--title T] [--version V] [--format json|text]
 //	                                                                     ingest a populated IRAP scaffold workbook -> OSCAL assessment-results
 //	components --register FILE --state FILE [--format text|json]         diff a governed component register against an IaC snapshot
-//	fetch   --classification C [--essential-eight ML] [--out DIR] [--base URL]
+//	fetch   --classification C [--essential-eight ML] [--version TAG] [--out DIR] [--base URL]
 //	                                                                     download a resolved ISM catalog
 //	validate --file FILE [--format text|json]                           structural conformance check
 //	legacy   --input FILE [--threshold F] [--format text|json|controls] normalize adapter rows
@@ -92,7 +95,8 @@ func usage() {
 
 Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
   oscal-cli apply  --catalog FILE --classification C [--essential-eight ML] [--format text|json]
-  oscal-cli apply  --mirror --classification C [--essential-eight ML] [--format text|json]
+  oscal-cli apply  --mirror --classification C [--essential-eight ML] [--version TAG]
+                      [--out DIR] [--base URL]
   oscal-cli diff   --old FILE --new FILE [--format text|json]
   oscal-cli matrix --controls FILE [--format text|json|csv]
   oscal-cli matrix --irap --catalog FILE [--format text|json|csv|xlsx] [--out PATH]
@@ -105,7 +109,8 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
                        ingest a populated IRAP scaffold workbook -> OSCAL assessment-results
    oscal-cli components --register FILE --state FILE [--format text|json]
                        diff a governed component register against an IaC snapshot
-   oscal-cli fetch   --classification C [--essential-eight ML]
+   oscal-cli fetch   --classification C [--essential-eight ML] [--version TAG]
+                      [--out DIR] [--base URL]
     oscal-cli validate --file FILE [--format text|json]
    oscal-cli legacy   --input FILE [--threshold F] [--format text|json|controls]
    oscal-cli legacy   --connector xlsx|pdf --input FILE [--threshold F]
