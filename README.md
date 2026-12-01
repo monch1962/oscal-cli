@@ -344,4 +344,7 @@ and the drift signal against IaC, and
 [docs/baseline-pack/](docs/baseline-pack/README.md) for the baseline and
 cross-walk owner's side — owning the ISM baseline and the ISM-to-framework
 cross-walk, absorbing the quarterly ISM diff, and the named-owner review
-cadence that keeps the map honest.
+cadence that keeps the map honest, and
+[docs/authorising-officer-pack/](docs/authorising-officer-pack/README.md) for
+the authorising officer's side — reading the SSP, the assessment results, and
+the cross-walk to make the approval call.
