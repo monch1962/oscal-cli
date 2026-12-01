@@ -101,7 +101,8 @@ What becomes possible that was hard or impossible before:
 - **Quarterly ISM releases become a diff, not a re-read.** Before, Meridian
   re-opened every register and re-read the manual. After, `oscal-cli diff`
   names exactly which ISM controls changed and which of Meridian's
-  framework obligations are affected — a forced review of only what moved.
+  framework obligations are affected, so a release forces a review of only
+  what moved.
 - **The assessment boundary is prepared, not re-keyed.** Before, the IRAP
   control-matrix scaffold was typed fresh from the manual each assessment.
   After, `matrix --irap` emits it from the resolved baseline in seconds,
@@ -299,7 +300,7 @@ oscal-cli ssp --controls data/work/meridian-mutual-controls.json \
 The `--system` value is the mandatory identity (a plan without a system is
 rejected); `--profile "#ISM_PROTECTED"` records which baseline the plan
 responds to; the `--controls` file supplies which controls are in scope for
-that system. The boundary is not guessed — it is whatever survived Stage 1's
+that system. The boundary is not guessed: it is whatever survived Stage 1's
 review gate (for the pipe) or whatever control list you pass. Every control
 in that list becomes an `implemented-requirement`:
 
@@ -337,7 +338,7 @@ enterprise:
   by ID, not by the order they arrived, so the same input always yields the
   same plan.
 - **It describes; it does not assert.** Each requirement's description is the
-  control's *title* — the statement Meridian makes about its boundary. An SSP
+  control's *title* (the statement Meridian makes about its boundary). An SSP
   says "this control is in scope for this system." It never says "this
   control is satisfied." Satisfaction is the assessor's finding, not the
   tool's output.
@@ -406,6 +407,43 @@ The point of the spine is that a single ISM control should meet obligations
 under several frameworks at once. `map` renders Meridian's inventory through
 the Rego overlay and shows, per control, which frameworks it satisfies:
 
+### What the Rego overlay actually decides
+
+The overlay is a small policy file (`data/au_mapping.rego`) that reads each
+control's AU props and emits the framework tags that control satisfies. It
+is not a huge mapping the tool maintains; it is a handful of rules:
+
+- **APRA CPS 234:** a control maps to `apra-cps234` when it is tagged with
+  the `apra` regulator, or carries an APRA notification obligation.
+- **SOCI CIRMP:** a control maps to `soci-cirmp` when it is tagged to a
+  SOCI sector (finance, energy, transport) or carries a `cirmp` applicability
+  tag.
+- **PSPF:** any control with an `au:classification` prop is in scope of the
+  PSPF's information domains.
+- **Essential Eight:** a control carrying an `au:essential-eight` maturity
+  tag supports EE maturation reporting.
+
+A prop value can be comma-joined (the ISM ships `au:regulator` as `asd,
+apra`), so the policy first splits each value into a set, then matches. This
+is the whole machine-readable model: the framework obligations are expressed
+as short rules over the spine, not as a second full control catalogue.
+
+```mermaid
+flowchart LR
+    CTRL["ISM control + AU props"] --> SPLIT["split comma-joined values"]
+    SPLIT --> R1["apra regulator? -> apra-cps234"]
+    SPLIT --> R2["soci sector / cirmp? -> soci-cirmp"]
+    SPLIT --> R3["has au:classification? -> pspf"]
+    SPLIT --> R4["has au:essential-eight? -> essential-eight"]
+    R1 --> TAGS["framework tags"]
+    R2 --> TAGS
+    R3 --> TAGS
+    R4 --> TAGS
+```
+
+`map` compiles that policy and evaluates it once per control, returning the
+sorted, deduplicated set of tags that control satisfies:
+
 ```bash
 oscal-cli map --controls data/work/meridian-mutual-controls.json \
   --policy data/au_mapping.rego --format csv
@@ -435,6 +473,38 @@ Three months pass. ASD ships a new ISM release. Meridian's compliance effort
 should only need to re-review what actually changed, not re-read the whole
 manual. `diff` compares two catalogues:
 
+### How the diff decides what changed
+
+Against the two catalogues, `diff` produces three sets by ID:
+
+- **added:** IDs present in the new release and absent from the old;
+- **removed:** IDs present in the old release and gone from the new;
+- **changed:** IDs present in both, whose content differs.
+
+The "changed" detection is the part worth understanding: it is a
+whole-structure comparison of the control (title plus props), not a hand
+picked field list. So if ASD rewrites a control's wording, changes an
+applicability prop, or moves it between groups in a way that alters its
+content, the control lands in `changed`. A semantic change to a control
+Meridian relies on becomes a named item to re-review:
+
+```mermaid
+flowchart LR
+    OLD["old release"] --> S1["index controls by ID"]
+    NEW["new release"] --> S2["index controls by ID"]
+    S1 --> A{id in new?}
+    S2 --> A
+    A -- "in both" --> C{content equal?}
+    A -- "new only" --> ADD["added"]
+    A -- "old only" --> REM["removed"]
+    C -- "no" --> CHG["changed"]
+    C -- "yes" --> SAME["unchanged"]
+```
+
+That is the whole mechanism: set membership for added/removed, structural
+equality for changed. It is deterministic and cheap, which is exactly what
+makes a quarterly release a forced review instead of a re-read.
+
 ```bash
 oscal-cli diff --old testdata/ism-catalog-old.json --new testdata/ism-catalog.json
 ```
@@ -463,16 +533,48 @@ oscal-cli diff --old testdata/ism-catalog-old.json --new testdata/ism-catalog.js
 ```
 
 The same answer Meridian's compliance team used to get by re-keying PDFs.
-Where the live release is used (see the README's `fetch --version` example),
-the JSON form feeds a "which of our controls' evidence changed" check that
-names the framework controls affected — the diff becomes a forced review
-round, not a silent note.
+
+The JSON form is what makes the living quarter-to-quarter loop possible.
+Because `diff --format json` emits the added/removed/changed ID lists
+machine-readably, a check can take that output and cross-walk it against
+which ISM controls Meridian's framework obligations reference. The result is
+the question an architect actually wants answered each quarter: *which of
+our controls' evidence changed?* Not "did the manual change?" but "which
+of the controls we already evidence should we now re-review?" That turns the
+quarterly release into a forced review round, gated in CI, instead of a
+silent note in a spreadsheet. (One detail worth knowing: when the reviewed
+release equals the latest, the JSON emits `null` for empty lists rather than
+`[]`; a consumer must treat both as "no change," which the review check
+already does.)
 
 ## Stage 5 — Prepare the assessor scaffold
 
 When an IRAP assessment approaches, Meridian hands its assessor a control-matrix
 scaffold. `matrix --irap` emits it from the controls in scope, with the factual
 columns filled and the implementation / evidence columns left open.
+
+### How the scaffold is built
+
+An IRAP control-matrix scaffold is an author-facing document: the assessor
+expects to see, per in-scope control, the control ID, the statement, and real
+space for implementation, evidence and a finding. `matrix --irap` produces
+those rows from the control data, filling the factual columns from the
+catalog and leaving the judgement cells blank by design:
+
+- **control_id:** from the control;
+- **label:** from the `label` prop (only the GOV governance principles
+  carry one; the numeric will often be blank);
+- **statement:** the `parts.statement` prose where the catalog provides it;
+- **applicability / essential_eight:** from the AU props;
+- **implementation / evidence / assessor_finding:** blank by design.
+
+Why the blank-by-design matters: the honest boundary of the entire approach
+lives in this document. The scaffold lists the controls in scope and states
+what ASD says about each; it never states that Meridian has implemented any
+of them. The implementation, evidence and finding cells exist for the system
+owner and the IRAP assessor to complete. `matrix --irap` therefore starts
+with the facts and hands the judgement to people; it cannot be mistaken for
+a self-assessed compliance claim.
 
 ```bash
 oscal-cli matrix --irap --controls data/work/meridian-mutual-controls.json
