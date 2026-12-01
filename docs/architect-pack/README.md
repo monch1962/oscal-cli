@@ -29,6 +29,10 @@ want tested.
    facilitator's run-book that turns the pack into one structured 90 minute
    review. A live demo, the Meridian worked example, the six challenge
    questions, and a decision capture.
+9. [09 · Worked walkthrough: Meridian Mutual's first OSCAL year](09-walkthrough-meridian-year.md):
+   runs the whole toolchain end to end against committed fixtures — legacy
+   data to review queue to SSP to cross-framework map to quarterly diff to
+   the IRAP control-matrix scaffold. Paste and run, no network required.
 
 ## Run the demo first (2 minutes)
 
