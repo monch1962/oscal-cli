@@ -120,9 +120,72 @@ of the arrows in the second diagram drawn as a real command.
 ## Stage 1 — Bring the legacy compliance store into the spine
 
 Meridian has years of evidence locked in spreadsheets, PDFs and Confluence.
-A connector has already normalised a first sample into adapter rows (one
-Uniform RawRow per claim, with a confidence score). `legacy` splits those
-rows into an accepted set and a human-review queue.
+This stage is where that data enters OSCAL. The mechanism is deliberately
+unified so it can be repeated for any enterprise, not just Meridian: every
+legacy format is pulled through a small **connector** that emits one uniform
+record shape, and a single normalization gate the rest of the pipeline shares
+turns those records into the start of an OSCAL System Security Plan.
+
+### The contract: one uniform record shape
+
+Every format differs completely. An Excel file is cells with headers; a PDF
+is text lines; a Word document is headings and tables; Confluence is a page
+tree. But beneath all of it, every piece of evidence is a statement of the
+same form: *system X answers ISM control Y with status Z, owned by P,
+classified C.* So every connector emits that shape, called a `RawRow`:
+
+```json
+{
+  "source": "excel:asset-register.xlsx",
+  "system": "core-banking",
+  "control_id": "ism-1405",
+  "status": "Implemented",
+  "owner": "app-team",
+  "classification": "PROTECTED",
+  "confidence": 0.95
+}
+```
+
+The two required fields are `control_id` and `system`; everything else may
+be sparse. The important field is `confidence`, a 0 to 1 score the connector
+assigns to its own extraction: a clean column match in Excel scores high
+(0.9+), a control ID recovered from a scanned PDF scores low (0.4 to 0.6).
+Confidence is how the source signals how sure it is, and it is what the
+normalization gate acts on.
+
+### How each connector pulls its format
+
+The connectors themselves are a per-client step because every client's file
+shapes differ, but the proven primitives are stable and reusable:
+
+- **Excel (XLSX).** An XLSX file is a ZIP archive; a connector reads
+  `xl/sharedStrings.xml` (the shared string table) and the sheet XML, maps
+  column headers ("Control", "Status", "Owner") onto the schema, and emits
+  one row per populated line. Clean header matches score high confidence.
+  This is Meridian's asset register.
+- **PDF.** A connector extracts text with `mutool draw -F text`, then finds
+  control IDs with an `ism-\d+` pattern over the text flow. Because PDF
+  text is layout, not structure, this is low confidence by default, and
+  table cells need row-anchoring heuristics to attribute a status to the
+  right control. This is where Meridian's older evidence sits.
+- **Word (DOCX).** Similarly, a `.docx` is a ZIP; a connector unzips it and
+  reads `word/document.xml`, mapping heading and table structure onto the
+  schema. Titles carry the control; body text carries the owner and status.
+- **Confluence.** A connector calls the Confluence REST API
+  (`/rest/api/content`, expanding `body.storage`) or reads a space export,
+  then flattens the page tree. A page titled for a control, with a status
+  table in its body, becomes a row. Confluence is often the stalest source,
+  so its rows frequently end up in conflict with fresher exports.
+
+The detail that makes this scale is that **a connector never parses OSCAL
+and OSCAL never parses PDFs.** The connector emits `RawRow` JSON; everything
+from that point on is format-agnostic. Adding a fifth source (a GRC tool
+export, a Jira issue query) means writing one small connector that emits the
+same shape, and nothing downstream changes.
+
+### The normalization gate
+
+With adapter rows in hand, `legacy` normalizes them into two lists:
 
 ```bash
 oscal-cli legacy --input data/work/adapter_rows.json
@@ -141,13 +204,54 @@ core-banking  ism-1405  Pending  conf=0.70 [CONFLICT]
 ```
 
 Three rows are accepted because they are unambiguous and high-confidence.
-One is parked: the same control came from a second source with lower
-confidence and a different status, so `legacy` flags it as a `[CONFLICT]`
-for an owner to decide rather than silently merging. This is the migration
-staying honest: extraction makes claims machine-readable, the review queue
-keeps a disputed claim from becoming a load-bearing fact.
+One is parked, and this is the behavior worth understanding:
 
-The accepted set is what feeds the next stage.
+- **Conflicts are surfaced, never silently merged.** The same control
+  (`ism-1405`) for the same system (`core-banking`) appears in two sources:
+  Excel says `Implemented` at confidence 0.95, Confluence says `Pending` at
+  0.70. `legacy` keeps the higher-confidence row and puts the loser in the
+  review queue flagged `[CONFLICT]`, so a stale Confluence note cannot
+  silently win over a fresh Excel export, and it cannot silently vanish
+  either. An owner sees both and decides.
+- **Sub-threshold rows go to the queue.** Anything below the default 0.80
+  threshold is held for human review, not burned.
+- **Deduplication is per (system, control).** The same ISM control across
+  systems is fine; it is only a conflict when two sources disagree about
+  the *same* system and control.
+- **Output is deterministic.** Identical input yields identical JSON, so a
+  migration can be diffed across runs and re-verified after an owner edits
+  a review queue and re-ingests it.
+
+This is the migration staying honest: extraction makes claims
+machine-readable, and the review queue keeps a disputed claim from becoming
+load-bearing. The accepted set feeds the next stage.
+
+### Reproducing this for any Australian enterprise
+
+To bring a different enterprise onto the spine, the recipe is fixed:
+
+1. **Inventory the control claims** across the organization's systems by
+   asking which legacy artifacts already state status against ISM controls
+   (an Excel control register, a Confluence space, a Word/PDF policy pack,
+   a GRC export).
+2. **Write one small connector per format** using the primitives above,
+   each emitting `RawRow` JSON with the same schema and an honest
+   `confidence` per row. A connector that cannot map a cell or table to a
+   control reliably lowers confidence rather than guessing.
+3. **Run `oscal-cli legacy` on the merged rows** with a threshold you choose
+   (0.80 is the default; raise it for a cautious first pass, lower it for a
+   broad sweep that lands more in review).
+4. **Triage the review queue.** Every conflict and every low-confidence row
+   gets an owner's decision. Edits flow back in and the output is
+   re-verified deterministically.
+5. **Promote the accepted set** with `--format controls` and hand it to
+   `ssp` (Stage 2).
+
+The honest boundary is the same as everywhere in this pack: a row saying
+`"status": "Implemented"` is a *claim* from an Excel cell, not proof. The
+review gate exists precisely so a stated status never becomes an assessed
+fact without an owner's judgement behind it. Extraction makes the data
+machine-readable; people decide what it means.
 
 ## Stage 2 — Author the system boundary as an OSCAL SSP
 
