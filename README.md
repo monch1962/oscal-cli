@@ -83,6 +83,20 @@ per control showing which frameworks it satisfies, and `diff --format json`
 emits the added/removed/changed id lists plus counts, so the quarterly ISM delta
 can be consumed by automation rather than read from a terminal.
 
+Every input flag accepts a local path, `-` (stdin), or an `http(s)://` URL.
+This applies to the catalog, controls, policy, file, old/new and input
+args, so a remote catalog ingests with no download step and the verbs pipe
+together. Ingest a catalog straight from a URL (for example the SHIELD-AI
+catalog on GitHub):
+
+```bash
+./bin/oscal-cli validate --file https://example.com/catalog.json
+./bin/oscal-cli matrix --irap --catalog https://example.com/catalog.json
+```
+
+Use `-` for stdin so `legacy --format controls | ssp --controls -` and
+`curl ... | validate --file -` work as one pipe.
+
 `fetch` downloads a resolved-profile catalog (classification or Essential Eight)
 from ASD's public mirror and caches it under `build/<version>/` (`build/` = latest):
 

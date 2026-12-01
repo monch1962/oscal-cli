@@ -67,11 +67,6 @@ func buildWorkbook(t *testing.T, sharedStrings string, rows []string) []byte {
 	return buf.Bytes()
 }
 
-// c is a thin helper for a worksheet `<row>` of inline cells.
-func c(ref, v string) string {
-	return `<row r="` + ref[0:1] + `"><c r="` + ref + `" t="inlineStr"><is><t>` + v + `</t></is></c></row>`
-}
-
 // rowOf renders one worksheet row from column values.
 func rowOf(refs []string, vals []string) string {
 	var sb strings.Builder

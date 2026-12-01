@@ -131,10 +131,7 @@ func cmdApply(args []string) {
 	format := fs.String("format", "text", "output format: text | json")
 	fs.Parse(args)
 
-	if *class == "" && *ee == "" {
-		fs.Usage()
-		os.Exit(2)
-	}
+	require(*class != "" || *ee != "", fs)
 	var cat oscal.Catalog
 	var err error
 	mirrorResolved := false
@@ -150,8 +147,7 @@ func cmdApply(args []string) {
 		// baseline and uses `applicability` props, not `au:classification`.
 		mirrorResolved = true
 	default:
-		fs.Usage()
-		os.Exit(2)
+		require(false, fs)
 	}
 	if err != nil {
 		fatal(err)
@@ -201,10 +197,7 @@ func cmdMap(args []string) {
 	format := fs.String("format", "text", "output format: text | json | csv")
 	fs.Parse(args)
 
-	if *in == "" || *policy == "" {
-		fs.Usage()
-		os.Exit(2)
-	}
+	require(*in != "" && *policy != "", fs)
 	controls, err := readControls(*in)
 	if err != nil {
 		fatal(err)
@@ -230,10 +223,7 @@ func cmdFetch(args []string) {
 	ee := fs.String("essential-eight", "", "target Essential Eight level (e.g. ML2)")
 	fs.Parse(args)
 
-	if *class == "" && *ee == "" {
-		fs.Usage()
-		os.Exit(2)
-	}
+	require(*class != "" || *ee != "", fs)
 	if err := cmdFetchImpl(*base, *out, *class, *ee, *version); err != nil {
 		fatal(err)
 	}
@@ -276,10 +266,7 @@ func cmdDiff(args []string) {
 	format := fs.String("format", "text", "output format: text | json")
 	fs.Parse(args)
 
-	if *oldP == "" || *newP == "" {
-		fs.Usage()
-		os.Exit(2)
-	}
+	require(*oldP != "" && *newP != "", fs)
 	oldC, err := readCatalog(*oldP)
 	if err != nil {
 		fatal(err)
@@ -313,19 +300,13 @@ func cmdMatrix(args []string) {
 	format := fs.String("format", "text", "output format: text | json | csv")
 	fs.Parse(args)
 
-	if *in == "" && *catalog == "" {
-		fs.Usage()
-		os.Exit(2)
-	}
+	require(*in != "" || *catalog != "", fs)
 	if *irap {
 		emitIRAPMatrix(*catalog, *in, *format)
 		return
 	}
-	if *catalog != "" {
-		// matrix without --irap keeps its historical controls input only.
-		fs.Usage()
-		os.Exit(2)
-	}
+	// matrix without --irap keeps its historical controls input only.
+	require(*catalog == "", fs)
 	controls, err := readControls(*in)
 	if err != nil {
 		fatal(err)
@@ -377,10 +358,7 @@ func cmdSSP(args []string) {
 	format := fs.String("format", "text", "output format: text | json")
 	fs.Parse(args)
 
-	if *in == "" || *system == "" {
-		fs.Usage()
-		os.Exit(2)
-	}
+	require(*in != "" && *system != "", fs)
 	controls, err := readControls(*in)
 	if err != nil {
 		fatal(err)
@@ -411,10 +389,7 @@ func cmdValidate(args []string) {
 	format := fs.String("format", "text", "output format: text | json")
 	fs.Parse(args)
 
-	if *in == "" {
-		fs.Usage()
-		os.Exit(2)
-	}
+	require(*in != "", fs)
 	// A path of "-" reads stdin, so oscal-cli can pipe between verbs
 	// (e.g. legacy --format controls | ssp --controls - | validate --file -);
 	// an http(s) URL is fetched directly.
@@ -447,10 +422,7 @@ func cmdLegacy(args []string) {
 	connector := fs.String("connector", "", "extract rows from a file first: xlsx | pdf (else --input is raw RawRow JSON)")
 	fs.Parse(args)
 
-	if *in == "" {
-		fs.Usage()
-		os.Exit(2)
-	}
+	require(*in != "", fs)
 	data, err := resolveInput(*in)
 	if err != nil {
 		fatal(err)
@@ -589,6 +561,17 @@ func readControls(path string) ([]oscal.Control, error) {
 		return nil, fmt.Errorf("parse controls array: %w", err)
 	}
 	return arr, nil
+}
+
+// require prints the flag-set usage and exits 2 when cond is false. Every
+// verb's missing-argument guard collapses to one call instead of ten copies
+// of `fs.Usage(); os.Exit(2)`.
+func require(cond bool, fs *flag.FlagSet) {
+	if cond {
+		return
+	}
+	fs.Usage()
+	os.Exit(2)
 }
 
 func fatal(err error) {
