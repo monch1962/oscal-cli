@@ -26,8 +26,11 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/monch1962/oscal-cli/internal/diff"
 	"github.com/monch1962/oscal-cli/internal/ingest"
@@ -77,7 +80,7 @@ func main() {
 func usage() {
 	fmt.Fprint(os.Stderr, `oscal-cli — OSCAL-for-Australia demo toolchain
 
-Usage:
+Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
   oscal-cli apply  --catalog FILE --classification C [--essential-eight ML] [--format text|json]
   oscal-cli apply  --mirror --classification C [--essential-eight ML] [--format text|json]
   oscal-cli diff   --old FILE --new FILE [--format text|json]
@@ -137,7 +140,7 @@ func cmdApply(args []string) {
 	mirrorResolved := false
 	switch {
 	case *catalog != "":
-		cat, err = ingest.Catalog(*catalog)
+		cat, err = readCatalog(*catalog)
 	case *fromMirror:
 		if err = cmdFetchImpl(*base, *out, *class, *ee, *version); err != nil {
 			fatal(err)
@@ -206,7 +209,7 @@ func cmdMap(args []string) {
 	if err != nil {
 		fatal(err)
 	}
-	pol, err := os.ReadFile(*policy)
+	pol, err := resolveInput(*policy)
 	if err != nil {
 		fatal(err)
 	}
@@ -277,11 +280,11 @@ func cmdDiff(args []string) {
 		fs.Usage()
 		os.Exit(2)
 	}
-	oldC, err := ingest.Catalog(*oldP)
+	oldC, err := readCatalog(*oldP)
 	if err != nil {
 		fatal(err)
 	}
-	newC, err := ingest.Catalog(*newP)
+	newC, err := readCatalog(*newP)
 	if err != nil {
 		fatal(err)
 	}
@@ -338,7 +341,7 @@ func cmdMatrix(args []string) {
 func emitIRAPMatrix(catalog, controlsPath, format string) {
 	var controls []oscal.Control
 	if catalog != "" {
-		cat, err := ingest.Catalog(catalog)
+		cat, err := readCatalog(catalog)
 		if err != nil {
 			fatal(err)
 		}
@@ -413,8 +416,9 @@ func cmdValidate(args []string) {
 		os.Exit(2)
 	}
 	// A path of "-" reads stdin, so oscal-cli can pipe between verbs
-	// (e.g. legacy --format controls | ssp --controls - | validate --file -).
-	data, err := readInput(*in)
+	// (e.g. legacy --format controls | ssp --controls - | validate --file -);
+	// an http(s) URL is fetched directly.
+	data, err := resolveInput(*in)
 	if err != nil {
 		fatal(err)
 	}
@@ -447,7 +451,7 @@ func cmdLegacy(args []string) {
 		fs.Usage()
 		os.Exit(2)
 	}
-	data, err := os.ReadFile(*in)
+	data, err := resolveInput(*in)
 	if err != nil {
 		fatal(err)
 	}
@@ -522,13 +526,46 @@ func runConnector(name string, data []byte, source string) ([]legacy.RawRow, err
 	}
 }
 
-// readInput reads a path, or stdin when path is "-" (so oscal-cli can pipe
-// between verbs, e.g. legacy --format controls | ssp --controls -).
-func readInput(path string) ([]byte, error) {
+// httpClient is shared by resolveInput across verbs, with a bounded timeout
+// so a hung fetch cannot stall a year-end demo.
+var httpClient = &http.Client{Timeout: 30 * time.Second}
+
+// resolveInput reads a source arg that may be a local path, a "-" (stdin),
+// or an http(s) URL. Piping between verbs and pulling a catalog straight from
+// a URL (e.g. the SHIELD-AI catalog on GitHub) both work:
+//
+//	curl URL | oscal-cli validate --file -          (stdin)
+//	oscal-cli matrix --irap --catalog URL            (direct URL)
+func resolveInput(path string) ([]byte, error) {
 	if path == "-" {
 		return io.ReadAll(os.Stdin)
 	}
+	if strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") {
+		resp, err := httpClient.Get(path)
+		if err != nil {
+			return nil, fmt.Errorf("get %s: %w", path, err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return nil, fmt.Errorf("get %s: HTTP %s", path, resp.Status)
+		}
+		return io.ReadAll(resp.Body)
+	}
 	return os.ReadFile(path)
+}
+
+// readCatalog loads an OSCAL catalog from a path, URL, or "-"; it routes a
+// remote source to CatalogFromBytes rather than the filesystem loader, so
+// apply / diff / matrix can ingest from a URL directly.
+func readCatalog(path string) (oscal.Catalog, error) {
+	if strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") || path == "-" {
+		data, err := resolveInput(path)
+		if err != nil {
+			return oscal.Catalog{}, err
+		}
+		return ingest.CatalogFromBytes(data)
+	}
+	return ingest.Catalog(path)
 }
 
 // printJSON writes indented JSON to stdout, exiting on any marshal error. It
@@ -543,7 +580,7 @@ func printJSON(data []byte, err error) {
 
 // readControls parses a JSON control array. A path of "-" reads stdin.
 func readControls(path string) ([]oscal.Control, error) {
-	data, err := readInput(path)
+	data, err := resolveInput(path)
 	if err != nil {
 		return nil, err
 	}

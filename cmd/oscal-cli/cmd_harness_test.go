@@ -11,6 +11,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -309,6 +311,114 @@ func TestValidateAcceptsValidCatalog(t *testing.T) {
 	}
 	if !strings.Contains(so, "conformant catalog") {
 		t.Errorf("validate output missing conformance line:\n%s", so)
+	}
+}
+
+// urlServer serves a fixture file over HTTP so tests can exercise ingestion
+// from a URL without touching the network. It returns a base URL and the
+// path component for the fixture.
+func urlServer(t *testing.T, rel string) (string, string) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(root, rel))
+	if err != nil {
+		t.Fatalf("read fixture %s: %v", rel, err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/catalog", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(data)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv.URL, "/catalog"
+}
+
+func TestMatrixIRAPCatalogFromURL(t *testing.T) {
+	base, path := urlServer(t, "testdata/ism-catalog-irap.json")
+	so, _, code := run(t, []string{"matrix", "--irap", "--catalog", base + path, "--format", "csv"}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0:\n%s", code, so)
+	}
+	if !strings.Contains(so, "ism-0043") {
+		t.Errorf("matrix --irap from URL missing ism-0043:\n%s", so)
+	}
+}
+
+func TestMatrixIRAPCatalogFromStdin(t *testing.T) {
+	data, err := os.ReadFile(fixture("testdata/ism-catalog-irap.json"))
+	if err != nil {
+		t.Fatalf("read fixture: %v", err)
+	}
+	so, _, code := run(t, []string{"matrix", "--irap", "--catalog", "-", "--format", "csv"},
+		string(data))
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0:\n%s", code, so)
+	}
+	if !strings.Contains(so, "ism-0043") {
+		t.Errorf("matrix --irap from stdin missing ism-0043:\n%s", so)
+	}
+}
+
+func TestApplyCatalogFromURL(t *testing.T) {
+	base, path := urlServer(t, "testdata/ism-catalog.json")
+	so, se, code := run(t, []string{"apply", "--catalog", base + path, "--classification", "PROTECTED"}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0:\n%s", code, se)
+	}
+	for _, want := range []string{"ism-1637", "ism-1570"} {
+		if !strings.Contains(so, want) {
+			t.Errorf("apply from URL output missing %q\n%s", want, so)
+		}
+	}
+}
+
+func TestDiffFromURL(t *testing.T) {
+	base, path := urlServer(t, "testdata/ism-catalog.json")
+	oldURL := base + path
+	so, se, code := run(t, []string{"diff", "--old", oldURL, "--new", fixture("testdata/ism-catalog-old.json")}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0:\n%s", code, se)
+	}
+	if !strings.Contains(so, "added:") {
+		t.Errorf("diff from URL output missing added list:\n%s", so)
+	}
+}
+
+func TestValidateFromURL(t *testing.T) {
+	base, path := urlServer(t, "testdata/ism-catalog.json")
+	so, se, code := run(t, []string{"validate", "--file", base + path}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0:\n%s", code, se)
+	}
+	if !strings.Contains(so, "conformant catalog") {
+		t.Errorf("validate from URL missing conformance line:\n%s", so)
+	}
+}
+
+func TestMapPolicyFromURL(t *testing.T) {
+	base, path := urlServer(t, "data/au_mapping.rego")
+	so, se, code := run(t, []string{
+		"map",
+		"--controls", fixture("testdata/controls-protected.json"),
+		"--policy", base + path,
+		"--format", "csv",
+	}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0:\n%s", code, se)
+	}
+	if !strings.Contains(so, "apra-cps234") {
+		t.Errorf("map with URL policy missing mapped framework:\n%s", so)
+	}
+}
+
+func TestLegacyInputFromURL(t *testing.T) {
+	base, path := urlServer(t, "data/work/adapter_rows.json")
+	so, se, code := run(t, []string{"legacy", "--input", base + path}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0:\n%s", code, se)
+	}
+	if !strings.Contains(so, "accepted:") {
+		t.Errorf("legacy from URL missing accepted summary:\n%s", so)
 	}
 }
 
