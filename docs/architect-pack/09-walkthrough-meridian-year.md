@@ -2,8 +2,9 @@
 
 This chapter runs the whole toolchain cradle to grave. It follows Meridian
 Mutual (the bank from `06-worked-example-meridian-mutual.md`) from its first
-legacy-data pull to an IRAP control-matrix scaffold, showing the real command,
-the real output, and what each step means for the business.
+legacy-data pull to an IRAP scaffold and back — the assessor's filled workbook
+returns as an assessment-results record — showing the real command, the real
+output, and what each step means for the business.
 
 Everything below runs offline from the fixtures committed to this repo. No
 network, no ASD mirror, no `build/` cache required. Build the tool once and
@@ -81,12 +82,16 @@ flowchart TD
     end
     R --> O
     subgraph OUT["Artifacts derived from the same spine"]
-        S["SSP — the system boundary"]
+        S["SSP — the system boundary + named components"]
         M["Cross-framework traceability matrix"]
         D["Quarterly ISM diff"]
         I["IRAP control-matrix scaffold"]
+        AR["Assessment results (filled scaffold returns as data)"]
+        CD["Component-register drift signal"]
     end
     O --> S
+    I --> AR
+    CD --> S
     O --> M
     R --> D
     R --> I
@@ -112,6 +117,15 @@ What becomes possible that was hard or impossible before:
   deterministic UUIDs, Meridian can checksum and version its control
   position across revisions. Before, a Word register had no checksum and no
   change history.
+- **The audit loop closes: an assessment comes back as data.** The protected
+  workbook Meridian hands the assessor (filled, with the statuses they chose)
+  ingests back as an OSCAL assessment-results document, keyed to the same
+  SSP, deterministically diffable year over year. The assessor's view is
+  preserved as a first-class record, not a pile of marked-up spreadsheets.
+- **The system boundary stays honest about what is actually deployed.** A
+  governed component register, carried onto the SSP as named components with
+  IaC provenance, is kept in step with infrastructure-as-code by a drift
+  signal (stale / unmapped / changed) instead of a periodic manual re-key.
 - **AI is in the boundary, not bolted on.** Meridian's AI workloads are
   components in the same spine, the ISM's AI controls (ism-2072, ism-2091)
   are in the same catalog, and agentic concepts that map to no single ISM
@@ -524,6 +538,55 @@ The plan contains Meridian's statement about its boundary; it says nothing
 about the validity of Meridian's actual certificates or procedures. That is
 the assessor's finding, not the tool's output.
 
+### Named system components: the assets inside the boundary
+
+Up to now the boundary is a control list against one system id. The SSP can
+also name the assets inside that boundary, so a future finding can bind to an
+individual component instead of the plan as a whole. `ssp` accepts a
+comma-separated component list and carries a stable IaC reference onto each as
+an OSCAL `prop` (the sanctioned extension surface for data the core model does
+not formally carry):
+
+```bash
+oscal-cli ssp --controls data/work/meridian-mutual-controls.json \
+  --system meridian-core --title "Meridian Core Banking" \
+  --version 1.2 --profile "#ISM_PROTECTED" \
+  --components "core-banking-app=00000000-0000-4000-8000-000000000001@terraform-address:aws:ecs:service/core-banking-app,core-banking-db=00000000-0000-4000-8000-000000000002@terraform-address:aws:rds:db/core-banking-db-v2" \
+  --format json
+```
+
+The `--components` value is `name=uuid`, and an optional `@prop:value`
+suffix attaches an OSCAL prop to that component. Component uuids pass through
+verbatim (the tool does not mint or validate them); linking an asset to a
+stable per-subject identity stays the author's job. The emitted plan's
+`system-implementation` now carries:
+
+```json
+"system-components": [
+  {
+    "uuid": "00000000-0000-4000-8000-000000000001",
+    "name": "core-banking-app",
+    "props": [
+      { "name": "terraform-address", "value": "aws:ecs:service/core-banking-app" }
+    ]
+  },
+  {
+    "uuid": "00000000-0000-4000-8000-000000000002",
+    "name": "core-banking-db",
+    "props": [
+      { "name": "terraform-address", "value": "aws:rds:db/core-banking-db-v2" }
+    ]
+  }
+]
+```
+
+Because `props` is `omitempty`, a value with no `@` produces a component with
+just `name` and `uuid`, byte-identical to a plan emitted before this feature —
+so adding components never breaks an existing, already-committed SSP. The same
+stable address is what `components` (below) keys on to keep the register in
+step with infrastructure-as-code, and what a later fully-automated adapter can
+pivot on.
+
 ## Stage 3 — Prove one control satisfies four frameworks
 
 The point of the spine is that a single ISM control should meet obligations
@@ -692,7 +755,86 @@ or the copilots, exactly as it would for any other control, and the
 `no_direct_ism_anchor` discipline keeps the agentic gaps visible in the
 same review.
 
-## Stage 5 — Prepare the assessor scaffold
+## Stage 5 — Keep the component register in step with infrastructure-as-code
+
+Meridian governs a component register: the named assets that implement the
+boundary, each with a stable identity and an IaC address (Stage 2 showed them
+riding onto the SSP as props). That register is curated, not auto-generated;
+the infrastructure layer underneath it changes constantly. `components` diffs
+the governed register against an IaC state snapshot and names the drift so the
+register stays honest without Meridian re-keying it:
+
+```bash
+oscal-cli components --register data/work/meridian-components.json \
+  --state data/work/meridian-iac-state.json
+```
+
+```
+stale: 3, unmapped: 2, changed: 0
+  - core-banking-db  (address: aws:rds:db/core-banking-db)  (in register, absent from IaC)
+  - fraud-models  (address: aws:sagemaker:endpoint/fraud-models)  (in register, absent from IaC)
+  - retired-iam  (in register, absent from IaC)
+  + core-banking-db-v2  (address: aws:rds:db/core-banking-db-v2)  (in IaC, not in register)
+  + new-risk-engine  (address: aws:lambda:function/new-risk-engine)  (in IaC, not in register)
+```
+
+Read the three signals:
+
+- **stale:** components Meridian's register claims but Terraform no longer
+  deploys (`retired-iam` was decommissioned, the register still lists it).
+- **unmapped:** resources IaC now provisions that the register has not
+  adopted (`new-risk-engine` is brand new; nothing in the register governs it).
+- **changed:** a matched name whose type drifted between register and IaC.
+
+The address is what makes a rename legible: `core-banking-db` and
+`core-banking-db-v2` are two *names* sharing one RDS address
+(`aws:rds:db/core-banking-db` vs `aws:rds:db/core-banking-db-v2`) — visibly a
+database recreate, not two unrelated assets. The signal keys on the governed
+name; the address is a human-join diagnostic, not a match key.
+
+Machine-readable form, so CI or a cron can gate on drift:
+
+```bash
+oscal-cli components --register data/work/meridian-components.json \
+  --state data/work/meridian-iac-state.json --format json
+```
+
+```json
+{
+  "stale": [
+    "core-banking-db",
+    "fraud-models",
+    "retired-iam"
+  ],
+  "unmapped": [
+    "core-banking-db-v2",
+    "new-risk-engine"
+  ],
+  "changed": null,
+  "address_by_key": {
+    "core-banking-app": "aws:ecs:service/core-banking-app",
+    "core-banking-db": "aws:rds:db/core-banking-db",
+    "core-banking-db-v2": "aws:rds:db/core-banking-db-v2",
+    "fraud-models": "aws:sagemaker:endpoint/fraud-models",
+    "new-risk-engine": "aws:lambda:function/new-risk-engine",
+    "soc-siem": "siem:deployment/soc-siem"
+  }
+}
+```
+
+The JSON is a pure function of the two inputs, so a daily run can diff today's
+signal against yesterday's and page a human only when the set actually moves.
+IaC state must be refreshed (`terraform refresh`/`plan`) before you flatten it,
+or the signal reflects planned-not-lived inventory.
+
+**It is a change signal, nothing more.** `components` reads both files and
+prints; it never writes to the register or the SSP, never mints a UUID, and
+never claims a discovered resource satisfies a control. The governed register
+stays the source of truth; the IaC snapshot is its eyes on what actually
+exists. When the register is reconciled, the same stable addresses are already
+in the SSP (Stage 2), so the fix is a review decision, not another re-key.
+
+## Stage 6 — Prepare the assessor scaffold
 
 When an IRAP assessment approaches, Meridian hands its assessor a control-matrix
 scaffold. `matrix --irap` emits it from the controls in scope, with the factual
@@ -785,7 +927,122 @@ accompanying boundary documentation as named gaps, not as rows with
 fabricated statements. The assessor sees the same spine Meridian runs on,
 AI included, with the same blank cells left for judgement.
 
-## Stage 6 — Conformance check before anything ships
+### The assessor works in a protected workbook, and it comes back as data
+
+The text form is for Meridian's own preparation. What Meridian actually sends
+the assessor is the protected XLSX workbook, whose key cells are locked so the
+essence of the assessment cannot be broken by an errant keystroke:
+
+```bash
+oscal-cli matrix --irap --controls data/work/meridian-mutual-controls.json \
+  --format xlsx --out meridian-irap-scaffold.xlsx
+```
+
+The workbook locks every factual column (`control_id`, `label`, `title`,
+`statement`, `applicability`, `essential_eight`); only `implementation`,
+`evidence`, `assessor_finding` and `auditor_notes` are editable, and the
+`assessor_finding` column carries a drop-down of the status vocabulary so the
+assessor cannot record an out-of-vocabulary value. It is a binary ZIP file,
+which is why `--out` is required — a workbook cannot be piped the way the text
+and JSON forms can.
+
+The assessor fills it and returns it. Meridian then brings it back into OSCAL
+as an **assessment-results** document, closing the audit loop. (A filled copy
+of the returned workbook is committed at
+`data/work/meridian-irap-scaffold-filled.xlsx` so this step runs offline as
+written; your own assessor's file goes in its place.)
+
+```bash
+oscal-cli findings --controls data/work/meridian-mutual-controls.json \
+  --system core-banking --input data/work/meridian-irap-scaffold-filled.xlsx --format text
+```
+
+```
+total findings: 13
+assessor status counts:
+  Satisfied: 1
+  Partially Satisfied: 1
+  Not Satisfied: 1
+  Not Assessed: 10
+by control:
+  ism-0009: Satisfied
+  ism-0043: Not Satisfied
+  ism-0141: Not Assessed
+  ...
+```
+
+The machine-readable form is what gets preserved long-term — a versionable,
+diffable record of the assessor's findings (first three findings shown; the
+remaining ten for the not-assessed controls carry just their control-id in the
+same shape):
+
+```bash
+oscal-cli findings --controls data/work/meridian-mutual-controls.json \
+  --system core-banking --input data/work/meridian-irap-scaffold-filled.xlsx --format json
+```
+
+```json
+{
+  "assessment-results": {
+    "uuid": "e5829d16-8bef-46a6-aa60-4670c656e5da",
+    "metadata": { "title": "Assessment results", "version": "1" },
+    "note": "Records the assessor's recorded view of each control; it does not assert implementation or certification.",
+    "results": [
+      {
+        "uuid": "c0d72e5d-0f7b-42b2-87fc-00f281c67b85",
+        "title": "Assessment results",
+        "findings": [
+          {
+            "uuid": "e5f142cd-09b1-4824-8f5c-d7a8d84a7deb",
+            "control-id": "ism-0009",
+            "implementation": "Board confirms supplementary controls for each system's PII interfaces.",
+            "evidence": "Board minutes 2026-Q3",
+            "assessor-status": "Satisfied",
+            "assessor-finding": "Satisfied"
+          },
+          {
+            "uuid": "87221e15-4a00-416a-b322-758f261fc911",
+            "control-id": "ism-0043",
+            "implementation": "Incident response plan exercised; gap on cloud provider reporting timings.",
+            "evidence": "Exercise report, plan v3",
+            "assessor-status": "Not Satisfied",
+            "assessor-finding": "Not Satisfied"
+          },
+          { "uuid": "8a30735a-690e-40a3-b41e-16018edce166", "control-id": "ism-0141" }
+        ]
+      }
+    ]
+  }
+}
+```
+
+A committed, filled copy of this workbook lives at
+`data/work/meridian-irap-scaffold-filled.xlsx` so the command above runs
+offline as written. Three properties matter for the architect:
+
+- **The boundary holds inside the round-trip.** The AR document records the
+  assessor's *view* of each control verbatim — the implementation statements,
+  the evidence, the chosen status — and carries an explicit note that it does
+  not assert implementation or certification. `findings` echoes what the
+  assessor recorded; it never turns a dropped-down status into a verdict.
+- **Determinism makes it a diffable, long-term-evidence record.** Each finding
+  uuid derives from the system + control identity, so re-ingesting an
+  unchanged workbook yields identical bytes, and editing one cell changes only
+  that finding. Year over year, Meridian commits the assessment results and can
+  diff one assessment against the previous one line-by-line.
+- **The reader fails closed.** If the workbook is not a recognised scaffold, or
+  a control id is not in scope, `findings` errors rather than emitting a
+  silent partial record. Columns are mapped by cell reference, so a blank cell
+  cannot silently shift data onto the wrong control. (Cell protection is a
+  convention Excel honours, not cryptography; the reader defensively validates
+  structure regardless.)
+
+This is where the four-model OSCAL story that chapter 3 of the training pack
+tells becomes real for an Australian bank: the catalogue defines the controls,
+the profile selects the baseline, the SSP is Meridian's boundary statement, and
+the assessment results record what an assessor actually found.
+
+## Stage 7 — Conformance check before anything ships
 
 Before Meridian treats an artifact as authoritative, `validate` checks its
 structure. It accepts both catalog shapes (flat `controls` and the real ISM's
@@ -822,11 +1079,14 @@ oscal-cli legacy --input data/work/adapter_rows.json --format controls \
 ```
 
 That is the arc of a working year: legacy store → review queue → accepted
-rows → SSP → cross-framework map → quarterly diff → assessor scaffold.
+rows → SSP with named components → cross-framework map → quarterly diff →
+component-register drift → assessor scaffold → assessment results.
 AI is not a separate arc: the fraud models and the copilots entered the
 spine at Stage 1 with everything else, their AI controls ride the same
-quarterly diff, and the scaffold hands the assessor the same honest rows.
-Each stage is individually useful; together they are a way of working that
-goes from "evidence locked in spreadsheets" to "a versioned, diffable,
+quarterly diff, their addresses come from the same component register, and the
+scaffold hands the assessor the same honest rows that come back as recorded
+results. Each stage is individually useful; together they are a way of working
+that goes from "evidence locked in spreadsheets" to "a versioned, diffable,
 assessor-ready control position" — without once asserting that any of it is
-true. Assessment decides that. The tool makes the discipline possible.
+true, and closing the loop when the assessor's view comes back as data.
+Assessment decides that. The tool makes the discipline possible.

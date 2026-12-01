@@ -1,0 +1,6 @@
+[
+  {"name": "core-banking-app", "type": "software", "address": "aws:ecs:service/core-banking-app"},
+  {"name": "core-banking-db-v2", "type": "software", "address": "aws:rds:db/core-banking-db-v2"},
+  {"name": "soc-siem", "type": "software", "address": "siem:deployment/soc-siem"},
+  {"name": "new-risk-engine", "type": "compute", "address": "aws:lambda:function/new-risk-engine"}
+]

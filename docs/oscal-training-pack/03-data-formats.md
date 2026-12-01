@@ -228,6 +228,17 @@ not say "we comply". The assessment boundary (who decides whether the
 description is good enough) stays with the assessor and the authorising
 officer, exactly as chapter 1 promised.
 
+**Names assets, keeps their provenance.** `system-implementation` can also
+carry the system's named components — `system-components`, each with a uuid,
+name, and optional `props` — so a finding or a control-implementation can bind
+to an individual asset instead of the plan as a whole. The `props` are the
+place raw IaC provenance (a Terraform address, an ARN) rides as an OSCAL ext
+`prop` without polluting the core component fields, and a component list
+without props serialises byte-identical to one without the feature. The
+`oscal-cli ssp --components name=uuid@prop:value` flag populates this directly;
+the `oscal-cli components` verb (chapter 9 walkthrough) keeps the governed
+register those components come from honest against infrastructure-as-code.
+
 ## 3.5 The Component Definition model: what a product supports
 
 Before assembling an SSP, you will often want a **component definition**: a
@@ -324,6 +335,21 @@ a remediation item in the POA&M references the finding. When the ISM changes a
 control, you can diff the results and see exactly which findings and
 remediation items are now out of date. That is the "incident as a query"
 property that chapter 6 turns into a benefit.
+
+**The round-trip is a tool capability, not a footnote.** An Assessment Results
+document is exactly what the `oscal-cli findings` verb emits when a populated
+IRAP scaffold workbook comes back from an assessor: the `implementation`,
+`evidence` and `assessor_finding` columns map onto the finding, and the status
+vocabulary maps onto a controlled value. Each finding's uuid is derived from
+the system + control identity, so re-ingesting an unchanged workbook is
+byte-identical and editing one cell changes only that finding — the results
+become a diffable, long-term evidence record rather than a pile of emails. In
+the other direction, the SSP's `system-implementation` carries the system's
+named components, each able to hold raw IaC provenance as a `prop` (see 3.4);
+the `oscal-cli components` verb keeps the governed register that feeds those
+components in step with infrastructure-as-code. The Meridian walkthrough
+(architect pack, chapter 9) runs both end to end against the committed
+fixtures.
 
 ## 3.7 The Control Mapping model: how everything relates
 
