@@ -1,0 +1,298 @@
+# Ch. 8 — Working it: how to actually run an OSCAL-driven assessment
+
+**Hat: Green (paths).**
+
+This is the run sheet. Everything below runs **offline, against the committed
+Meridian fixtures**, and every output block is the real output of the command
+above it. Build the tool once (see the README), run the commands from the repo
+root, and you will have exercised the whole assessor flow end to end in about
+ten minutes — before the first real client engagement. It maps chapter by
+chapter onto the discussion; each step says which chapter explained it.
+
+The flow you are about to run:
+
+```mermaid
+flowchart TD
+    A["1. validate the batch<br/>reads scope + boundary"] --> B["2. read the catalog (rules)"]
+    B --> C["3. read the SSP + components (boundary, self-statement)"]
+    C --> D["4. check component drift (scoping gaps)"]
+    D --> E["5. receive the scaffold workbook"]
+    E["6. fill in your findings"]
+    E --> F["7. findings ingests the workbook<br/>-> assessment-results"]
+    F --> H["8. prove results deterministic<br/>(they will be diffed)"]
+    style F fill:#afc,stroke:#0a0
+```
+
+---
+
+## Step 1 — Validate the batch you were handed
+
+The client hands you files; you first confirm each is a well-formed document
+of the claimed type. Structural conformance, not substance (chapters 1 and 3):
+
+```bash
+oscal-cli validate --file testdata/ism-catalog.json
+```
+
+```text
+ok: testdata/ism-catalog.json is a conformant catalog document
+```
+
+```bash
+oscal-cli ssp --controls data/work/meridian-mutual-controls.json \
+  --system meridian-core --profile "#ISM_PROTECTED" --format json > /tmp/meridian-ssp.json
+oscal-cli validate --file /tmp/meridian-ssp.json
+```
+
+```text
+ok: /tmp/meridian-ssp.json is a conformant system-security-plan document
+```
+
+Both pass: the catalog is a valid `catalog`, the SSP a valid
+`system-security-plan`. Note that this says nothing about truth — it says the
+shape is right.
+
+## Step 2 — Read the rules (the catalog / scope)
+
+List the controls in scope so you know what a complete assessment would cover.
+The Meridian inventory carries 13 controls across the ISM baseline — the
+exact set you will assess:
+
+```bash
+oscal-cli matrix --irap --controls data/work/meridian-mutual-controls.json
+```
+
+```text
+| Control | Label | Statement | Implementation | Evidence |
+|---|---|---|---|---|
+| ism-0009 | — | — | _(to complete)_ | _(to complete)_ |
+| ism-0043 | — | — | _(to complete)_ | _(to complete)_ |
+| ism-0141 | — | — | _(to complete)_ | _(to complete)_ |
+| ism-0718 | — | — | _(to complete)_ | _(to complete)_ |
+| ism-1405 | — | — | _(to complete)_ | _(to complete)_ |
+| ism-1507 | — | — | _(to complete)_ | _(to complete)_ |
+| ism-1508 | — | — | _(to complete)_ | _(to complete)_ |
+| ism-1634 | — | — | _(to complete)_ | _(to complete)_ |
+| ism-1784 | — | — | _(to complete)_ | _(to complete)_ |
+| ism-1984 | — | — | _(to complete)_ | _(to complete)_ |
+| ism-2000 | — | — | _(to complete)_ | _(to complete)_ |
+| ism-2072 | — | — | _(to complete)_ | _(to complete)_ |
+| ism-2091 | — | — | _(to complete)_ | _(to complete)_ |
+```
+
+This is the list you will assess — the scope, as data. (The scaffold you fill
+in step 5 is generated from exactly these rows; the Statement column is blank
+here because the adapted inventory does not carry the ISM's statement prose —
+point `--catalog` at the raw resolved baseline and the real ASD statement text
+appears.)
+
+## Step 3 — Read the boundary (the SSP + its components)
+
+Confirm which system and which named assets are inside the boundary. The SSP's
+`import-profile` says `#ISM_PROTECTED`; `system-components` names the assets a
+finding can bind to (chapters 2 and 3):
+
+```bash
+oscal-cli ssp --controls data/work/meridian-mutual-controls.json \
+  --system meridian-core --title "Meridian Core Banking" --profile "#ISM_PROTECTED" \
+  --components "core-banking-app=00000000-0000-4000-8000-000000000001@terraform-address:aws:ecs:service/core-banking-app,core-banking-db=00000000-0000-4000-8000-000000000002@terraform-address:aws:rds:db/core-banking-db-v2" \
+  --format json
+```
+
+Read the emitted `system-implementation`: the boundary carries two named
+components, each with a stable uuid and a `terraform-address` prop:
+
+```json
+"system-implementation": {
+  "uuid": "15abfc8d-6848-430b-ac14-ba252e56dcf0",
+  "system-components": [
+    {
+      "uuid": "00000000-0000-4000-8000-000000000001",
+      "name": "core-banking-app",
+      "props": [ { "name": "terraform-address", "value": "aws:ecs:service/core-banking-app" } ]
+    },
+    {
+      "uuid": "00000000-0000-4000-8000-000000000002",
+      "name": "core-banking-db",
+      "props": [ { "name": "terraform-address", "value": "aws:rds:db/core-banking-db-v2" } ]
+    }
+  ]
+}
+```
+
+This is the boundary you assess: `core-banking-app` and `core-banking-db`,
+each a stable uuid with IaC provenance — the assets a finding can bind to
+rather than the whole system.
+
+## Step 4 — Check the component register against IaC (scoping gaps)
+
+Before you commit to a scope, see whether the governed components match what
+infrastructure actually declares. A gap here is a scoping question (chapter 3):
+
+```bash
+oscal-cli components --register data/work/meridian-components.json \
+  --state data/work/meridian-iac-state.json
+```
+
+```text
+stale: 3, unmapped: 2, changed: 0
+  - core-banking-db   (address: aws:rds:db/core-banking-db)   (in register, absent from IaC)
+  - fraud-models      (address: aws:sagemaker:endpoint/fraud-models)  (in register, absent from IaC)
+  - retired-iam       (in register, absent from IaC)
+  + core-banking-db-v2  (address: aws:rds:db/core-banking-db-v2)  (in IaC, not in register)
+  + new-risk-engine     (address: aws:lambda:function/new-risk-engine)  (in IaC, not in register)
+```
+
+The signal names `new-risk-engine` as infrastructure-as-code reporting an
+asset the governing register has not adopted. Ask the client: "Is
+`new-risk-engine` in scope?" — a machine-backed scoping question you would
+otherwise have had to discover mid-assessment.
+
+## Step 5 — Generate the scaffold workbook you will fill
+
+The client generates the protected workbook from the baseline (chapter 4). As
+the assessor you receive it; as an exercise, generate it yourself:
+
+```bash
+oscal-cli matrix --irap --controls data/work/meridian-mutual-controls.json \
+  --format xlsx --out /tmp/assessor-scaffold.xlsx
+```
+
+```text
+wrote IRAP scaffold workbook to /tmp/assessor-scaffold.xlsx
+```
+
+The workbook: locked factual cells, editable `implementation`, `evidence`,
+`assessor_finding`, `auditor_notes`, and a status drop-down. This is the
+interface you fill. (For this exercise the committed filled copy at
+`data/work/meridian-irap-scaffold-filled.xlsx` stands in for what you produce.)
+
+## Step 6 — Record your findings
+
+You test each control and record the outcome: `implementation` (what the
+system says it does), `evidence` (what you accepted), `assessor_finding` (one
+of the four statuses from the drop-down). The committed filled workbook shows
+the shape an assessor's completed file takes — four assessed controls, the
+rest left `Not Assessed`. It records, for example: ism-0009 `Satisfied` with
+evidence "Board minutes 2026-Q3", ism-0043 `Not Satisfied` with the gap on
+cloud provider reporting timings, ism-1405 `Partially Satisfied` on SIEM
+coverage, and ism-2072 `Not Assessed` (AI model store not yet
+non-executable). A blank status stays `Not Assessed` — never fabricated.
+
+## Step 7 — Your findings return as OSCAL JSON
+
+Return the workbook; the client ingests it into `assessment-results`:
+
+```bash
+oscal-cli findings --controls data/work/meridian-mutual-controls.json \
+  --system core-banking --input data/work/meridian-irap-scaffold-filled.xlsx \
+  --format text
+```
+
+```text
+total findings: 13
+assessor status counts:
+  Satisfied: 1
+  Partially Satisfied: 1
+  Not Satisfied: 1
+  Not Assessed: 10
+```
+
+The machine form is the durable record — your findings as an OSCAL
+`assessment-results` document:
+
+```bash
+oscal-cli findings --controls data/work/meridian-mutual-controls.json \
+  --system core-banking --input data/work/meridian-irap-scaffold-filled.xlsx \
+  --format json
+```
+
+```json
+{
+  "assessment-results": {
+    "uuid": "e5829d16-8bef-46a6-aa60-4670c656e5da",
+    "metadata": { "title": "Assessment results", "version": "1" },
+    "note": "Records the assessor's recorded view of each control; it does not assert implementation or certification.",
+    "results": [
+      {
+        "uuid": "c0d72e5d-0f7b-42b2-87fc-00f281c67b85",
+        "title": "Assessment results",
+        "findings": [
+          {
+            "uuid": "e5f142cd-09b1-4824-8f5c-d7a8d84a7deb",
+            "control-id": "ism-0009",
+            "implementation": "Board confirms supplementary controls for each system's PII interfaces.",
+            "evidence": "Board minutes 2026-Q3",
+            "assessor-status": "Satisfied",
+            "assessor-finding": "Satisfied"
+          }
+          // findings 2-13 elided: ism-0043 through ism-2091, same shape
+        ]
+      }
+    ]
+  }
+}
+```
+
+This is what your judgement becomes: structured, linked to the control, and
+carrying the honesty note that it is your recorded view, not a certification.
+
+## Step 8 — Prove your results are deterministic (they will be diffed)
+
+The property that makes your findings long-term evidence is **determinism**:
+ingesting the same workbook twice yields byte-identical JSON. Test it — run
+the ingestion twice and compare:
+
+```bash
+oscal-cli findings --controls data/work/meridian-mutual-controls.json \
+  --system core-banking --input data/work/meridian-irap-scaffold-filled.xlsx \
+  --format json > /tmp/ar-a.json
+oscal-cli findings --controls data/work/meridian-mutual-controls.json \
+  --system core-banking --input data/work/meridian-irap-scaffold-filled.xlsx \
+  --format json > /tmp/ar-b.json
+cmp /tmp/ar-a.json /tmp/ar-b.json && echo "IDENTICAL: results are deterministic"
+```
+
+```text
+IDENTICAL: results are deterministic
+```
+
+This is what makes the results *diffable*: because unchanged input gives
+unchanged bytes, next quarter's assessment can be compared against this one
+with a machine-named change set (`oscal-cli diff`), not an eyeballed
+eye-strain. One honest caveat about scope: the `validate` verb in this
+toolchain checks the two document types the pipeline fully reads — `catalog`
+and `system-security-plan`. It does not (yet) recognise `assessment-results`;
+determinism above is the check that matters for your results, and the AR's
+structure is pinned by the deterministic writer that emits it.
+
+The completed ecosystem now holds catalog + profile + SSP + assessment-results
+— the spine is closed, and every artefact in chapter 5 derives from it. A
+future quarter's assessment diff is a command away.
+
+---
+
+## The ten-minute rehearsal, at a glance
+
+```bash
+# 1-3. read the batch
+go build -o bin/oscal-cli ./cmd/oscal-cli && export PATH="$PWD/bin:$PATH"
+oscal-cli validate --file testdata/ism-catalog.json
+# 4. scoping gap
+oscal-cli components --register data/work/meridian-components.json --state data/work/meridian-iac-state.json
+# 5-7. the round-trip
+oscal-cli matrix --irap --controls data/work/meridian-mutual-controls.json --format xlsx --out /tmp/scaffold.xlsx
+oscal-cli findings --controls data/work/meridian-mutual-controls.json --system core-banking --input data/work/meridian-irap-scaffold-filled.xlsx --format text
+oscal-cli findings --controls data/work/meridian-mutual-controls.json --system core-banking --input data/work/meridian-irap-scaffold-filled.xlsx --format json
+# 8. determinism (results will be diffed)
+oscal-cli findings --controls data/work/meridian-mutual-controls.json --system core-banking --input data/work/meridian-irap-scaffold-filled.xlsx --format json > /tmp/ar-a.json
+oscal-cli findings --controls data/work/meridian-mutual-controls.json --system core-banking --input data/work/meridian-irap-scaffold-filled.xlsx --format json > /tmp/ar-b.json
+cmp /tmp/ar-a.json /tmp/ar-b.json && echo "IDENTICAL: results are deterministic"
+```
+
+Run that once against the fixtures and you have internalised the full loop:
+read the rules and boundary, spot the scoping gaps, generate and receive the
+scaffold, fill it, watch it become `assessment-results`, and prove the results
+are deterministic so they can be diffed next quarter. Nothing in the list is
+new-fangled labour — it is the same assessment, with the recording and the
+propagation handled as data around you.

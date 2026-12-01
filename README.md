@@ -298,4 +298,8 @@ migration plan, and
 [docs/oscal-training-pack/](docs/oscal-training-pack/README.md) for a
 six-hats-structured OSCAL training pack for experienced security architects
 (the OSCAL models, the AI RMF in OSCAL, adoption paths, and an honest
-comparison against the alternatives).
+comparison against the alternatives), and
+[docs/assessor-pack/](docs/assessor-pack/README.md) for the assessor's side of
+the spine — the OSCAL models, who produces each JSON, the Excel feedback loop
+that turns findings into an assessment-results document, and how the same JSON
+drives stakeholder artefacts.
