@@ -6,7 +6,11 @@
 > controls belong in an OSCAL catalog. The verdict is *no — use component
 > definitions* (Path A). See the "When the controls arrive" section for what to do.
 
-**Status:** decided, not yet implemented.
+**Status:** decided; implementation planned. The Path A tooling (a `component-def`
+authoring verb + an `ssp --component-def` ingest + `validate` recognition) is
+specced in
+`docs/plans/2026-12-01-component-definition-authoring-and-ingest.md` — not yet
+implemented.
 
 ---
 
