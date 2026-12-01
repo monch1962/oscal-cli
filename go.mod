@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/open-policy-agent/opa v1.23.0
-	github.com/xuri/excelize/v2 v2.9.1
+	github.com/xuri/excelize/v2 v2.11.1
 )
 
 require (
