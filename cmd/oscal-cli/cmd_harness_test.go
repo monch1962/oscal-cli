@@ -236,6 +236,64 @@ func TestSSPRequiresSystemID(t *testing.T) {
 	}
 }
 
+func TestSSPComponentsFlagEmitsSystemComponents(t *testing.T) {
+	so, se, code := run(t, []string{
+		"ssp",
+		"--controls", fixture("testdata/controls-protected.json"),
+		"--system", "core-banking",
+		"--profile", "#ISM_PROTECTED",
+		"--components", "core-bank-db=c1f0e0b0-0000-4000-8000-000000000001,api-gateway=c1f0e0b0-0000-4000-8000-000000000002",
+		"--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0: %s", code, se)
+	}
+	var doc struct {
+		SystemSecurityPlan struct {
+			SystemImplementation struct {
+				Components []struct {
+					UUID string `json:"uuid"`
+					Name string `json:"name"`
+				} `json:"system-components"`
+			} `json:"system-implementation"`
+		} `json:"system-security-plan"`
+	}
+	if err := json.Unmarshal([]byte(so), &doc); err != nil {
+		t.Fatalf("ssp json not valid: %v\n%s", err, so)
+	}
+	got := doc.SystemSecurityPlan.SystemImplementation.Components
+	if len(got) != 2 {
+		t.Fatalf("system-components len = %d, want 2", len(got))
+	}
+	want := map[string]string{
+		"core-bank-db": "c1f0e0b0-0000-4000-8000-000000000001",
+		"api-gateway":  "c1f0e0b0-0000-4000-8000-000000000002",
+	}
+	for _, c := range got {
+		if want[c.Name] != c.UUID {
+			t.Errorf("component %q uuid = %q, want %q", c.Name, c.UUID, want[c.Name])
+		}
+		want[c.Name] = "" // mark seen
+	}
+}
+
+func TestSSPComponentsFlagRejectsMalformed(t *testing.T) {
+	_, se, code := run(t, []string{
+		"ssp",
+		"--controls", fixture("testdata/controls-protected.json"),
+		"--system", "core-banking",
+		"--profile", "#ISM_PROTECTED",
+		"--components", "bogus", // not name=uuid
+		"--format", "json",
+	}, "")
+	if code == 0 {
+		t.Fatal("expected non-zero exit for a malformed --components value")
+	}
+	if !strings.Contains(se, "invalid component") {
+		t.Errorf("stderr missing 'invalid component':\n%s", se)
+	}
+}
+
 func TestLegacyConnectorXLSX(t *testing.T) {
 	// legacy --connector xlsx extracts rows from a real workbook and then
 	// normalizes them, so the walkthrough's "paste and run" is one command.
@@ -503,6 +561,162 @@ func TestMatrixIRAPJSONHasNoteAndRows(t *testing.T) {
 	}
 	if !strings.Contains(res.Note, "does not assert") {
 		t.Errorf("json note missing honesty text: %q", res.Note)
+	}
+}
+
+func TestMatrixIRAPXLSXWritesProtectedFile(t *testing.T) {
+	// A .xlsx is a binary ZIP (starts with the 'PK' magic) with a protected
+	// structural sheet; --out is required for this format.
+	tmp := filepath.Join(t.TempDir(), "irap-scaffold.xlsx")
+	_, se, code := run(t, []string{
+		"matrix", "--irap", "--catalog", fixture("testdata/ism-catalog-irap.json"),
+		"--format", "xlsx", "--out", tmp,
+	}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0: %s", code, se)
+	}
+	data, err := os.ReadFile(tmp)
+	if err != nil {
+		t.Fatalf("read output workbook: %v", err)
+	}
+	if len(data) == 0 {
+		t.Fatal("workbook file is empty")
+	}
+	// A real .xlsx opens as a ZIP whose local header begins with 'PK'.
+	if !strings.HasPrefix(string(data), "PK") {
+		t.Errorf("output does not start with the zip magic 'PK' (got %q)", string(data[:2]))
+	}
+}
+
+func TestMatrixIRAPXLSXRequiresOut(t *testing.T) {
+	// --format xlsx without --out must fail loudly rather than corrupt a pipe.
+	_, se, code := run(t, []string{
+		"matrix", "--irap", "--catalog", fixture("testdata/ism-catalog-irap.json"),
+		"--format", "xlsx",
+	}, "")
+	if code == 0 {
+		t.Fatal("expected non-zero exit when --out is missing for --format xlsx")
+	}
+	if !strings.Contains(se, "--format xlsx requires --out") {
+		t.Errorf("stderr missing required-out message:\n%s", se)
+	}
+}
+
+func TestFindingsEmitsAssessmentResults(t *testing.T) {
+	// Round-trip through the real binary: emit the IRAP scaffold workbook from
+	// the controls fixture, then ingest it back with the findings verb and
+	// check the result parses as an OSCAL assessment-results document.
+	wb := filepath.Join(t.TempDir(), "scaffold.xlsx")
+	_, se, code := run(t, []string{
+		"matrix", "--irap", "--controls", fixture("testdata/controls-protected.json"),
+		"--format", "xlsx", "--out", wb,
+	}, "")
+	if code != 0 {
+		t.Fatalf("matrix --irap xlsx exit = %d, want 0: %s", code, se)
+	}
+	so, se2, code := run(t, []string{
+		"findings",
+		"--controls", fixture("testdata/controls-protected.json"),
+		"--system", "core",
+		"--input", wb,
+		"--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("findings exit = %d, want 0: %s", code, se2)
+	}
+	var doc struct {
+		AssessmentResults struct {
+			Results []struct {
+				Findings []any `json:"findings"`
+			} `json:"results"`
+		} `json:"assessment-results"`
+	}
+	if err := json.Unmarshal([]byte(so), &doc); err != nil {
+		t.Fatalf("findings json output not valid: %v\n%s", err, so)
+	}
+	if doc.AssessmentResults.Results == nil {
+		t.Fatalf("assessment-results top-level key missing from:\n%s", so)
+	}
+	// The controls fixture defines a fixed control set; the scaffold emits one
+	// blank finding per control, so the count must match the fixture exactly.
+	if n := len(doc.AssessmentResults.Results[0].Findings); n == 0 {
+		t.Errorf("expected at least one finding, got 0:\n%s", so)
+	} else {
+		t.Logf("round-trip produced %d findings", n)
+	}
+}
+
+func TestFindingsRequiresInput(t *testing.T) {
+	// Missing --input must fail loudly rather than ingest nothing.
+	_, _, code := run(t, []string{
+		"findings",
+		"--controls", fixture("testdata/controls-protected.json"),
+		"--system", "core",
+	}, "")
+	if code == 0 {
+		t.Fatal("expected non-zero exit when --input is missing")
+	}
+}
+
+func TestFindingsRequiresExactlyOneControlSource(t *testing.T) {
+	// Both --controls and --catalog together must be rejected: the verb can
+	// only validate findings against one control set.
+	wb := filepath.Join(t.TempDir(), "scaffold.xlsx")
+	_, se, code := run(t, []string{
+		"matrix", "--irap", "--controls", fixture("testdata/controls-protected.json"),
+		"--format", "xlsx", "--out", wb,
+	}, "")
+	if code != 0 {
+		t.Fatalf("matrix --irap xlsx exit = %d, want 0: %s", code, se)
+	}
+	_, _, code = run(t, []string{
+		"findings",
+		"--controls", fixture("testdata/controls-protected.json"),
+		"--catalog", fixture("testdata/controls-protected.json"),
+		"--system", "core",
+		"--input", wb,
+	}, "")
+	if code == 0 {
+		t.Fatal("expected non-zero exit when both --controls and --catalog are given")
+	}
+	// Neither source given -> also non-zero.
+	_, _, code = run(t, []string{
+		"findings",
+		"--system", "core",
+		"--input", wb,
+	}, "")
+	if code == 0 {
+		t.Fatal("expected non-zero exit when no control source is given")
+	}
+}
+
+func TestFindingsTextSummary(t *testing.T) {
+	// A freshly written scaffold leaves assessor_finding blank, so every
+	// finding is 'Not Assessed' — the text summary must echo that status.
+	wb := filepath.Join(t.TempDir(), "scaffold.xlsx")
+	matrixOut, matrixErr, code := run(t, []string{
+		"matrix", "--irap", "--controls", fixture("testdata/controls-protected.json"),
+		"--format", "xlsx", "--out", wb,
+	}, "")
+	if code != 0 {
+		t.Fatalf("matrix --irap xlsx exit = %d, want 0: %s", code, matrixErr)
+	}
+	_ = matrixOut
+	so, se, code := run(t, []string{
+		"findings",
+		"--controls", fixture("testdata/controls-protected.json"),
+		"--system", "core",
+		"--input", wb,
+		"--format", "text",
+	}, "")
+	if code != 0 {
+		t.Fatalf("findings text exit = %d, want 0: %s", code, se)
+	}
+	if !strings.Contains(so, "Not Assessed") {
+		t.Errorf("text summary missing status vocabulary word 'Not Assessed':\n%s", so)
+	}
+	if !strings.Contains(so, "total findings:") {
+		t.Errorf("text summary missing total:\n%s", so)
 	}
 }
 

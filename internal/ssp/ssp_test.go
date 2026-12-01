@@ -86,6 +86,55 @@ func TestRequiresSystemID(t *testing.T) {
 	}
 }
 
+func TestSystemComponentsEmitNamedAssets(t *testing.T) {
+	comps := []Component{
+		{UUID: "c1f0e0b0-0000-4000-8000-000000000001", Name: "core-bank-db"},
+		{UUID: "c1f0e0b0-0000-4000-8000-000000000002", Name: "api-gateway"},
+	}
+	got, err := Build(testControls(), Options{SystemID: "meridian-prod", Profile: "#ISM_PROTECTED", Components: comps})
+	if err != nil {
+		t.Fatalf("Build error: %v", err)
+	}
+	var d Document
+	if err := json.Unmarshal(got, &d); err != nil {
+		t.Fatalf("output is not valid JSON: %v", err)
+	}
+	gotComps := d.SystemSecurityPlan.SystemImplementation.Components
+	if len(gotComps) != 2 {
+		t.Fatalf("system-components len = %d, want 2", len(gotComps))
+	}
+	want := map[string]string{
+		"core-bank-db": "c1f0e0b0-0000-4000-8000-000000000001",
+		"api-gateway":  "c1f0e0b0-0000-4000-8000-000000000002",
+	}
+	for _, c := range gotComps {
+		if want[c.Name] == "" {
+			t.Errorf("unexpected component name %q", c.Name)
+		}
+		if c.UUID != want[c.Name] {
+			t.Errorf("component %q uuid = %q, want %q", c.Name, c.UUID, want[c.Name])
+		}
+	}
+}
+
+func TestEmptyComponentsKeepSSPByteIdenticalShape(t *testing.T) {
+	got, err := Build(testControls(), Options{SystemID: "meridian-prod", Profile: "#ISM_PROTECTED"})
+	if err != nil {
+		t.Fatalf("Build error: %v", err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(got, &m); err != nil {
+		t.Fatalf("output is not valid JSON: %v", err)
+	}
+	impl, ok := m["system-security-plan"].(map[string]any)["system-implementation"].(map[string]any)
+	if !ok {
+		t.Fatal("system-implementation missing from output")
+	}
+	if _, present := impl["system-components"]; present {
+		t.Error("system-components key present when no components were supplied; breaks byte-identical-when-empty")
+	}
+}
+
 func TestTextIncludesSystemAndControls(t *testing.T) {
 	data, err := Build(testControls(), Options{SystemID: "meridian-prod", Title: "Meridian Core Banking", Version: "1.0", Profile: "#ISM_PROTECTED"})
 	if err != nil {

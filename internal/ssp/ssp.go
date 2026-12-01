@@ -41,8 +41,16 @@ type ImportProfile struct {
 
 // SystemImplementation names the system being described.
 type SystemImplementation struct {
-	UUID        string `json:"uuid"`
-	Description string `json:"description"`
+	UUID        string      `json:"uuid"`
+	Description string      `json:"description"`
+	Components  []Component `json:"system-components,omitempty"`
+}
+
+// Component is a named IT asset in the system, so auditor findings can bind
+// to a stable, nameable component rather than the plan as a whole.
+type Component struct {
+	UUID string `json:"uuid"`
+	Name string `json:"name"`
 }
 
 // ControlImplementation lists the in-scope controls and their statements.
@@ -65,6 +73,7 @@ type Options struct {
 	Version     string
 	Profile     string
 	Description string
+	Components  []Component
 }
 
 // Build renders an OSCAL System Security Plan for the given controls. It is
@@ -113,6 +122,7 @@ func Build(controls []oscal.Control, o Options) ([]byte, error) {
 			SystemImplementation: SystemImplementation{
 				UUID:        uuidFrom("impl", o.SystemID),
 				Description: desc,
+				Components:  o.Components,
 			},
 			ControlImplementation: ControlImplementation{
 				Description:             fmt.Sprintf("Implemented control requirements for %s.", o.SystemID),

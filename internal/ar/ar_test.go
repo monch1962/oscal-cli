@@ -1,0 +1,94 @@
+package ar
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+func TestAssembleBuildsMinimalDocument(t *testing.T) {
+	doc, err := Assemble(Options{SystemUUID: "00000000-0000-4000-8000-000000000001", ControlUUIDs: map[string]string{"ism-0009": "00000000-0000-4000-8000-000000000009"}, Title: "Meridian IRAP 2026-12", Version: "1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out map[string]any
+	if err := json.Unmarshal(doc, &out); err != nil {
+		t.Fatalf("AR is not JSON: %v", err)
+	}
+	if _, ok := out["assessment-results"]; !ok {
+		t.Fatal("top-level key must be assessment-results")
+	}
+}
+
+func TestUnknownControlIDRejected(t *testing.T) {
+	_, err := Assemble(Options{SystemUUID: "00000000-0000-4000-8000-000000000001", ControlUUIDs: map[string]string{"ism-0009": "00000000-0000-4000-8000-000000000009"}, Findings: []Finding{{ControlID: "ism-9999", AssessorStatus: "Satisfied"}}})
+	if err == nil {
+		t.Fatal("expected error for unknown control id")
+	}
+}
+
+func TestFindingUUIDDeterministicAndStable(t *testing.T) {
+	a := FindingUUID("sys-1", "ism-0009", "")
+	b := FindingUUID("sys-1", "ism-0009", "")
+	if a != b {
+		t.Fatalf("expected deterministic uuid, got %s vs %s", a, b)
+	}
+	c := FindingUUID("sys-1", "ism-0009", "gateway")
+	if c == a {
+		t.Fatal("component must change the uuid")
+	}
+}
+
+func TestAssembleIsDeterministic(t *testing.T) {
+	opts := Options{
+		SystemUUID:   "00000000-0000-4000-8000-000000000001",
+		ControlUUIDs: map[string]string{"ism-0009": "00000000-0000-4000-8000-000000000009"},
+		Findings:     []Finding{{ControlID: "ism-0009", AssessorStatus: "Satisfied", Evidence: "S3 audit log"}},
+	}
+	a, err := Assemble(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := Assemble(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(a) != string(b) {
+		t.Fatal("Assemble is not deterministic: same input produced different bytes")
+	}
+	// The honesty note must be carried inside the document so the record can
+	// never be read as a certification.
+	var doc Document
+	if err := json.Unmarshal(a, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.AssessmentResults.Note == "" {
+		t.Fatal("assessment-results carries no honesty note")
+	}
+	if !strings.Contains(doc.AssessmentResults.Note, "does not assert") {
+		t.Fatalf("honesty note missing 'does not assert': %q", doc.AssessmentResults.Note)
+	}
+	// The finding uuid is the finding's stable identity (system+control+component):
+	// editing the evidence must keep the SAME uuid (that is what keeps re-ingest
+	// byte-stable and lets a git diff show which finding changed) while the
+	// evidence field itself updates.
+	c, err := Assemble(Options{
+		SystemUUID:   opts.SystemUUID,
+		ControlUUIDs: opts.ControlUUIDs,
+		Findings:     []Finding{{ControlID: "ism-0009", AssessorStatus: "Satisfied", Evidence: "updated evidence"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc1, docC Document
+	_ = json.Unmarshal(a, &doc1)
+	_ = json.Unmarshal(c, &docC)
+	f1 := doc1.AssessmentResults.Results[0].Findings[0]
+	fC := docC.AssessmentResults.Results[0].Findings[0]
+	if f1.UUID != fC.UUID {
+		t.Fatal("finding uuid must be stable across evidence edits (it is the finding's identity)")
+	}
+	if f1.Evidence != "S3 audit log" || fC.Evidence != "updated evidence" {
+		t.Fatalf("evidence must update under a stable finding uuid: got %q -> %q", f1.Evidence, fC.Evidence)
+	}
+}

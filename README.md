@@ -65,7 +65,9 @@ go build -o bin/oscal-cli ./cmd/oscal-cli
 
 Every verb supports `--format text` (default, human-readable) and `--format json`
 (machine-readable); `matrix` and `map` additionally support `--format csv`
-(RFC-4180 rows). `ssp` renders an OSCAL System Security Plan JSON document (or a
+(RFC-4180 rows), and `matrix --irap` supports `--format xlsx` (a protected,
+assessor-fillable workbook; see IRAP round-trip below). `ssp` renders an
+OSCAL System Security Plan JSON document (or a
 markdown summary in `text` mode), closing the catalog -> profile -> SSP spine:
 it turns an in-scope control list into `implemented-requirements`, carrying each
 control's AU props. The output is deterministic (stable UUIDs), so a plan can be
@@ -96,6 +98,44 @@ catalog on GitHub):
 
 Use `-` for stdin so `legacy --format controls | ssp --controls -` and
 `curl ... | validate --file -` work as one pipe.
+
+## IRAP round-trip
+
+`matrix --irap --format xlsx` emits a **protected** workbook an IRAP assessor
+can fill in without breaking the structure. The factual columns
+(`control_id`, `label`, `title`, `statement`, `applicability`,
+`essential_eight`) are locked; only `implementation`, `evidence`,
+`assessor_finding` and `auditor_notes` are editable. The sheet blocks
+insert/delete of rows, columns and sheets, `assessor_finding` carries a
+drop-down of the status vocabulary (`Satisfied`, `Not Satisfied`,
+`Partially Satisfied`, `Not Assessed`), and an `Instructions` sheet states the
+contract. The workbook is a scaffold, never an assessment: it lists the
+controls in scope and records the assessor's view, it does not assert
+implementation.
+
+```bash
+./bin/oscal-cli matrix --irap --catalog testdata/ism-catalog-irap.json \
+  --format xlsx --out scaffold.xlsx     # xlsx is a binary ZIP: --out is required
+```
+
+Send the workbook to the assessor. When it comes back populated, `findings`
+ingests it back into an OSCAL **assessment-results** document you can commit
+and preserve:
+
+```bash
+./bin/oscal-cli findings --catalog testdata/ism-catalog-irap.json \
+  --system core-banking --input scaffold.xlsx --format json
+# --format text prints a per-status summary
+```
+
+The AR document is deterministic (same input always produces the same bytes),
+so it diffs cleanly across revisions; each finding's uuid is derived from the
+system+control+component identity, so editing one cell updates only that
+finding. The record carries an honesty note: it is the assessor's recorded
+view of each control, not a certification. The findings reader fails closed
+if the workbook is not a recognised scaffold, and maps columns by cell
+reference so an auditor who leaves a cell blank cannot silently shift the
+data.
 
 `fetch` downloads a resolved-profile catalog (classification or Essential Eight)
 from ASD's public mirror and caches it under `build/<version>/` (`build/` = latest):

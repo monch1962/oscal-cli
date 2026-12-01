@@ -9,8 +9,8 @@
 //	apply   --mirror --classification C                                 fetch + list from the live ISM mirror
 //	diff    --old FILE --new FILE [--format text|json]                  control-level ISM delta
 //	matrix  --controls FILE [--format text|json|csv]                    render traceability matrix
-//	matrix  --irap --catalog FILE | --controls FILE [--format text|json|csv]
-//	                                                                     emit an IRAP control-matrix scaffold
+//	matrix  --irap --catalog FILE | --controls FILE [--format text|json|csv|xlsx] [--out PATH]
+//	                                                                     emit an IRAP control-matrix scaffold (xlsx is a protected workbook; --out required)
 //	map     --controls FILE --policy FILE [--format text|json|csv]      evaluate Rego overlay policy, render matrix w/ frameworks
 //	fetch   --classification C [--essential-eight ML] [--out DIR] [--base URL]
 //	                                                                     download a resolved ISM catalog
@@ -32,7 +32,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/monch1962/oscal-cli/internal/ar"
 	"github.com/monch1962/oscal-cli/internal/diff"
+	"github.com/monch1962/oscal-cli/internal/findingsxlsx"
 	"github.com/monch1962/oscal-cli/internal/ingest"
 	"github.com/monch1962/oscal-cli/internal/legacy"
 	"github.com/monch1962/oscal-cli/internal/legacypdf"
@@ -60,6 +62,8 @@ func main() {
 		cmdMatrix(os.Args[2:])
 	case "ssp":
 		cmdSSP(os.Args[2:])
+	case "findings":
+		cmdFindings(os.Args[2:])
 	case "map":
 		cmdMap(os.Args[2:])
 	case "validate":
@@ -85,11 +89,14 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
   oscal-cli apply  --mirror --classification C [--essential-eight ML] [--format text|json]
   oscal-cli diff   --old FILE --new FILE [--format text|json]
   oscal-cli matrix --controls FILE [--format text|json|csv]
-  oscal-cli matrix --irap --catalog FILE [--format text|json|csv]
-  oscal-cli matrix --irap --controls FILE [--format text|json|csv]
+  oscal-cli matrix --irap --catalog FILE [--format text|json|csv|xlsx] [--out PATH]
+  oscal-cli matrix --irap --controls FILE [--format text|json|csv|xlsx] [--out PATH]
   oscal-cli map      --controls FILE --policy FILE [--format text|json|csv]
    oscal-cli ssp      --controls FILE --system NAME [--title T] [--version V]
-                      [--profile HREF] [--format text|json]
+                       [--profile HREF] [--components name=uuid,...] [--format text|json]
+  oscal-cli findings --controls FILE | --catalog FILE --system NAME --input wb.xlsx
+                       [--title T] [--version V] [--format json|text]
+                       ingest a populated IRAP scaffold workbook -> OSCAL assessment-results
    oscal-cli fetch   --classification C [--essential-eight ML]
     oscal-cli validate --file FILE [--format text|json]
    oscal-cli legacy   --input FILE [--threshold F] [--format text|json|controls]
@@ -102,6 +109,7 @@ Verbs:
   matrix   render a markdown traceability matrix for in-scope controls
   map      evaluate a Rego overlay policy and render the matrix with mapped frameworks
   ssp      emit an OSCAL System Security Plan from a control inventory
+  findings ingest a populated IRAP scaffold workbook and emit an OSCAL assessment-results document
   fetch    download a resolved ISM catalog from the ASD GitHub mirror
   validate structural conformance check on an OSCAL catalog or SSP
   legacy     normalize adapter rows -> accepted/review-queue by confidence;
@@ -113,6 +121,7 @@ Formats:
   text     human-readable (default)
   json     machine-readable; pipe into GRC tooling, CI and dashboards
   csv      RFC-4180 rows (matrix and map only)
+  xlsx     protected IRAP scaffold workbook (matrix --irap only; requires --out)
 `)
 }
 
@@ -297,12 +306,13 @@ func cmdMatrix(args []string) {
 	irap := fs.Bool("irap", false, "emit an IRAP control-matrix scaffold")
 	in := fs.String("controls", "", "path to controls JSON (a control array)")
 	catalog := fs.String("catalog", "", "path to an ISM resolved-profile baseline catalog (raw OSCAL JSON with groups)")
-	format := fs.String("format", "text", "output format: text | json | csv")
+	format := fs.String("format", "text", "output format: text | json | csv | xlsx")
+	out := fs.String("out", "", "output file path (required for --format xlsx)")
 	fs.Parse(args)
 
 	require(*in != "" || *catalog != "", fs)
 	if *irap {
-		emitIRAPMatrix(*catalog, *in, *format)
+		emitIRAPMatrix(*catalog, *in, *format, *out)
 		return
 	}
 	// matrix without --irap keeps its historical controls input only.
@@ -319,7 +329,7 @@ func cmdMatrix(args []string) {
 // array (--controls). It fills the factual cells and leaves the
 // implementation/evidence/assessor-finding cells blank — it describes the
 // controls in scope, it does not assert they are implemented.
-func emitIRAPMatrix(catalog, controlsPath, format string) {
+func emitIRAPMatrix(catalog, controlsPath, format, out string) {
 	var controls []oscal.Control
 	if catalog != "" {
 		cat, err := readCatalog(catalog)
@@ -343,6 +353,20 @@ func emitIRAPMatrix(catalog, controlsPath, format string) {
 		fmt.Println(string(data))
 	case "csv":
 		fmt.Print(render.IRAPCSV(controls))
+	case "xlsx":
+		// A .xlsx is a binary ZIP with structural sheets; it cannot go to a
+		// pipe, so --out is mandatory.
+		if out == "" {
+			fatal(fmt.Errorf("--format xlsx requires --out PATH for the workbook"))
+		}
+		data, err := render.IRAPXLSX(render.IRAPRows(controls))
+		if err != nil {
+			fatal(fmt.Errorf("render xlsx: %w", err))
+		}
+		if err := os.WriteFile(out, data, 0o644); err != nil {
+			fatal(fmt.Errorf("write %s: %w", out, err))
+		}
+		fmt.Fprintf(os.Stderr, "wrote IRAP scaffold workbook to %s\n", out)
 	default:
 		fmt.Print(render.IRAPText(controls))
 	}
@@ -355,6 +379,7 @@ func cmdSSP(args []string) {
 	title := fs.String("title", "", "plan title (defaults to the system id)")
 	version := fs.String("version", "", "plan version (default 1.0)")
 	profile := fs.String("profile", "", "href of the resolved baseline profile")
+	components := fs.String("components", "", "comma-separated named IT assets as name=uuid (e.g. db-01=uuid)")
 	format := fs.String("format", "text", "output format: text | json")
 	fs.Parse(args)
 
@@ -363,11 +388,16 @@ func cmdSSP(args []string) {
 	if err != nil {
 		fatal(err)
 	}
+	comps, err := parseComponents(*components)
+	if err != nil {
+		fatal(err)
+	}
 	data, err := ssp.Build(controls, ssp.Options{
-		SystemID: *system,
-		Title:    *title,
-		Version:  *version,
-		Profile:  *profile,
+		SystemID:   *system,
+		Title:      *title,
+		Version:    *version,
+		Profile:    *profile,
+		Components: comps,
 	})
 	if *format == "json" {
 		printJSON(data, err)
@@ -381,6 +411,104 @@ func cmdSSP(args []string) {
 		fatal(err)
 	}
 	fmt.Print(out)
+}
+
+// cmdFindings ingests a populated IRAP scaffold workbook and emits an OSCAL
+// assessment-results document. It records what the assessor recorded; it never
+// asserts a control is implemented — the AR document carries the assessor's
+// own statuses and verbatim evidence, and this verb only echoes them back.
+func cmdFindings(args []string) {
+	fs := flag.NewFlagSet("findings", flag.ExitOnError)
+	controls := fs.String("controls", "", "path to controls JSON (a control array)")
+	catalog := fs.String("catalog", "", "path to an ISM resolved-profile baseline catalog (raw OSCAL JSON); mutually exclusive with --controls")
+	system := fs.String("system", "", "system being assessed (required; the stable identity key)")
+	input := fs.String("input", "", "path to the populated IRAP scaffold workbook (.xlsx) (required)")
+	format := fs.String("format", "json", "output format: json | text")
+	title := fs.String("title", "", "assessment-results title (defaults to 'Assessment results')")
+	version := fs.String("version", "", "assessment-results version (default 1)")
+	fs.Parse(args)
+
+	// Exactly one of --controls / --catalog, plus --system and --input.
+	both := *controls != "" && *catalog != ""
+	require((*controls != "" || *catalog != "") && !both && *system != "" && *input != "", fs)
+
+	// Map every control id to itself: Assemble only needs the map keys to
+	// validate that each finding's ControlID is in scope, and the map value is
+	// never emitted into the AR output.
+	mu := map[string]string{}
+	if *catalog != "" {
+		cat, err := readCatalog(*catalog)
+		if err != nil {
+			fatal(err)
+		}
+		for _, c := range cat.Catalog.Controls {
+			mu[c.ID] = c.ID
+		}
+	} else {
+		cs, err := readControls(*controls)
+		if err != nil {
+			fatal(err)
+		}
+		for _, c := range cs {
+			mu[c.ID] = c.ID
+		}
+	}
+
+	data, err := os.ReadFile(*input)
+	if err != nil {
+		fatal(fmt.Errorf("read workbook: %w", err))
+	}
+	findings, err := findingsxlsx.Extract(data, *input)
+	if err != nil {
+		fatal(err)
+	}
+	arBytes, err := ar.Assemble(ar.Options{
+		SystemUUID:   *system,
+		ControlUUIDs: mu,
+		Title:        *title,
+		Version:      *version,
+		Findings:     findings,
+	})
+	if err != nil {
+		fatal(err)
+	}
+	if *format == "json" {
+		fmt.Println(string(arBytes))
+		return
+	}
+	emitFindingsText(findings)
+}
+
+// emitFindingsText prints a readable summary of the extracted findings: the
+// total, a count per assessor status, and one 'control: status' line per
+// finding. It only echoes the recorded statuses — never a synthetic pass/fail.
+// An absent status (the scaffold left blank) is shown as 'Not Assessed'.
+func emitFindingsText(findings []ar.Finding) {
+	counts := map[string]int{}
+	for _, f := range findings {
+		counts[displayStatus(f.AssessorStatus)]++
+	}
+	fmt.Printf("total findings: %d\n", len(findings))
+	fmt.Println("assessor status counts:")
+	for _, s := range []string{"Satisfied", "Partially Satisfied", "Not Satisfied", "Not Assessed"} {
+		if n := counts[s]; n > 0 {
+			fmt.Printf("  %s: %d\n", s, n)
+		}
+	}
+	fmt.Println("by control:")
+	for _, f := range findings {
+		fmt.Printf("  %s: %s\n", f.ControlID, displayStatus(f.AssessorStatus))
+	}
+}
+
+// displayStatus renders an AssessorStatus for the text summary; an empty
+// status (the assessor recorded nothing) is shown as 'Not Assessed' rather
+// than hidden or fabricated into a pass/fail.
+func displayStatus(s string) string {
+	if s == "" {
+		return "Not Assessed"
+	}
+	return s
 }
 
 func cmdValidate(args []string) {
@@ -538,6 +666,29 @@ func readCatalog(path string) (oscal.Catalog, error) {
 		return ingest.CatalogFromBytes(data)
 	}
 	return ingest.Catalog(path)
+}
+
+// parseComponents turns a "--components" value of the form "name=uuid,name=uuid"
+// into []ssp.Component. An empty string yields an empty (nil) slice, so the
+// system-components key stays absent from the emitted SSP when the flag is not
+// used. UUIDs are passed through verbatim, not validated.
+func parseComponents(raw string) ([]ssp.Component, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	var comps []ssp.Component
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		name, uuid, ok := strings.Cut(part, "=")
+		if !ok || name == "" || uuid == "" {
+			return nil, fmt.Errorf("invalid component %q: want name=uuid", part)
+		}
+		comps = append(comps, ssp.Component{Name: strings.TrimSpace(name), UUID: strings.TrimSpace(uuid)})
+	}
+	return comps, nil
 }
 
 // printJSON writes indented JSON to stdout, exiting on any marshal error. It
