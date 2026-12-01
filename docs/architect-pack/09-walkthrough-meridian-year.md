@@ -157,7 +157,13 @@ normalization gate acts on.
 ### How each connector pulls its format
 
 The connectors themselves are a per-client step because every client's file
-shapes differ, but the proven primitives are stable and reusable:
+shapes differ, and they do not ship in `oscal-cli`. The repo implements and
+documents the *contract* and the *gate* that every connection depends on:
+the schema contract is fixed in
+[`docs/legacy-extraction-schema.md`](../legacy-extraction-schema.md) (the
+`RawRow` shape, the confidence split, the conflict rule, the handoff to
+`ssp`), and the `legacy` verb enforces it. The per-format extractors you
+write make use of these proven primitives, which are stable and reusable:
 
 - **Excel (XLSX).** An XLSX file is a ZIP archive; a connector reads
   `xl/sharedStrings.xml` (the shared string table) and the sheet XML, maps
