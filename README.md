@@ -320,7 +320,10 @@ overlay map (`data/au_mapping.rego`) and any ISM↔PSPF↔APRA↔SOCI cross-walk
 illustrative of the approach and are not regulator-verified; they are excluded
 from the software licence (see LICENSE and CONTRIBUTING.md for the boundary).
 
-See also [CONTRIBUTING.md](CONTRIBUTING.md) for working conventions,
+See [docs/](docs/README.md) for the full documentation index — the five
+persona packs, the client-ready migration plan, the connectors guide, and the
+implementation plans. Also see
+[CONTRIBUTING.md](CONTRIBUTING.md) for working conventions,
 [SECURITY.md](SECURITY.md) for the supported threat model,
 [docs/legacy-extraction-schema.md](docs/legacy-extraction-schema.md) for the
 intermediate schema the `legacy` verb consumes, and
