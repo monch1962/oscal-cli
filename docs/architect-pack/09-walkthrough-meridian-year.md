@@ -181,7 +181,32 @@ The detail that makes this scale is that **a connector never parses OSCAL
 and OSCAL never parses PDFs.** The connector emits `RawRow` JSON; everything
 from that point on is format-agnostic. Adding a fifth source (a GRC tool
 export, a Jira issue query) means writing one small connector that emits the
-same shape, and nothing downstream changes.
+same shape, and nothing downstream changes. The whole ingest path in one
+diagram:
+
+```mermaid
+flowchart LR
+    XLSX["Excel (XLSX)"] --> CX["connector: ZIP + sharedStrings"]
+    PDF["PDF"] --> CP["connector: mutool text + ism-id pattern"]
+    DOCX["Word (DOCX)"] --> CD["connector: unzip document.xml"]
+    CONF["Confluence pages"] --> CC["connector: REST / space export"]
+    CX --> RAW
+    CP --> RAW
+    CD --> RAW
+    CC --> RAW
+    RAW["RawRow array (uniform shape, confidence per row)"]
+    RAW --> GATE["oscal-cli legacy"]
+    GATE --> ACCEPT{confidence ≥ threshold?}
+    ACCEPT -- "yes" --> CTL["--format controls"]
+    ACCEPT -- "no" --> RQ["review queue (owner decides)"]
+    CTL --> SSPOUT["oscal-cli ssp (Stage 2)"]
+    RQ -. "reconcile, re-ingest" .-> RAW
+    style RQ stroke:#c33,stroke-width:2px
+```
+
+Every format converges on the same `RawRow` shape; the gate and the `ssp`
+handoff behave identically regardless of which connector produced the row.
+That is the point of the uniform contract.
 
 ### The normalization gate
 
@@ -259,11 +284,24 @@ With the in-scope controls identified, Meridian names the system and emits
 an OSCAL System Security Plan. `ssp` produces both a human-readable summary
 and a machine-readable OSCAL document.
 
+### What the boundary means
+
+An SSP is Meridian's answer to a specific question: *for this named system,
+which ISM controls apply, and what does Meridian say about each of them?*
+The verb takes three inputs that together define the boundary:
+
 ```bash
 oscal-cli ssp --controls data/work/meridian-mutual-controls.json \
   --system meridian-core --title "Meridian Core Banking" \
   --version 1.1 --profile "#ISM_PROTECTED"
 ```
+
+The `--system` value is the mandatory identity (a plan without a system is
+rejected); `--profile "#ISM_PROTECTED"` records which baseline the plan
+responds to; the `--controls` file supplies which controls are in scope for
+that system. The boundary is not guessed — it is whatever survived Stage 1's
+review gate (for the pipe) or whatever control list you pass. Every control
+in that list becomes an `implemented-requirement`:
 
 ```
 # System security plan: Meridian Core Banking
@@ -286,6 +324,25 @@ System: System security plan for meridian-core.
 | ism-1984 | Event logs are encrypted in transit using ASD-approved cryptography |
 | ism-2000 | The board seeks regular briefings on the organisation's cyber security posture |
 ```
+
+Three properties of this step matter for an architect setting up a working
+enterprise:
+
+- **The control's AU props ride along.** The `--controls` rows carry their
+  `au:classification`, `au:essential-eight`, regulator and sector props
+  forward into each `implemented-requirement`, so the classification Meridian
+  assigned in Stage 1 is not lost when the control enters the plan. The
+  boundary carries its context.
+- **Controls are ordered deterministically.** The plan lists controls sorted
+  by ID, not by the order they arrived, so the same input always yields the
+  same plan.
+- **It describes; it does not assert.** Each requirement's description is the
+  control's *title* — the statement Meridian makes about its boundary. An SSP
+  says "this control is in scope for this system." It never says "this
+  control is satisfied." Satisfaction is the assessor's finding, not the
+  tool's output.
+
+### Why the UUIDs are deterministic
 
 The JSON form closes the catalog → profile → SSP spine that the compliance
 story depends on:
@@ -316,11 +373,32 @@ oscal-cli ssp --controls data/work/meridian-mutual-controls.json \
 }
 ```
 
-The UUIDs are derived deterministically from the inputs, so the same command
-always produces the same bytes. Meridian can checksum, diff, and version this
-plan across revisions. It contains Meridian's statement about its boundary;
-it says nothing about the validity of Meridian's actual certificates or
-procedures. That is the assessor's finding, not the tool's output.
+The two UUIDs are not random. Each is derived by hashing the inputs that
+identify the plan (the system, the profile, the version) with SHA-256 and
+formatting the digest as a version-4, RFC 4122-conforming identifier.
+Identical inputs therefore always produce identical UUIDs and identical
+bytes, which is what makes the plan safe to checksum and diff across
+revisions:
+
+```mermaid
+flowchart LR
+    IN["system id + profile + version"] --> H["SHA-256 digest"]
+    H --> B["truncate to 16 bytes"]
+    B --> V4["set version-4 bits + RFC 4122 variant"]
+    V4 --> U["stable UUID per plan"]
+    U --> EFFECT["same command, same bytes"]
+    EFFECT --> DIFF["diff two revisions cleanly"]
+```
+
+The practical consequence: Meridian can put a plan under version control and
+diff revision A against revision B to see exactly what changed when the
+baseline or the boundary moved. A random UUID would change on every run and
+make every comparison noise; determinism turns the SSP into a first-class,
+diffable artifact.
+
+The plan contains Meridian's statement about its boundary; it says nothing
+about the validity of Meridian's actual certificates or procedures. That is
+the assessor's finding, not the tool's output.
 
 ## Stage 3 — Prove one control satisfies four frameworks
 
