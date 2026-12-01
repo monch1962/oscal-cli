@@ -306,4 +306,8 @@ drives stakeholder artefacts, and
 [docs/implementation-pack/](docs/implementation-pack/README.md) for the
 platform/DevOps engineer's side — how `legacy`, `ssp`, and `components`
 operate the toolchain day to day, the migration path with its review queue,
-and the drift signal against IaC.
+and the drift signal against IaC, and
+[docs/baseline-pack/](docs/baseline-pack/README.md) for the baseline and
+cross-walk owner's side — owning the ISM baseline and the ISM-to-framework
+cross-walk, absorbing the quarterly ISM diff, and the named-owner review
+cadence that keeps the map honest.
