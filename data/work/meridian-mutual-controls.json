@@ -108,5 +108,23 @@
       {"name": "au:regulator", "value": "asd, apra"},
       {"name": "cirmp:applicable", "value": "enhanced"}
     ]
+  },
+  {
+    "id": "ism-2072",
+    "title": "AI models are stored in a non-executable file format that does not allow arbitrary code execution",
+    "props": [
+      {"name": "au:classification", "value": "PROTECTED"},
+      {"name": "au:sector", "value": "finance"},
+      {"name": "au:regulator", "value": "asd, apra"}
+    ]
+  },
+  {
+    "id": "ism-2091",
+    "title": "Resource limits are enforced for AI models",
+    "props": [
+      {"name": "au:classification", "value": "PROTECTED"},
+      {"name": "au:sector", "value": "finance"},
+      {"name": "au:regulator", "value": "asd, apra"}
+    ]
   }
 ]

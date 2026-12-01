@@ -71,6 +71,8 @@ ism-1634,Security controls selected and tailored,PROTECTED,ML2,finance,apra; asd
 ism-1784,Incident plan exercised annually,PROTECTED,,finance,apra; asd,apra-cps234; pspf; soci-cirmp
 ism-1984,Event logs encrypted in transit,PROTECTED,ML2,finance,apra; asd,apra-cps234; essential-eight; pspf; soci-cirmp
 ism-2000,Board seeks regular cyber briefings,PROTECTED,,finance,apra; asd,apra-cps234; pspf; soci-cirmp
+ism-2072,AI models stored non-executably,PROTECTED,,finance,apra; asd,apra-cps234; pspf; soci-cirmp
+ism-2091,Resource limits enforced for AI,PROTECTED,,finance,apra; asd,apra-cps234; pspf; soci-cirmp
 ```
 
 Run it yourself:
@@ -104,14 +106,14 @@ This example is deliberately scoped and it does not oversell itself:
   whether Meridian's actual SIEM-pipeline certificates are valid. An OSCAL SSP
   carries the statement; assessment shows whether it is true.
 - **It is a sample, not Meridian's full inventory.** A real ADI has hundreds
-  of in-scope ISM controls across its systems; eleven are shown for legibility.
-  The mechanism scales; the table stops at eleven so a person can read it.
+  of in-scope ISM controls across its systems; thirteen are shown for legibility.
+  The mechanism scales; the table stops at thirteen so a person can read it.
 - **The AI assumption is carried, not proved.** Meridian's AI workloads are
-  part of the boundary this example assumes; the matrix does not show them
-  because the eleven illustrative rows are the traditional controls. The
-  walkthrough (`09`) shows where the AI components, the ISM AI controls
-  (ism-2072, ism-2091) and the no-direct-anchor agentic concepts sit in the
-  OSCAL artifacts.
+  part of the boundary this example assumes; the matrix shows the two AI
+  controls (ism-2072, ism-2091) as ordinary rows because they are ordinary
+  ISM controls in the same catalog. The walkthrough (`09`) shows where the
+  AI components and the no-direct-anchor agentic concepts sit in the OSCAL
+  artifacts.
 
 ## What it is for
 

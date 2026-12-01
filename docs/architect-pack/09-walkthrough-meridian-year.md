@@ -411,6 +411,8 @@ System: System security plan for meridian-core.
 | ism-1784 | The incident response plan is exercised at least annually |
 | ism-1984 | Event logs are encrypted in transit using ASD-approved cryptography |
 | ism-2000 | The board seeks regular briefings on the organisation's cyber security posture |
+| ism-2072 | AI models are stored in a non-executable file format that does not allow arbitrary code execution |
+| ism-2091 | Resource limits are enforced for AI models |
 ```
 
 Three properties of this step matter for an architect setting up a working
@@ -575,6 +577,9 @@ id,title,classification,essential_eight,sector,regulators,mapped_frameworks
 ism-0009,Supplementary security controls are identified for each system,PROTECTED,ML2,finance,apra; asd,apra-cps234; essential-eight; pspf; soci-cirmp
 ism-0043,Systems have a cyber security incident response plan,PROTECTED,,finance,apra; asd,apra-cps234; pspf; soci-cirmp
 ism-0141,Service providers report cyber security incidents to a designated point of contact,PROTECTED,,finance,apra,apra-cps234; pspf; soci-cirmp
+... (rows 4-11 elided: ism-0718 through ism-2000 map to the same four frameworks)
+ism-2072,AI models are stored in a non-executable file format that does not allow arbitrary code execution,PROTECTED,,finance,apra; asd,apra-cps234; pspf; soci-cirmp
+ism-2091,Resource limits are enforced for AI models,PROTECTED,,finance,apra; asd,apra-cps234; pspf; soci-cirmp
 ```
 
 Read the row for `ism-1405` (centralised event logging): the ISM requires it,
@@ -583,6 +588,14 @@ the Essential Eight ML2 target includes centralised logging as a detection
 control, and SOCI's CIRMP and the PSPF both expect monitoring and detection
 evidence. One control, four obligations, one implementation, one piece of
 evidence. That is the payoff of the spine, made machine-readable.
+
+Now read the last two rows. The AI controls map to the same frameworks but
+carry no `essential_eight` tag, because they are not Essential Eight
+controls: the ISM requires non-executable AI model storage (ism-2072) and
+resource limits (ism-2091), APRA expects the ADI's AI assets to be covered
+by its security controls, SOCI and the PSPF expect the same protective
+posture. The overlay says what the props say; it does not invent an E8
+maturity for a control that has none.
 
 The mapping is illustrative, not regulator-verified. The rows are tagged by
 an analyst using the AU prop namespaces; an APRA or Home Affairs
@@ -721,14 +734,31 @@ oscal-cli matrix --irap --controls data/work/meridian-mutual-controls.json
 | ism-0718 | — | — | _(to complete)_ | _(to complete)_ |
 | ism-1405 | — | — | _(to complete)_ | _(to complete)_ |
 | ism-1507 | — | — | _(to complete)_ | _(to complete)_ |
+| ism-1508 | — | — | _(to complete)_ | _(to complete)_ |
+| ism-1634 | — | — | _(to complete)_ | _(to complete)_ |
+| ism-1784 | — | — | _(to complete)_ | _(to complete)_ |
+| ism-1984 | — | — | _(to complete)_ | _(to complete)_ |
+| ism-2000 | — | — | _(to complete)_ | _(to complete)_ |
+| ism-2072 | — | — | _(to complete)_ | _(to complete)_ |
+| ism-2091 | — | — | _(to complete)_ | _(to complete)_ |
 ```
 
-Note the honest boundary: because Meridian's adapted inventory
-(`--controls`) does not carry the ISM's `parts.statement` prose, the
-Statement column is blank here. When you point `--catalog` at the raw
-resolved baseline, the scaffold fills the real statement text ASD publishes
-(the flat inventory shape and the raw catalog shape are both accepted; the
-source determines how much prose is available):
+The AI rows (ism-2072, ism-2091) are in the scaffold for the same reason
+they are in the SSP: they are in the boundary. Their Statement cells are
+blank here because the adapted inventory does not carry the ISM's
+`parts.statement` prose, exactly like the other rows; point `--catalog` at
+the raw resolved baseline and the scaffold fills the real ASD statement
+text for the AI controls too. The scaffold describes what is in scope; it
+never asserts implementation, and the blank cells are the space where the
+system owner and the assessor record what "implemented" means for model
+storage and resource limits.
+
+The boundary note applies to every row, AI included: because Meridian's
+adapted inventory (`--controls`) does not carry the ISM's `parts.statement`
+prose, the Statement column is blank here. When you point `--catalog` at the
+raw resolved baseline, the scaffold fills the real statement text ASD
+publishes (the flat inventory shape and the raw catalog shape are both
+accepted; the source determines how much prose is available):
 
 ```bash
 oscal-cli matrix --irap --catalog testdata/ism-catalog-irap.json

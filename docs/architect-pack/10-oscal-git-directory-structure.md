@@ -168,6 +168,43 @@ This is trestle's layout, the repo's own de-facto split, and the
 version-scoped cache pattern the toolchain already uses — three expressions
 of the same idea at three scales.
 
+## Where AI sits in the tree
+
+An estate with a growing AI presence (the Meridian assumption) needs the
+same discipline, applied to components. The tree above already has the
+shelf: `component-definitions/` is where AI workloads live, and the rules
+that keep a catalog honest apply unchanged:
+
+- **One component definition per AI workload.** A fraud-detection model, a
+  customer assistant, a credit-decisioning model, an internal copilot: each
+  is its own component, carrying model version and lineage in its
+  characteristics. A model update is then a diff to one file, not a
+  rewrite of a blob.
+- **Agentic systems are capabilities, not monolithic files.** An agent
+  spans model, tools, memory and orchestration, so it is a capability over
+  several component definitions. The layout should make that visible:
+  `component-definitions/<system>/<agent>/` containing the model, the tool
+  and the memory components, so a change to one tool is a change to one
+  file in the tree.
+- **The AI RMF catalog is imported, not hand-built.** NIST ships the AI RMF
+  in OSCAL form; it belongs under `catalogs/` like the ISM does, versioned
+  and diffable, and framework updates land as a directory change. The
+  catalog does not need a special AI section; it needs a normal one.
+- **AI controls and no-anchor gaps are recorded in the same tree.** The ISM
+  AI controls (ism-2072, ism-2091) are ordinary controls and sit in the
+  same resolved baseline. Agentic concepts with no single ISM anchor are
+  recorded as props on the component (no direct anchor, empty control
+  mapping) rather than forced into a nearest-guess link, so the gap is a
+  named, reviewable fact in the same pull request that touches the model.
+- **The version and authoring splits apply to models as much as catalogs.**
+  A model component changes on a cadence of its own; the same
+  version-scoping and review discipline keeps model drift visible the way
+  catalog drift is.
+
+The layout does not give AI a separate section. That is the point: the
+spine treats the model the same way it treats the ledger, and the tree
+should too.
+
 ## The one governing rule
 
 **Decide the layout once, early, and document it in the repo README.** Every
