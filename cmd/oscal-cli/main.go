@@ -15,9 +15,13 @@
 //	map     --controls FILE --policy FILE [--format text|json|csv]      evaluate Rego overlay policy, render matrix w/ frameworks
 //	ssp     --controls FILE --system NAME [--title T] [--version V] [--profile HREF] [--components name=uuid,...]
 //	                                                                     emit an OSCAL System Security Plan from a control inventory
+//	ssp     --controls FILE --system NAME --component-def FILE [--capability NAME] [--format json|text]
+//	                                                                     compose the plan's system-components from an authored component-definition
 //	findings --controls FILE | --catalog FILE --system NAME --input wb.xlsx [--title T] [--version V] [--format json|text]
 //	                                                                     ingest a populated IRAP scaffold workbook -> OSCAL assessment-results
 //	components --register FILE --state FILE [--format text|json]         diff a governed component register against an IaC snapshot
+//	component-def --dir TREE [--provider NAME] [--format json|text]      author a component-definition per provider from a service-type tree
+//	component-def --manifest FILE [--format json|text]                   (compatibility) author from a flat manifest array
 //	fetch   --classification C [--essential-eight ML] [--version TAG] [--out DIR] [--base URL]
 //	                                                                     download a resolved ISM catalog
 //	validate --file FILE [--format text|json]                           structural conformance check
@@ -39,6 +43,7 @@ import (
 	"time"
 
 	"github.com/monch1962/oscal-cli/internal/ar"
+	"github.com/monch1962/oscal-cli/internal/componentdef"
 	"github.com/monch1962/oscal-cli/internal/components"
 	"github.com/monch1962/oscal-cli/internal/diff"
 	"github.com/monch1962/oscal-cli/internal/findingsxlsx"
@@ -73,6 +78,8 @@ func main() {
 		cmdFindings(os.Args[2:])
 	case "components":
 		cmdComponents(os.Args[2:])
+	case "component-def":
+		cmdComponentDef(os.Args[2:])
 	case "map":
 		cmdMap(os.Args[2:])
 	case "validate":
@@ -104,11 +111,17 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
   oscal-cli map      --controls FILE --policy FILE [--format text|json|csv]
    oscal-cli ssp      --controls FILE --system NAME [--title T] [--version V]
                        [--profile HREF] [--components name=uuid,...] [--format text|json]
+                       [--component-def FILE [--capability NAME]]
+                       emit an OSCAL System Security Plan; --component-def composes system-components from an authored component-definition
   oscal-cli findings --controls FILE | --catalog FILE --system NAME --input wb.xlsx
                        [--title T] [--version V] [--format json|text]
                        ingest a populated IRAP scaffold workbook -> OSCAL assessment-results
    oscal-cli components --register FILE --state FILE [--format text|json]
                        diff a governed component register against an IaC snapshot
+   oscal-cli component-def --dir TREE [--provider NAME] [--format json|text]
+                       author a component-definition per provider from a service-type tree
+   oscal-cli component-def --manifest FILE [--format json|text]
+                       (compatibility) author from a flat manifest array
    oscal-cli fetch   --classification C [--essential-eight ML] [--version TAG]
                       [--out DIR] [--base URL]
     oscal-cli validate --file FILE [--format text|json]
@@ -124,6 +137,7 @@ Verbs:
   ssp      emit an OSCAL System Security Plan from a control inventory
   findings ingest a populated IRAP scaffold workbook and emit an OSCAL assessment-results document
   components diff a governed component register against an IaC state snapshot (change signal only)
+  component-def author an OSCAL component-definition per provider from a service-type tree
   fetch    download a resolved ISM catalog from the ASD GitHub mirror
   validate structural conformance check on an OSCAL catalog or SSP
   legacy     normalize adapter rows -> accepted/review-queue by confidence;
@@ -386,6 +400,62 @@ func emitIRAPMatrix(catalog, controlsPath, format, out string) {
 	}
 }
 
+func cmdComponentDef(args []string) {
+	fs := flag.NewFlagSet("component-def", flag.ExitOnError)
+	dirP := fs.String("dir", "", "service-type JSON tree (one file per service, grouped by provider dir)")
+	providerP := fs.String("provider", "", "emit only this provider's component-definition (single doc)")
+	manifestP := fs.String("manifest", "", "flat per-service-type manifest JSON array (compatibility fallback)")
+	format := fs.String("format", "json", "output format: json | text")
+	fs.Parse(args)
+
+	require((*dirP != "") != (*manifestP != ""), fs) // exactly one of --dir / --manifest
+
+	if *manifestP != "" {
+		data, err := resolveInput(*manifestP)
+		if err != nil {
+			fatal(err)
+		}
+		var m componentdef.Manifest
+		if err := json.Unmarshal(data, &m); err != nil {
+			fatal(fmt.Errorf("parse manifest %s: %w", *manifestP, err))
+		}
+		emitComponentDef(componentdef.Build(m), *format)
+		return
+	}
+
+	tree, err := componentdef.BuildTree(*dirP)
+	if err != nil {
+		fatal(err)
+	}
+	if *providerP != "" {
+		for _, td := range tree {
+			if td.Provider == *providerP {
+				emitComponentDef(td.Document, *format)
+				return
+			}
+		}
+		fatal(fmt.Errorf("component-def: provider %q not found under %s", *providerP, *dirP))
+	}
+	// --dir without --provider: one {provider, component-definition} per provider
+	for _, td := range tree {
+		printJSON(componentdef.TreeDocJSON(td))
+	}
+}
+
+// emitComponentDef renders a component-definition in json or text and exits on
+// error, mirroring the other verbs' emit tails.
+func emitComponentDef(doc componentdef.Document, format string) {
+	if format == "text" {
+		var b strings.Builder
+		for _, c := range doc.ComponentDefinition.Components {
+			fmt.Fprintf(&b, "component %s (%s) supports: %s\n", c.Title, c.UUID, strings.Join(c.SupportedControls, ","))
+		}
+		fmt.Print(b.String())
+		return
+	}
+	printJSON(componentdef.DocumentJSON(doc))
+}
+
 func cmdSSP(args []string) {
 	fs := flag.NewFlagSet("ssp", flag.ExitOnError)
 	in := fs.String("controls", "", "path to controls JSON (a control array)")
@@ -394,6 +464,8 @@ func cmdSSP(args []string) {
 	version := fs.String("version", "", "plan version (default 1.0)")
 	profile := fs.String("profile", "", "href of the resolved baseline profile")
 	components := fs.String("components", "", "comma-separated named IT assets as name=uuid (e.g. db-01=uuid)")
+	componentDef := fs.String("component-def", "", "path to a component-definition to compose system-components from")
+	capability := fs.String("capability", "", "restrict --component-def components to this capability (optional)")
 	format := fs.String("format", "text", "output format: text | json")
 	fs.Parse(args)
 
@@ -405,6 +477,20 @@ func cmdSSP(args []string) {
 	comps, err := parseComponents(*components)
 	if err != nil {
 		fatal(err)
+	}
+	// --component-def composes the plan's components from an authored
+	// component-definition (mutually exclusive with --components). --capability
+	// filters that definition's components to one capability's members.
+	if *componentDef != "" {
+		require(*components == "", fs) // --components and --component-def are mutually exclusive
+		data, err := resolveInput(*componentDef)
+		if err != nil {
+			fatal(err)
+		}
+		comps, err = componentdef.ParseComponentsForCapability(data, *capability)
+		if err != nil {
+			fatal(err)
+		}
 	}
 	data, err := ssp.Build(controls, ssp.Options{
 		SystemID:   *system,

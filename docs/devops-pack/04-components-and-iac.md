@@ -120,7 +120,81 @@ function of the two inputs, running it in a nightly job yields a deterministic
 answer you can diff over time — and a change in that output is itself a signal
 worth triaging.
 
-**Takeaway:** `components` gives you the same "is reality in step with the
-record" check you apply to your code, applied to the compliance register. It
-never adopts a resource on its own; it surfaces the drift and leaves the
-governance decision to you. Chapter 8 runs it end to end.
+## Authoring the component definition
+
+The companion authoring step is `component-def`: instead of *detecting* drift,
+it produces the governed catalogue you diff against. It takes a directory tree
+of one small JSON per service, grouped by provider, and emits an OSCAL
+`component-definition` document per provider:
+
+```text
+data/services/
+  aws/aws-kms.json
+  aws/aws-s3.json
+  gcp/gcs.json
+```
+
+Each per-service file states the controls that service *supports* and an
+optional capability group that combines components to satisfy a set of controls:
+
+```json
+{ "name": "aws-kms", "type": "service",
+  "capability": "key-management", "controls": ["ism-1405", "ism-1634"] }
+```
+
+The verb either emits the full provider document, or one component-definition
+per provider when run without `--provider`:
+
+```bash
+oscal-cli component-def --dir data/services --provider aws --format json
+oscal-cli component-def --dir data/services --format json   # one per provider
+```
+
+And because the tree is the source of truth (everything is regenerated, never
+hand-edited), it is deterministic: the same tree always yields the same bytes,
+so the catalogue is diffable across revisions the way your code is. `--manifest
+FILE` is the flat-array compatibility fallback.
+
+The honest boundary carries over exactly: any `control-id` on a component is a
+statement that the component can *help* satisfy it — nothing asserts the
+assembled solution satisfies or is certified for it.
+
+```mermaid
+flowchart TD
+    subgraph S["Services"]
+        K["kms<br/>1405"]
+        S3["s3<br/>1984"]
+    end
+    CD["component"]
+    DEF["cdef"]
+    SSP["ssp --cd"]
+    PLAN["system-<br/>comps"]
+    K --> CD
+    S3 --> CD
+    CD --> DEF
+    DEF --> SSP
+    SSP --> PLAN
+```
+
+## Composing the plan from a definition
+
+The authoring side closes the loop with the plan: `ssp --component-def` seeds a
+system-security plan's `system-components` straight from an authored
+definition, so the catalogue you maintain is the same content that appears in
+the plan's boundary:
+
+```bash
+oscal-cli component-def --dir data/services --provider aws --format json | \
+  oscal-cli validate --file -        # the authored file is conformant
+oscal-cli ssp --controls data/work/meridian-mutual-controls.json \
+  --system meridian-core --profile "#ISM_PROTECTED" \
+  --component-def data/services/aws.json --format json
+```
+
+`--capability NAME` filters that to one capability's members; `--components`
+and `--component-def` are mutually exclusive. Each plan component carries a
+`capability` prop so the grouping's provenance stays visible.
+
+**Takeaway:** `component-def` + `ssp --component-def` make the service catalogue
+a *generated, verified, composable* asset rather than a hand-kept list. Chapter
+8 runs it end to end.

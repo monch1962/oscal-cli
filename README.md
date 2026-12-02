@@ -202,6 +202,26 @@ uuids are passed through verbatim (not validated), so linking an asset to a
 stable per-subject identity stays the author's job. A value with no `@` keeps
 the historical shape byte-identical.
 
+### Component definitions
+
+`component-def` authors an OSCAL component-definition per provider from a
+directory tree of per-service files, so a governed service catalogue is
+machine-manageable and diffable:
+
+```bash
+./bin/oscal-cli component-def --dir data/services --provider aws --format json |
+  ./bin/oscal-cli validate --file -        # validate the authored document end to end
+```
+
+The tree is one small JSON per cloud service, grouped by provider dir
+(`data/services/{aws,azure,gcp}/<service>.json`), each of the shape
+`{"name","type","capability","controls"[]}` (name defaults to the filename;
+everything else optional). `component-def --dir` emits one
+`component-definition` per provider, or the named provider with `--provider`.
+`--manifest FILE` is the flat-array compatibility fallback. Every component
+states which controls it *supports*; nothing asserts the assembled solution
+satisfies them.
+
 `fetch` downloads a resolved-profile catalog (classification or Essential Eight)
 from ASD's public mirror and caches it under `build/<version>/` (`build/` = latest):
 

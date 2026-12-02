@@ -316,3 +316,42 @@ func TestNonStringFieldValueFails(t *testing.T) {
 	}
 	t.Errorf("expected non-string-uuid problem, got %v", res.Problems)
 }
+
+const validComponentDef = `{
+  "component-definition": {
+    "uuid": "55555555-5555-4555-8555-555555555555",
+    "metadata": {"title": "Cloud Services", "version": "0.1.0"},
+    "components": [
+      {"uuid": "66666666-6666-4666-8666-666666666666", "type": "service", "title": "aws-kms"}
+    ]
+  }
+}`
+
+func TestValidComponentDefinitionPasses(t *testing.T) {
+	res := Validate([]byte(validComponentDef))
+	if !res.OK {
+		t.Fatalf("expected valid component-definition to pass, problems: %v", res.Problems)
+	}
+	if res.Kind != "component-definition" {
+		t.Errorf("kind = %q, want component-definition", res.Kind)
+	}
+}
+
+func TestComponentDefinitionRequiresComponents(t *testing.T) {
+	res := Validate([]byte(`{"component-definition": {"uuid": "55555555-5555-4555-8555-555555555555", "metadata": {"title": "C", "version": "1"}, "components": []}}`))
+	if res.OK {
+		t.Fatal("expected empty components array to fail")
+	}
+}
+
+func TestCatalogStillRejectedUnlessKnownKind(t *testing.T) {
+	// A non-component-definition root key must still be rejected (unknown),
+	// not accidentally accepted by the component-definition branch.
+	res := Validate([]byte(`{"widget": {"components": [{}]}}`))
+	if res.OK {
+		t.Fatal("expected unknown root widget to fail")
+	}
+	if res.Kind != "unknown" {
+		t.Errorf("kind = %q, want unknown", res.Kind)
+	}
+}

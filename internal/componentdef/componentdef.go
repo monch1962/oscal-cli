@@ -1,0 +1,249 @@
+// Package componentdef authors an OSCAL component-definition document.
+// BuildTree walks a provider directory tree of per-service files (primary);
+// Build accepts a flat manifest array (compatibility fallback). A component
+// states which controls it *supports*; nothing here asserts the assembled
+// solution satisfies them. Output is deterministic (stable UUIDs) so the file
+// can be diffed across revisions.
+package componentdef
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/monch1962/oscal-cli/internal/oscal"
+	"github.com/monch1962/oscal-cli/internal/ssp"
+)
+
+// ManifestControl is one service type the organisation governs. Every field
+// except Name is optional; Capability groups a component with others that
+// combine to satisfy controls no single one covers.
+type ManifestControl struct {
+	Name       string   `json:"name"`
+	Type       string   `json:"type,omitempty"`
+	Capability string   `json:"capability,omitempty"`
+	Controls   []string `json:"controls,omitempty"`
+}
+
+// Manifest is the flat input array of service types.
+type Manifest []ManifestControl
+
+// Document is the top-level OSCAL component-definition envelope.
+type Document struct {
+	ComponentDefinition ComponentDefinition `json:"component-definition"`
+}
+
+// ComponentDefinition narrows the OSCAL model to what this tool authors.
+type ComponentDefinition struct {
+	UUID         string       `json:"uuid"`
+	Metadata     Metadata     `json:"metadata"`
+	Components   []Component  `json:"components,omitempty"`
+	Capabilities []Capability `json:"capabilities,omitempty"`
+}
+
+// Metadata is the title/version block.
+type Metadata struct {
+	Title   string `json:"title"`
+	Version string `json:"version"`
+}
+
+// Component is one service type and the controls it supports.
+type Component struct {
+	UUID              string       `json:"uuid"`
+	Type              string       `json:"type"`
+	Title             string       `json:"title"`
+	Description       string       `json:"description"`
+	Props             []oscal.Prop `json:"props,omitempty"`
+	SupportedControls []string     `json:"controls,omitempty"`
+	Capabilities      []string     `json:"capabilities,omitempty"`
+}
+
+// Capability groups components that combine to satisfy controls.
+type Capability struct {
+	UUID                   string   `json:"uuid"`
+	Name                   string   `json:"name"`
+	Description            string   `json:"description"`
+	IncorporatedComponents []string `json:"incorporates-components,omitempty"`
+}
+
+// TreeDoc pairs a provider with the component-definition built from its tree.
+type TreeDoc struct {
+	Provider string
+	Document Document
+}
+
+// TreeDocJSON renders a TreeDoc as a single {provider, component-definition}
+// record for the JSONL output when --dir emits one record per provider.
+func TreeDocJSON(td TreeDoc) ([]byte, error) {
+	return json.MarshalIndent(map[string]any{
+		"provider":             td.Provider,
+		"component-definition": td.Document.ComponentDefinition,
+	}, "", "  ")
+}
+
+// DocumentJSON renders a component-definition document as indented JSON
+// (analogue of components.ResultJSON), for the CLI printer.
+func DocumentJSON(doc Document) ([]byte, error) {
+	return json.MarshalIndent(map[string]any{
+		"component-definition": doc.ComponentDefinition,
+	}, "", "  ")
+}
+
+// Build authors a component-definition document from a flat manifest. It is
+// deterministic: components and capabilities are ordered, controls within a
+// component are sorted, and UUIDs derive from the same sha256->v4 scheme the
+// SSP uses, so identical input yields identical bytes.
+func Build(m Manifest) Document {
+	sorted := append(Manifest(nil), m...)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Name < sorted[j].Name })
+
+	capNames := []string{}
+	components := make([]Component, 0, len(sorted))
+	for _, mc := range sorted {
+		controls := append([]string(nil), mc.Controls...)
+		sort.Strings(controls)
+		caps := []string{}
+		if mc.Capability != "" {
+			caps = []string{mc.Capability}
+		}
+		components = append(components, Component{
+			UUID:              uuidFrom("component", mc.Name, mc.Type, strings.Join(caps, ",")),
+			Type:              mc.Type,
+			Title:             mc.Name,
+			Description:       "Component service type.",
+			SupportedControls: controls,
+			Capabilities:      caps,
+		})
+		for _, c := range caps {
+			capNames = append(capNames, c)
+		}
+	}
+	sort.Strings(capNames)
+
+	capabilities := make([]Capability, 0)
+	for _, name := range capNames {
+		// incorporate every component that names this capability, sorted
+		members := []string{}
+		for _, c := range components {
+			if contains(c.Capabilities, name) {
+				members = append(members, c.UUID)
+			}
+		}
+		sort.Strings(members)
+		capabilities = append(capabilities, Capability{
+			UUID:                   uuidFrom("capability", name),
+			Name:                   name,
+			Description:            fmt.Sprintf("Combined capability %s.", name),
+			IncorporatedComponents: members,
+		})
+	}
+
+	return Document{
+		ComponentDefinition: ComponentDefinition{
+			UUID:         uuidFrom("cloud-services-component-definition", "0.1.0"),
+			Metadata:     Metadata{Title: "Cloud Services Component Definition", Version: "0.1.0"},
+			Components:   components,
+			Capabilities: capabilities,
+		},
+	}
+}
+
+func contains(xs []string, v string) bool {
+	// sort.SearchStrings returns the INSERTION POINT when v is absent (0 when
+	// v sorts before xs[0]), so "index < len" alone falsely reports a match for
+	// a value that belongs in the gap. Verify the element at that index equals v.
+	i := sort.SearchStrings(xs, v)
+	return i < len(xs) && xs[i] == v
+}
+
+// uuidFrom derives a stable, deterministic v4-format UUID from its parts, so
+// identical inputs get identical identifiers across runs (same derivation as
+// internal/ssp.uuidFrom).
+func uuidFrom(parts ...string) string {
+	sum := sha256.Sum256([]byte(strings.Join(parts, "|")))
+	b := sum[:16]
+	b[6] = (b[6] & 0x0f) | 0x40 // version 4
+	b[8] = (b[8] & 0x3f) | 0x80 // RFC 4122 variant
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
+
+// CapabilityComponents returns the uuids of the components that belong to the
+// named capability (via the incorporates-components references), so ssp can
+// filter a definition's components to one capability when composing a plan.
+func CapabilityComponents(doc Document, name string) []string {
+	for _, cap := range doc.ComponentDefinition.Capabilities {
+		if cap.Name == name {
+			return cap.IncorporatedComponents
+		}
+	}
+	return nil
+}
+
+// ParseComponentsForCapability flattens a component-definition into
+// []ssp.Component. When capability is empty, all components are returned;
+// otherwise only the members of that capability. It rejects a non
+// component-definition root.
+func ParseComponentsForCapability(data []byte, capability string) ([]ssp.Component, error) {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil, err
+	}
+	if raw["component-definition"] == nil {
+		return nil, fmt.Errorf("component-definition: document root is not %q", "component-definition")
+	}
+	d := Document{}
+	if err := json.Unmarshal(data, &d); err != nil {
+		return nil, err
+	}
+	comps, err := ParseComponents(data)
+	if err != nil {
+		return nil, err
+	}
+	if capability == "" {
+		return comps, nil
+	}
+	member := CapabilityComponents(d, capability)
+	if member == nil {
+		return nil, fmt.Errorf("component-definition: capability %q not found", capability)
+	}
+	filtered := make([]ssp.Component, 0, len(member))
+	for _, c := range comps {
+		for _, id := range member {
+			if c.UUID == id {
+				filtered = append(filtered, c)
+			}
+		}
+	}
+	return filtered, nil
+}
+
+// ParseComponents flattens a component-definition document into the
+// ssp.Component shape so ssp --component-def can compose a plan's components.
+func ParseComponents(data []byte) ([]ssp.Component, error) {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil, err
+	}
+	if raw["component-definition"] == nil {
+		return nil, fmt.Errorf("component-definition: document root is not %q", "component-definition")
+	}
+	d := Document{}
+	if err := json.Unmarshal(data, &d); err != nil {
+		return nil, err
+	}
+	out := make([]ssp.Component, 0, len(d.ComponentDefinition.Components))
+	for _, c := range d.ComponentDefinition.Components {
+		props := append([]oscal.Prop(nil), c.Props...)
+		if len(c.Capabilities) > 0 {
+			props = append(props, oscal.Prop{Name: "capability", Value: strings.Join(c.Capabilities, ",")})
+		}
+		out = append(out, ssp.Component{
+			UUID:  c.UUID,
+			Name:  c.Title,
+			Props: props,
+		})
+	}
+	return out, nil
+}

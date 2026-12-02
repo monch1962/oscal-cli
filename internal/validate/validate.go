@@ -45,10 +45,13 @@ func Validate(data []byte) Result {
 	case raw["system-security-plan"] != nil:
 		res.Kind = "system-security-plan"
 		validateSSP(raw["system-security-plan"], &res)
+	case raw["component-definition"] != nil:
+		res.Kind = "component-definition"
+		validateComponentDefinition(raw["component-definition"], &res)
 	default:
 		res.Kind = "unknown"
 		res.OK = false
-		res.Problems = append(res.Problems, "top-level object is not a known OSCAL document (need catalog or system-security-plan)")
+		res.Problems = append(res.Problems, "top-level object is not a known OSCAL document (need catalog, system-security-plan, or component-definition)")
 	}
 	return res
 }
@@ -174,6 +177,36 @@ func validateSSP(raw json.RawMessage, res *Result) {
 	for i, r := range reqs {
 		requireString(r, "control-id", fmt.Sprintf("implemented-requirements[%d].control-id", i), res)
 		requireString(r, "description", fmt.Sprintf("implemented-requirements[%d].description", i), res)
+	}
+}
+
+func validateComponentDefinition(raw json.RawMessage, res *Result) {
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		fail(res, "component-definition is not an object")
+		return
+	}
+	requireString(obj, "uuid", "component-definition.uuid", res)
+	requireMetadata(obj, "metadata", "component-definition.metadata", res)
+
+	compsRaw, ok := obj["components"]
+	if !ok {
+		fail(res, "component-definition.components is missing")
+		return
+	}
+	var comps []map[string]json.RawMessage
+	if err := json.Unmarshal(compsRaw, &comps); err != nil {
+		fail(res, "component-definition.components is not an array")
+		return
+	}
+	if len(comps) == 0 {
+		fail(res, "component-definition.components is empty")
+		return
+	}
+	for i, c := range comps {
+		path := fmt.Sprintf("components[%d]", i)
+		requireString(c, "uuid", "component-definition."+path+".uuid", res)
+		requireString(c, "title", "component-definition."+path+".title", res)
 	}
 }
 
