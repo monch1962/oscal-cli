@@ -416,3 +416,52 @@ func TestAssessmentResultsEmptyResultsFails(t *testing.T) {
 	}
 	t.Errorf("expected empty-results problem, got %v", res.Problems)
 }
+
+// TestValidateAcceptsDocumentArray pins the framing component-def --dir emits
+// for a provider tree: one JSON array carrying one document per provider.
+// validate used to reject the container as "document is not valid JSON", so the
+// tool could not check a document it had just authored.
+func TestValidateAcceptsDocumentArray(t *testing.T) {
+	doc := func(uuid, comp string) string {
+		return `{"component-definition":{"uuid":"` + uuid + `","metadata":{"title":"t","version":"1"},` +
+			`"components":[{"uuid":"` + comp + `","title":"` + comp + `"}]}}`
+	}
+	arr := "[" + doc("d1", "aws-kms") + "," + doc("d2", "gcs") + "]"
+
+	res := Validate([]byte(arr))
+	if !res.OK {
+		t.Fatalf("valid document array reported problems: %v", res.Problems)
+	}
+	if res.Kind != "component-definition" {
+		t.Errorf("kind = %q, want component-definition", res.Kind)
+	}
+}
+
+// TestValidateArrayReportsPerDocumentProblems keeps the aggregate honest: one
+// bad document fails the array, and the problem says which one.
+func TestValidateArrayReportsPerDocumentProblems(t *testing.T) {
+	good := `{"component-definition":{"uuid":"d1","metadata":{"title":"t","version":"1"},"components":[{"uuid":"c1","title":"c1"}]}}`
+	bad := `{"component-definition":{"metadata":{"title":"t","version":"1"},"components":[{"uuid":"c2","title":"c2"}]}}`
+
+	res := Validate([]byte("[" + good + "," + bad + "]"))
+	if res.OK {
+		t.Fatal("array with one invalid document reported ok")
+	}
+	found := false
+	for _, p := range res.Problems {
+		if strings.Contains(p, "document[1]") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("problems do not name the offending document: %v", res.Problems)
+	}
+}
+
+// TestValidateEmptyArrayIsAnError keeps a framing mistake visible rather than
+// trivially conformant.
+func TestValidateEmptyArrayIsAnError(t *testing.T) {
+	if res := Validate([]byte("[]")); res.OK {
+		t.Error("empty document array reported ok")
+	}
+}

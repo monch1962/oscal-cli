@@ -234,7 +234,8 @@ as a single JSON array, or just the named provider with `--provider`;
 `--format jsonl` gives one record per line. `--manifest FILE` is the flat-array
 compatibility fallback. A service's controls become OSCAL
 `control-implementations` / `implemented-requirements`, so the document is
-readable by `assess` and `ssp --component-def`. Every component states which
+readable by `validate`, `assess` and `ssp --component-def` (all three accept a
+single document or the array). Every component states which
 controls it *supports*; nothing asserts the assembled solution satisfies them.
 
 `assess` turns a component-definition into an assessor scaffold workbook: it

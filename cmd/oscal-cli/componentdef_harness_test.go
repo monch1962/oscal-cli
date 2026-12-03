@@ -486,3 +486,26 @@ func TestComponentDefMissingSourceIsAnError(t *testing.T) {
 		t.Errorf("error does not point at the missing source:\n%s", se)
 	}
 }
+
+// TestComponentDefDirPipesIntoValidate closes the authoring loop for a whole
+// tree: validate checks every document in the array --dir emits, so the
+// multi-provider emission can be gated in CI without splitting it per provider.
+func TestComponentDefDirPipesIntoValidate(t *testing.T) {
+	root := t.TempDir()
+	writeMount(t, root, "aws/aws-kms.json",
+		`{"name":"aws-kms","type":"service","controls":["ism-1405"],"source":"https://example.gov/ism-catalog.json"}`)
+	writeMount(t, root, "gcp/gcs.json",
+		`{"name":"gcs","type":"service","controls":["ism-1984"],"source":"https://example.gov/ism-catalog.json"}`)
+
+	so, se, code := run(t, []string{"component-def", "--dir", root}, "")
+	if code != 0 {
+		t.Fatalf("component-def exit = %d, want 0: %s", code, se)
+	}
+	out, errOut, code := run(t, []string{"validate", "--file", "-"}, so)
+	if code != 0 {
+		t.Fatalf("validate exit = %d, want 0: %s", code, errOut)
+	}
+	if !strings.Contains(out, "conformant component-definition") {
+		t.Errorf("validate output missing the conformance line:\n%s", out)
+	}
+}

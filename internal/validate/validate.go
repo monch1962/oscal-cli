@@ -10,9 +10,11 @@
 package validate
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/monch1962/oscal-cli/internal/ingest"
 )
@@ -29,11 +31,20 @@ type Result struct {
 // result is deterministic: identical inputs always yield identical problem
 // text, so the check is safe to run in CI and to diff across runs.
 func Validate(data []byte) Result {
+	// The first non-space byte decides the framing: an array is the
+	// multi-document emission component-def --dir produces for a provider tree,
+	// so validate checks every document in it rather than rejecting the
+	// container as "not valid JSON".
+	if trimmed := bytes.TrimSpace(data); len(trimmed) > 0 && trimmed[0] == '[' {
+		return validateArray(trimmed)
+	}
+
 	res := Result{OK: true, Problems: []string{}}
 
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal(data, &raw); err != nil {
 		res.OK = false
+		res.Kind = "unknown"
 		res.Problems = append(res.Problems, "document is not valid JSON")
 		return res
 	}
@@ -57,6 +68,39 @@ func Validate(data []byte) Result {
 		res.OK = false
 		res.Problems = append(res.Problems, "top-level object is not a known OSCAL document (need catalog, system-security-plan, component-definition, or assessment-results)")
 	}
+	return res
+}
+
+// validateArray checks each document in a JSON array of OSCAL documents and
+// aggregates the verdict. Problems are prefixed with the document index so a
+// reader can find the offender; the kind is the single shared kind when the
+// array is homogeneous, and "multiple" when it is not.
+func validateArray(data []byte) Result {
+	var raws []json.RawMessage
+	if err := json.Unmarshal(data, &raws); err != nil {
+		return Result{Kind: "unknown", OK: false, Problems: []string{"document is not valid JSON"}}
+	}
+	if len(raws) == 0 {
+		return Result{Kind: "unknown", OK: false, Problems: []string{"document array is empty"}}
+	}
+	res := Result{OK: true, Problems: []string{}}
+	kinds := map[string]bool{}
+	for i, raw := range raws {
+		r := Validate(raw)
+		kinds[r.Kind] = true
+		for _, p := range r.Problems {
+			res.Problems = append(res.Problems, fmt.Sprintf("document[%d]: %s", i, p))
+		}
+		if !r.OK {
+			res.OK = false
+		}
+	}
+	ks := make([]string, 0, len(kinds))
+	for k := range kinds {
+		ks = append(ks, k)
+	}
+	sort.Strings(ks)
+	res.Kind = strings.Join(ks, "+")
 	return res
 }
 
