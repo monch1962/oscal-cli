@@ -263,9 +263,13 @@ func TestSSPComponentsFlagEmitsSystemComponents(t *testing.T) {
 		t.Fatalf("ssp json not valid: %v\n%s", err, so)
 	}
 	got := doc.SystemSecurityPlan.SystemImplementation.Components
-	if len(got) != 2 {
-		t.Fatalf("system-components len = %d, want 2", len(got))
+	if len(got) != 3 {
+		t.Fatalf("components len = %d, want 3 (the system plus the two named assets)", len(got))
 	}
+	if got[0].Type != "this-system" {
+		t.Errorf("component[0] type = %q, want this-system", got[0].Type)
+	}
+	got = got[1:]
 	want := map[string]string{
 		"core-bank-db": "c1f0e0b0-0000-4000-8000-000000000001",
 		"api-gateway":  "c1f0e0b0-0000-4000-8000-000000000002",

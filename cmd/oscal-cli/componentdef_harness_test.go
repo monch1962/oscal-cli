@@ -125,10 +125,13 @@ func TestSSPComponentDefIngestSeedsSystemComponents(t *testing.T) {
 	if err := json.Unmarshal([]byte(sspOut), &doc); err != nil {
 		t.Fatalf("ssp json not valid: %v\n%s", err, sspOut)
 	}
+	// The system itself is always a component (OSCAL requires one per
+	// implemented-requirement), then the definition's components.
 	got := doc.SystemSecurityPlan.SystemImplementation.Components
-	if len(got) != 2 {
-		t.Fatalf("system-components len = %d, want 2", len(got))
+	if len(got) != 3 {
+		t.Fatalf("components len = %d, want 3 (system + two from the definition)", len(got))
 	}
+	got = got[1:]
 	if got[0].Title != "aws-kms" || got[0].UUID == "" {
 		t.Errorf("component[0] = title %q uuid %q, want aws-kms with a uuid", got[0].Title, got[0].UUID)
 	}
@@ -395,8 +398,8 @@ func TestComponentDefArrayIsAcceptedByItsConsumers(t *testing.T) {
 	if err := json.Unmarshal([]byte(sspOut), &sspDoc); err != nil {
 		t.Fatalf("ssp json not parseable: %v", err)
 	}
-	if got := len(sspDoc.SystemSecurityPlan.SystemImplementation.Components); got != 2 {
-		t.Errorf("ssp system-components = %d, want 2 (one per document)", got)
+	if got := len(sspDoc.SystemSecurityPlan.SystemImplementation.Components); got != 3 {
+		t.Errorf("ssp components = %d, want 3 (the system plus one per document)", got)
 	}
 }
 

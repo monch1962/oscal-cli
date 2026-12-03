@@ -119,12 +119,29 @@ type ControlImplementation struct {
 
 // ImplementedRequirement ties a control ID to a response. OSCAL defines no
 // description here — the control's own text belongs in remarks, and the
-// response itself in statements/by-components.
+// response itself in by-components, which the model requires at least one of.
 type ImplementedRequirement struct {
-	UUID      string       `json:"uuid"`
-	ControlID string       `json:"control-id"`
-	Remarks   string       `json:"remarks,omitempty"`
-	Props     []oscal.Prop `json:"props,omitempty"`
+	UUID         string        `json:"uuid"`
+	ControlID    string        `json:"control-id"`
+	Remarks      string        `json:"remarks,omitempty"`
+	Props        []oscal.Prop  `json:"props,omitempty"`
+	ByComponents []ByComponent `json:"by-components"`
+}
+
+// ByComponent records which component the requirement is implemented by. This
+// plan binds every requirement to the system itself: the toolchain knows the
+// control list, not which asset carries which control, and guessing would be an
+// unsupported claim. Per-asset binding is a deliberate next step.
+type ByComponent struct {
+	ComponentUUID        string               `json:"component-uuid"`
+	UUID                 string               `json:"uuid"`
+	Description          string               `json:"description"`
+	ImplementationStatus ImplementationStatus `json:"implementation-status"`
+}
+
+// ImplementationStatus is the model's per-component status block.
+type ImplementationStatus struct {
+	State string `json:"state"`
 }
 
 // Options are the caller-supplied identity fields for the plan.
@@ -178,21 +195,34 @@ func Build(controls []oscal.Control, o Options) ([]byte, error) {
 			ControlID: c.ID,
 			Remarks:   c.Title,
 			Props:     props,
+			ByComponents: []ByComponent{{
+				ComponentUUID: uuidFrom("component", "this-system", o.SystemID),
+				UUID:          uuidFrom("by-component", o.SystemID, c.ID),
+				// Required by the model. It states what this document does, not
+				// what the system does: the toolchain has no implementation prose.
+				Description:          "Recorded against the system; this plan does not characterise how the control is implemented.",
+				ImplementationStatus: ImplementationStatus{State: "planned"},
+			}},
 		})
 	}
 
-	comps := make([]Component, len(o.Components))
-	copy(comps, o.Components)
-	if len(comps) == 0 {
-		// OSCAL requires at least one component. The system itself is the honest
-		// minimum: this plan describes a boundary, not an empty set of assets.
-		comps = []Component{{
-			UUID:        uuidFrom("component", "this-system", o.SystemID),
-			Type:        "this-system",
-			Title:       o.SystemID,
-			Description: desc,
-			Status:      ComponentStatus{State: "under-development"},
-		}}
+	// The system is always a component: OSCAL requires at least one, and every
+	// implemented-requirement has to name the component that implements it. The
+	// toolchain knows the control list, not which asset carries which control, so
+	// the honest binding is the system itself.
+	systemComponent := Component{
+		UUID:        uuidFrom("component", "this-system", o.SystemID),
+		Type:        "this-system",
+		Title:       o.SystemID,
+		Description: desc,
+		Status:      ComponentStatus{State: "under-development"},
+	}
+	comps := []Component{systemComponent}
+	for _, c := range o.Components {
+		if c.UUID == systemComponent.UUID {
+			continue
+		}
+		comps = append(comps, c)
 	}
 	for i := range comps {
 		if comps[i].Type == "" {
@@ -228,10 +258,6 @@ func Build(controls []oscal.Control, o Options) ([]byte, error) {
 						UUID:        uuidFrom("information-type", o.SystemID),
 						Title:       fmt.Sprintf("%s information", o.SystemID),
 						Description: fmt.Sprintf("Information processed by %s. This toolchain does not characterise information types; record them here.", o.SystemID),
-						Props: []oscal.Prop{{
-							Name:  "characterisation",
-							Value: "not-recorded",
-						}},
 					}},
 				},
 				Status:                ComponentStatus{State: "under-development"},

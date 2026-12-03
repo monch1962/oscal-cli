@@ -102,10 +102,16 @@ func TestSystemComponentsEmitNamedAssets(t *testing.T) {
 	if err := json.Unmarshal(got, &d); err != nil {
 		t.Fatalf("output is not valid JSON: %v", err)
 	}
+	// The system itself is always a component (every implemented-requirement must
+	// name one), then the named assets the caller supplied.
 	gotComps := d.SystemSecurityPlan.SystemImplementation.Components
-	if len(gotComps) != 2 {
-		t.Fatalf("components len = %d, want 2", len(gotComps))
+	if len(gotComps) != 3 {
+		t.Fatalf("components len = %d, want 3 (system + 2 assets)", len(gotComps))
 	}
+	if gotComps[0].Type != "this-system" {
+		t.Errorf("component[0] type = %q, want this-system", gotComps[0].Type)
+	}
+	gotComps = gotComps[1:]
 	want := map[string]string{
 		"core-bank-db": "c1f0e0b0-0000-4000-8000-000000000001",
 		"api-gateway":  "c1f0e0b0-0000-4000-8000-000000000002",

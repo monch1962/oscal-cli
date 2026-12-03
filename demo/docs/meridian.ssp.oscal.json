@@ -23,13 +23,7 @@
           {
             "uuid": "0f52776c-b758-45a5-adcb-872b285fbdd8",
             "title": "meridian information",
-            "description": "Information processed by meridian. This toolchain does not characterise information types; record them here.",
-            "props": [
-              {
-                "name": "characterisation",
-                "value": "not-recorded"
-              }
-            ]
+            "description": "Information processed by meridian. This toolchain does not characterise information types; record them here."
           }
         ]
       },
@@ -63,20 +57,34 @@
           "remarks": "Supplementary security controls are identified for each system",
           "props": [
             {
-              "name": "au:classification",
+              "name": "classification",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "PROTECTED"
             },
             {
-              "name": "au:essential-eight",
+              "name": "essential-eight",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "ML2"
             },
             {
-              "name": "au:sector",
+              "name": "sector",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "finance"
             },
             {
-              "name": "au:regulator",
+              "name": "regulator",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "asd, apra"
+            }
+          ],
+          "by-components": [
+            {
+              "component-uuid": "451d0130-6b7c-4bdc-bec1-b190b96dea63",
+              "uuid": "8f512817-9ea5-412e-9bcf-18e0315352af",
+              "description": "Recorded against the system; this plan does not characterise how the control is implemented.",
+              "implementation-status": {
+                "state": "planned"
+              }
             }
           ]
         },
@@ -86,20 +94,33 @@
           "remarks": "Systems have a cyber security incident response plan",
           "props": [
             {
-              "name": "au:classification",
+              "name": "classification",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "PROTECTED"
             },
             {
-              "name": "au:sector",
+              "name": "sector",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "finance"
             },
             {
-              "name": "au:regulator",
+              "name": "regulator",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "asd, apra"
             },
             {
               "name": "cirmp:applicable",
               "value": "enhanced"
+            }
+          ],
+          "by-components": [
+            {
+              "component-uuid": "451d0130-6b7c-4bdc-bec1-b190b96dea63",
+              "uuid": "3bc2ba8d-7cec-4cf4-867d-921f1d7ce1e2",
+              "description": "Recorded against the system; this plan does not characterise how the control is implemented.",
+              "implementation-status": {
+                "state": "planned"
+              }
             }
           ]
         },
@@ -109,20 +130,33 @@
           "remarks": "Service providers report cyber security incidents to a designated point of contact",
           "props": [
             {
-              "name": "au:classification",
+              "name": "classification",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "PROTECTED"
             },
             {
-              "name": "au:sector",
+              "name": "sector",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "finance"
             },
             {
-              "name": "au:regulator",
+              "name": "regulator",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "apra"
             },
             {
               "name": "cirmp:applicable",
               "value": "enhanced"
+            }
+          ],
+          "by-components": [
+            {
+              "component-uuid": "451d0130-6b7c-4bdc-bec1-b190b96dea63",
+              "uuid": "c5761d89-f3a2-4beb-becc-59e486f00d33",
+              "description": "Recorded against the system; this plan does not characterise how the control is implemented.",
+              "implementation-status": {
+                "state": "planned"
+              }
             }
           ]
         },
@@ -132,20 +166,33 @@
           "remarks": "The CISO regularly reports directly to the board on cyber security matters",
           "props": [
             {
-              "name": "au:classification",
+              "name": "classification",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "PROTECTED"
             },
             {
-              "name": "au:sector",
+              "name": "sector",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "finance"
             },
             {
-              "name": "au:regulator",
+              "name": "regulator",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "asd, apra"
             },
             {
               "name": "cirmp:applicable",
               "value": "enhanced"
+            }
+          ],
+          "by-components": [
+            {
+              "component-uuid": "451d0130-6b7c-4bdc-bec1-b190b96dea63",
+              "uuid": "148450e1-0215-4686-9922-87ee7203064f",
+              "description": "Recorded against the system; this plan does not characterise how the control is implemented.",
+              "implementation-status": {
+                "state": "planned"
+              }
             }
           ]
         },
@@ -155,20 +202,34 @@
           "remarks": "A centralised event logging facility is implemented",
           "props": [
             {
-              "name": "au:classification",
+              "name": "classification",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "PROTECTED"
             },
             {
-              "name": "au:essential-eight",
+              "name": "essential-eight",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "ML2"
             },
             {
-              "name": "au:sector",
+              "name": "sector",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "finance"
             },
             {
-              "name": "au:regulator",
+              "name": "regulator",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "asd, apra"
+            }
+          ],
+          "by-components": [
+            {
+              "component-uuid": "451d0130-6b7c-4bdc-bec1-b190b96dea63",
+              "uuid": "0b3f0cdf-2e07-468b-8842-f2e0ef59c540",
+              "description": "Recorded against the system; this plan does not characterise how the control is implemented.",
+              "implementation-status": {
+                "state": "planned"
+              }
             }
           ]
         },
@@ -178,20 +239,34 @@
           "remarks": "Requests for privileged access are validated when first requested",
           "props": [
             {
-              "name": "au:classification",
+              "name": "classification",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "PROTECTED"
             },
             {
-              "name": "au:essential-eight",
+              "name": "essential-eight",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "ML2"
             },
             {
-              "name": "au:sector",
+              "name": "sector",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "finance"
             },
             {
-              "name": "au:regulator",
+              "name": "regulator",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "asd, apra"
+            }
+          ],
+          "by-components": [
+            {
+              "component-uuid": "451d0130-6b7c-4bdc-bec1-b190b96dea63",
+              "uuid": "694232cc-7f7f-49ae-98a2-25458392990f",
+              "description": "Recorded against the system; this plan does not characterise how the control is implemented.",
+              "implementation-status": {
+                "state": "planned"
+              }
             }
           ]
         },
@@ -201,20 +276,34 @@
           "remarks": "Privileged access is limited to only what is required for duties",
           "props": [
             {
-              "name": "au:classification",
+              "name": "classification",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "PROTECTED"
             },
             {
-              "name": "au:essential-eight",
+              "name": "essential-eight",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "ML2"
             },
             {
-              "name": "au:sector",
+              "name": "sector",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "finance"
             },
             {
-              "name": "au:regulator",
+              "name": "regulator",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "asd, apra"
+            }
+          ],
+          "by-components": [
+            {
+              "component-uuid": "451d0130-6b7c-4bdc-bec1-b190b96dea63",
+              "uuid": "195d90bb-0dc4-4c0f-9f88-474c08e34e38",
+              "description": "Recorded against the system; this plan does not characterise how the control is implemented.",
+              "implementation-status": {
+                "state": "planned"
+              }
             }
           ]
         },
@@ -224,20 +313,34 @@
           "remarks": "Security controls are selected and tailored for each system",
           "props": [
             {
-              "name": "au:classification",
+              "name": "classification",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "PROTECTED"
             },
             {
-              "name": "au:essential-eight",
+              "name": "essential-eight",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "ML2"
             },
             {
-              "name": "au:sector",
+              "name": "sector",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "finance"
             },
             {
-              "name": "au:regulator",
+              "name": "regulator",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "asd, apra"
+            }
+          ],
+          "by-components": [
+            {
+              "component-uuid": "451d0130-6b7c-4bdc-bec1-b190b96dea63",
+              "uuid": "c1b16e89-336b-4ad6-acb0-c6ea9755ee24",
+              "description": "Recorded against the system; this plan does not characterise how the control is implemented.",
+              "implementation-status": {
+                "state": "planned"
+              }
             }
           ]
         },
@@ -247,20 +350,33 @@
           "remarks": "The incident response plan is exercised at least annually",
           "props": [
             {
-              "name": "au:classification",
+              "name": "classification",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "PROTECTED"
             },
             {
-              "name": "au:sector",
+              "name": "sector",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "finance"
             },
             {
-              "name": "au:regulator",
+              "name": "regulator",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "asd, apra"
             },
             {
               "name": "cirmp:applicable",
               "value": "enhanced"
+            }
+          ],
+          "by-components": [
+            {
+              "component-uuid": "451d0130-6b7c-4bdc-bec1-b190b96dea63",
+              "uuid": "23db693b-6ad5-485c-a796-75090237f840",
+              "description": "Recorded against the system; this plan does not characterise how the control is implemented.",
+              "implementation-status": {
+                "state": "planned"
+              }
             }
           ]
         },
@@ -270,20 +386,34 @@
           "remarks": "Event logs are encrypted in transit using ASD-approved cryptography",
           "props": [
             {
-              "name": "au:classification",
+              "name": "classification",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "PROTECTED"
             },
             {
-              "name": "au:essential-eight",
+              "name": "essential-eight",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "ML2"
             },
             {
-              "name": "au:sector",
+              "name": "sector",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "finance"
             },
             {
-              "name": "au:regulator",
+              "name": "regulator",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "asd, apra"
+            }
+          ],
+          "by-components": [
+            {
+              "component-uuid": "451d0130-6b7c-4bdc-bec1-b190b96dea63",
+              "uuid": "cbb37ded-b812-496d-a9a5-b714ee550436",
+              "description": "Recorded against the system; this plan does not characterise how the control is implemented.",
+              "implementation-status": {
+                "state": "planned"
+              }
             }
           ]
         },
@@ -293,20 +423,33 @@
           "remarks": "The board seeks regular briefings on the organisation's cyber security posture",
           "props": [
             {
-              "name": "au:classification",
+              "name": "classification",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "PROTECTED"
             },
             {
-              "name": "au:sector",
+              "name": "sector",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "finance"
             },
             {
-              "name": "au:regulator",
+              "name": "regulator",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "asd, apra"
             },
             {
               "name": "cirmp:applicable",
               "value": "enhanced"
+            }
+          ],
+          "by-components": [
+            {
+              "component-uuid": "451d0130-6b7c-4bdc-bec1-b190b96dea63",
+              "uuid": "fc3f264d-ca83-41a6-a272-87958f2f7d6d",
+              "description": "Recorded against the system; this plan does not characterise how the control is implemented.",
+              "implementation-status": {
+                "state": "planned"
+              }
             }
           ]
         },
@@ -316,16 +459,29 @@
           "remarks": "AI models are stored in a non-executable file format that does not allow arbitrary code execution",
           "props": [
             {
-              "name": "au:classification",
+              "name": "classification",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "PROTECTED"
             },
             {
-              "name": "au:sector",
+              "name": "sector",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "finance"
             },
             {
-              "name": "au:regulator",
+              "name": "regulator",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "asd, apra"
+            }
+          ],
+          "by-components": [
+            {
+              "component-uuid": "451d0130-6b7c-4bdc-bec1-b190b96dea63",
+              "uuid": "2affcc24-6a4a-475d-a1c1-b352de0ef600",
+              "description": "Recorded against the system; this plan does not characterise how the control is implemented.",
+              "implementation-status": {
+                "state": "planned"
+              }
             }
           ]
         },
@@ -335,16 +491,29 @@
           "remarks": "Resource limits are enforced for AI models",
           "props": [
             {
-              "name": "au:classification",
+              "name": "classification",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "PROTECTED"
             },
             {
-              "name": "au:sector",
+              "name": "sector",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "finance"
             },
             {
-              "name": "au:regulator",
+              "name": "regulator",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
               "value": "asd, apra"
+            }
+          ],
+          "by-components": [
+            {
+              "component-uuid": "451d0130-6b7c-4bdc-bec1-b190b96dea63",
+              "uuid": "5d91ba58-1fa3-446b-87d4-d602b08be7bc",
+              "description": "Recorded against the system; this plan does not characterise how the control is implemented.",
+              "implementation-status": {
+                "state": "planned"
+              }
             }
           ]
         }
