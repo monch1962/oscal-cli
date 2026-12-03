@@ -45,7 +45,7 @@ func TestComponentDefDirEmitsProviderDocs(t *testing.T) {
 	}
 }
 
-func TestComponentDefDirWithoutProviderEmitsJSONL(t *testing.T) {
+func TestComponentDefDirWithoutProviderEmitsEveryProvider(t *testing.T) {
 	root := t.TempDir()
 	writeMount(t, root, "aws/aws-kms.json", `{"name":"aws-kms","type":"service","controls":["ism-1405"]}`)
 	writeMount(t, root, "gcp/gcs.json", `{"name":"gcs","type":"service","controls":["ism-1984"]}`)
@@ -54,8 +54,16 @@ func TestComponentDefDirWithoutProviderEmitsJSONL(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("component-def exit = %d, want 0: %s", code, se)
 	}
-	if !strings.Contains(so, `"provider": "aws"`) || !strings.Contains(so, `"provider": "gcp"`) {
-		t.Errorf("expected one record per provider (aws and gcp), got: %s", so[:400])
+	// The default framing is one array document, so a consumer can unmarshal it
+	// (the streaming form is --format jsonl, tested separately).
+	var docs []struct {
+		Provider string `json:"provider"`
+	}
+	if err := json.Unmarshal([]byte(so), &docs); err != nil {
+		t.Fatalf("expected one JSON array of provider records: %v\n%s", err, so)
+	}
+	if len(docs) != 2 {
+		t.Fatalf("provider records = %d, want 2 (aws + gcp): %s", len(docs), so)
 	}
 }
 
@@ -268,5 +276,125 @@ func TestSSPComponentDefAndComponentsMutuallyExclusive(t *testing.T) {
 	}, `{"component-definition":{"metadata":{"title":"C","version":"1"},"components":[]}}`)
 	if code == 0 {
 		t.Fatalf("expected non-zero exit for --components + --component-def, got 0: %s", out)
+	}
+}
+
+// TestComponentDefDirJSONIsOneDocument pins the meaning of --format json: one
+// document. --dir without --provider used to concatenate one pretty-printed
+// object per provider, which json.Unmarshal rejects ("invalid character '{'
+// after top-level value"), so no consumer — including this repo's own
+// documented pipeline — could read the output.
+func TestComponentDefDirJSONIsOneDocument(t *testing.T) {
+	root := t.TempDir()
+	writeMount(t, root, "aws/aws-kms.json", `{"name":"aws-kms","type":"service","controls":["ism-1405"]}`)
+	writeMount(t, root, "gcp/gcs.json", `{"name":"gcs","type":"service","controls":["ism-1984"]}`)
+
+	so, se, code := run(t, []string{"component-def", "--dir", root}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0: %s", code, se)
+	}
+	var docs []struct {
+		Provider string `json:"provider"`
+	}
+	if err := json.Unmarshal([]byte(so), &docs); err != nil {
+		t.Fatalf("--dir output is not a single JSON document: %v\n%s", err, so)
+	}
+	if len(docs) != 2 || docs[0].Provider != "aws" || docs[1].Provider != "gcp" {
+		t.Errorf("docs = %+v, want aws then gcp", docs)
+	}
+}
+
+// TestComponentDefDirJSONLStreamsPerProvider keeps the streaming framing
+// available under its own name, so a caller who wants a record per line does
+// not have to ask for "json" and parse carefully.
+func TestComponentDefDirJSONLStreamsPerProvider(t *testing.T) {
+	root := t.TempDir()
+	writeMount(t, root, "aws/aws-kms.json", `{"name":"aws-kms","type":"service"}`)
+	writeMount(t, root, "gcp/gcs.json", `{"name":"gcs","type":"service"}`)
+
+	so, se, code := run(t, []string{"component-def", "--dir", root, "--format", "jsonl"}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0: %s", code, se)
+	}
+	lines := strings.Split(strings.TrimRight(so, "\n"), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("jsonl lines = %d, want 2:\n%s", len(lines), so)
+	}
+	for i, line := range lines {
+		var doc map[string]any
+		if err := json.Unmarshal([]byte(line), &doc); err != nil {
+			t.Errorf("line %d is not JSON: %v (%q)", i+1, err, line)
+		}
+	}
+}
+
+// TestComponentDefDirTextIsText pins the other half of the same bug: --dir
+// ignored --format entirely and printed JSON even when text was requested.
+func TestComponentDefDirTextIsText(t *testing.T) {
+	root := t.TempDir()
+	writeMount(t, root, "gcp/gcs.json", `{"name":"gcs","type":"service"}`)
+
+	so, se, code := run(t, []string{"component-def", "--dir", root, "--format", "text"}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0: %s", code, se)
+	}
+	if !strings.Contains(so, "component gcs") {
+		t.Errorf("text output missing the component line:\n%s", so)
+	}
+	if strings.HasPrefix(strings.TrimSpace(so), "{") {
+		t.Errorf("text format returned JSON:\n%s", so)
+	}
+}
+
+// TestComponentDefArrayIsAcceptedByItsConsumers closes the documented pipeline:
+// component-def --dir emits an array, and assess / ssp must read it. The array
+// is built from two authored documents here because a tree manifest carries no
+// control-implementations to harvest — that gap is separate from framing.
+func TestComponentDefArrayIsAcceptedByItsConsumers(t *testing.T) {
+	doc := func(uuid, comp, ctrl string) string {
+		return `{"component-definition":{"uuid":"` + uuid + `","metadata":{"title":"t","version":"1"},` +
+			`"components":[{"uuid":"` + comp + `","title":"` + comp + `","control-implementations":[{` +
+			`"uuid":"ci-` + comp + `","source":"#src","implemented-requirements":[{` +
+			`"uuid":"r-` + comp + `","control-id":"` + ctrl + `","description":"d"}]}]}]}}`
+	}
+	arr := "[" + doc("d-aws", "aws-kms", "cis-1.1") + "," + doc("d-gcp", "gcs", "cis-5.4") + "]"
+
+	so, se, code := run(t, []string{"assess", "--component-def", "-", "--format", "json"}, arr)
+	if code != 0 {
+		t.Fatalf("assess exit = %d, want 0: %s", code, se)
+	}
+	var payload struct {
+		Rows []struct {
+			Domain string `json:"Domain"`
+		} `json:"rows"`
+	}
+	if err := json.Unmarshal([]byte(so), &payload); err != nil {
+		t.Fatalf("assess json not parseable: %v\n%s", err, so)
+	}
+	if len(payload.Rows) != 2 {
+		t.Errorf("assess rows = %d, want 2 (one per document)", len(payload.Rows))
+	}
+
+	sspOut, sspErr, code := run(t, []string{
+		"ssp", "--controls", fixture("testdata/controls-protected.json"),
+		"--system", "s", "--component-def", "-", "--format", "json",
+	}, arr)
+	if code != 0 {
+		t.Fatalf("ssp exit = %d, want 0: %s", code, sspErr)
+	}
+	var sspDoc struct {
+		SystemSecurityPlan struct {
+			SystemImplementation struct {
+				Components []struct {
+					Name string `json:"name"`
+				} `json:"system-components"`
+			} `json:"system-implementation"`
+		} `json:"system-security-plan"`
+	}
+	if err := json.Unmarshal([]byte(sspOut), &sspDoc); err != nil {
+		t.Fatalf("ssp json not parseable: %v", err)
+	}
+	if got := len(sspDoc.SystemSecurityPlan.SystemImplementation.Components); got != 2 {
+		t.Errorf("ssp system-components = %d, want 2 (one per document)", got)
 	}
 }

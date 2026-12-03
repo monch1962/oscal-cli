@@ -121,9 +121,10 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
                        ingest a populated IRAP scaffold workbook -> OSCAL assessment-results
    oscal-cli components --register FILE --state FILE [--format text|json]
                        diff a governed component register against an IaC snapshot
-   oscal-cli component-def --dir TREE [--provider NAME] [--format json|text]
+   oscal-cli component-def --dir TREE [--provider NAME] [--format json|jsonl|text]
                        author a component-definition per provider from a service-type tree
-   oscal-cli component-def --manifest FILE [--format json|text]
+                       (json is one array document; jsonl is one record per line)
+   oscal-cli component-def --manifest FILE [--format json|jsonl|text]
                        (compatibility) author from a flat manifest array
    oscal-cli fetch   --classification C [--essential-eight ML] [--version TAG]
                       [--out DIR] [--base URL]
@@ -155,6 +156,7 @@ Formats:
   text     human-readable (default)
   json     machine-readable; pipe into GRC tooling, CI and dashboards
   csv      RFC-4180 rows (matrix and map only)
+  jsonl    one JSON record per line (component-def --dir without --provider)
   xlsx     protected IRAP scaffold workbook (matrix --irap only; requires --out)
 `)
 }
@@ -427,10 +429,10 @@ func cmdComponentDef(args []string) {
 	dirP := fs.String("dir", "", "service-type JSON tree (one file per service, grouped by provider dir)")
 	providerP := fs.String("provider", "", "emit only this provider's component-definition (single doc)")
 	manifestP := fs.String("manifest", "", "flat per-service-type manifest JSON array (compatibility fallback)")
-	format := fs.String("format", "json", "output format: json | text")
+	format := fs.String("format", "json", "output format: json | jsonl | text")
 	fs.Parse(args)
 
-	*format = formatAllowed("componentdef", *format, "json", "text")
+	*format = formatAllowed("component-def", *format, "json", "jsonl", "text")
 
 	require((*dirP != "") != (*manifestP != ""), fs) // exactly one of --dir / --manifest
 
@@ -460,9 +462,22 @@ func cmdComponentDef(args []string) {
 		}
 		fatal(fmt.Errorf("component-def: provider %q not found under %s", *providerP, *dirP))
 	}
-	// --dir without --provider: one {provider, component-definition} per provider
-	for _, td := range tree {
-		printJSON(componentdef.TreeDocJSON(td))
+	// --dir without --provider emits one record per provider. The framing is
+	// explicit: json is ONE document (an array), jsonl is one record per line,
+	// text is text. It used to print concatenated JSON whatever --format said,
+	// which no consumer could unmarshal.
+	switch *format {
+	case "jsonl":
+		for _, td := range tree {
+			printJSON(componentdef.TreeDocJSONL(td))
+		}
+	case "text":
+		for _, td := range tree {
+			fmt.Printf("provider %s\n", td.Provider)
+			emitComponentDef(td.Document, "text")
+		}
+	default:
+		printJSON(componentdef.TreeDocsJSON(tree))
 	}
 }
 
@@ -475,6 +490,10 @@ func emitComponentDef(doc componentdef.Document, format string) {
 			fmt.Fprintf(&b, "component %s (%s) supports: %s\n", c.Title, c.UUID, strings.Join(c.SupportedControls, ","))
 		}
 		fmt.Print(b.String())
+		return
+	}
+	if format == "jsonl" {
+		printJSON(json.Marshal(doc))
 		return
 	}
 	printJSON(componentdef.DocumentJSON(doc))

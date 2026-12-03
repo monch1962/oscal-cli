@@ -149,6 +149,59 @@ func TestBuildTreeScopesDocumentUUIDPerProvider(t *testing.T) {
 	}
 }
 
+// TestDecodeDocumentsAcceptsArrayAndSingle pins the framing the CLI emits: a
+// single component-definition document, and the array component-def --dir
+// produces for a multi-provider tree. Consumers must accept both, or the
+// documented "component-def --dir | assess" pipeline cannot read its own input.
+func TestDecodeDocumentsAcceptsArrayAndSingle(t *testing.T) {
+	one := `{"component-definition":{"uuid":"a","metadata":{"title":"t","version":"1"},"components":[{"uuid":"c1","title":"aws-kms"}]}}`
+	two := `[` + one + `,{"component-definition":{"uuid":"b","metadata":{"title":"t","version":"1"},"components":[{"uuid":"c2","title":"gcs"}]}}]`
+
+	if docs, err := DecodeDocuments([]byte(one)); err != nil || len(docs) != 1 {
+		t.Fatalf("single document: docs=%d err=%v, want 1", len(docs), err)
+	}
+	docs, err := DecodeDocuments([]byte(two))
+	if err != nil {
+		t.Fatalf("array: %v", err)
+	}
+	if len(docs) != 2 {
+		t.Fatalf("array docs = %d, want 2", len(docs))
+	}
+	if docs[0].ComponentDefinition.UUID != "a" || docs[1].ComponentDefinition.UUID != "b" {
+		t.Errorf("array order/uuid = %q,%q, want a,b", docs[0].ComponentDefinition.UUID, docs[1].ComponentDefinition.UUID)
+	}
+
+	// A non component-definition root still fails closed, with the message the
+	// single-document path always used.
+	if _, err := DecodeDocuments([]byte(`{"catalog":{}}`)); err == nil {
+		t.Error("expected an error for a non component-definition root")
+	}
+}
+
+// TestFlattenForAssessmentAcceptsDocumentArray keeps the assess harvest surface
+// usable against a multi-provider emission: one workbook must be able to cover
+// every provider's controls, not just the first document's.
+func TestFlattenForAssessmentAcceptsDocumentArray(t *testing.T) {
+	doc := func(uuid, comp, ctrl string) string {
+		return `{"component-definition":{"uuid":"` + uuid + `","metadata":{"title":"t","version":"1"},` +
+			`"components":[{"uuid":"` + comp + `","title":"` + comp + `","control-implementations":[{` +
+			`"uuid":"ci-` + comp + `","source":"#src","implemented-requirements":[{` +
+			`"uuid":"r-` + comp + `","control-id":"` + ctrl + `","description":"d"}]}]}]}}`
+	}
+	arr := `[` + doc("a", "aws-kms", "cis-1.1") + `,` + doc("b", "gcs", "cis-5.4") + `]`
+
+	reqs, err := FlattenForAssessment([]byte(arr))
+	if err != nil {
+		t.Fatalf("FlattenForAssessment(array): %v", err)
+	}
+	if len(reqs) != 2 {
+		t.Fatalf("harvested %d requirements, want 2 (one per document)", len(reqs))
+	}
+	if reqs[0].Domain != "aws-kms" || reqs[1].Domain != "gcs" {
+		t.Errorf("domains = %q,%q, want aws-kms,gcs", reqs[0].Domain, reqs[1].Domain)
+	}
+}
+
 func TestParseComponentsFlattensToSSPComponents(t *testing.T) {
 	doc := Build(Manifest{
 		{Name: "aws-kms", Type: "service", Capability: "key-management",

@@ -7,6 +7,7 @@
 package componentdef
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -93,13 +94,37 @@ type TreeDoc struct {
 	Document Document
 }
 
-// TreeDocJSON renders a TreeDoc as a single {provider, component-definition}
-// record for the JSONL output when --dir emits one record per provider.
-func TreeDocJSON(td TreeDoc) ([]byte, error) {
-	return json.MarshalIndent(map[string]any{
+// treeDocRecord is the {provider, component-definition} record a tree emission
+// carries, used by both the array and the jsonl framing.
+func treeDocRecord(td TreeDoc) map[string]any {
+	return map[string]any{
 		"provider":             td.Provider,
 		"component-definition": td.Document.ComponentDefinition,
-	}, "", "  ")
+	}
+}
+
+// TreeDocJSON renders a TreeDoc as a single {provider, component-definition}
+// record (indented).
+func TreeDocJSON(td TreeDoc) ([]byte, error) {
+	return json.MarshalIndent(treeDocRecord(td), "", "  ")
+}
+
+// TreeDocsJSON renders the per-provider records as ONE JSON array, so --format
+// json stays a single document. Concatenated objects were not a document:
+// json.Unmarshal rejected them with "invalid character '{' after top-level
+// value", so no consumer could read a multi-provider emission.
+func TreeDocsJSON(docs []TreeDoc) ([]byte, error) {
+	recs := make([]map[string]any, 0, len(docs))
+	for _, td := range docs {
+		recs = append(recs, treeDocRecord(td))
+	}
+	return json.MarshalIndent(recs, "", "  ")
+}
+
+// TreeDocJSONL renders a TreeDoc as one compact JSON object, for the jsonl
+// framing (one record per line, a stream rather than a document).
+func TreeDocJSONL(td TreeDoc) ([]byte, error) {
+	return json.Marshal(treeDocRecord(td))
 }
 
 // DocumentJSON renders a component-definition document as indented JSON
@@ -239,17 +264,19 @@ type ControlReq struct {
 // component-definition records as supported, with its provenance, so an
 // assessor workbook can be built from it.
 func FlattenForAssessment(data []byte) ([]ControlReq, error) {
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(data, &raw); err != nil {
+	docs, err := DecodeDocuments(data)
+	if err != nil {
 		return nil, err
 	}
-	if _, ok := raw["component-definition"]; !ok {
-		return nil, fmt.Errorf("component-definition: document root is not %q", "component-definition")
+	out := []ControlReq{}
+	for _, d := range docs {
+		out = append(out, flattenDoc(d)...)
 	}
-	d := Document{}
-	if err := json.Unmarshal(data, &d); err != nil {
-		return nil, err
-	}
+	return out, nil
+}
+
+// flattenDoc harvests one document's implemented-requirements.
+func flattenDoc(d Document) []ControlReq {
 	out := []ControlReq{}
 	for _, c := range d.ComponentDefinition.Components {
 		for _, ci := range c.ControlImps {
@@ -264,7 +291,52 @@ func FlattenForAssessment(data []byte) ([]ControlReq, error) {
 			}
 		}
 	}
-	return out, nil
+	return out
+}
+
+// decodeDocument parses exactly one component-definition document, failing
+// closed on any other root.
+func decodeDocument(data []byte) (Document, error) {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return Document{}, err
+	}
+	if _, ok := raw["component-definition"]; !ok {
+		return Document{}, fmt.Errorf("component-definition: document root is not %q", "component-definition")
+	}
+	d := Document{}
+	if err := json.Unmarshal(data, &d); err != nil {
+		return Document{}, err
+	}
+	return d, nil
+}
+
+// DecodeDocuments accepts one component-definition document or an array of
+// them. The array is the framing component-def --dir emits for a multi-provider
+// tree, so every consumer of --component-def has to read either shape or the
+// tool cannot consume its own output.
+func DecodeDocuments(data []byte) ([]Document, error) {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) > 0 && trimmed[0] == '[' {
+		var raws []json.RawMessage
+		if err := json.Unmarshal(trimmed, &raws); err != nil {
+			return nil, err
+		}
+		docs := make([]Document, 0, len(raws))
+		for i, r := range raws {
+			d, err := decodeDocument(r)
+			if err != nil {
+				return nil, fmt.Errorf("document %d: %w", i, err)
+			}
+			docs = append(docs, d)
+		}
+		return docs, nil
+	}
+	d, err := decodeDocument(trimmed)
+	if err != nil {
+		return nil, err
+	}
+	return []Document{d}, nil
 }
 
 // CapabilityComponents returns the uuids of the components that belong to the
@@ -284,53 +356,65 @@ func CapabilityComponents(doc Document, name string) []string {
 // otherwise only the members of that capability. It rejects a non
 // component-definition root.
 func ParseComponentsForCapability(data []byte, capability string) ([]ssp.Component, error) {
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(data, &raw); err != nil {
-		return nil, err
-	}
-	if raw["component-definition"] == nil {
-		return nil, fmt.Errorf("component-definition: document root is not %q", "component-definition")
-	}
-	d := Document{}
-	if err := json.Unmarshal(data, &d); err != nil {
-		return nil, err
-	}
-	comps, err := ParseComponents(data)
+	docs, err := DecodeDocuments(data)
 	if err != nil {
 		return nil, err
 	}
-	if capability == "" {
-		return comps, nil
-	}
-	member := CapabilityComponents(d, capability)
-	if member == nil {
-		return nil, fmt.Errorf("component-definition: capability %q not found", capability)
-	}
-	filtered := make([]ssp.Component, 0, len(member))
-	for _, c := range comps {
-		for _, id := range member {
-			if c.UUID == id {
-				filtered = append(filtered, c)
+	found := capability == ""
+	out := []ssp.Component{}
+	seen := map[string]bool{}
+	for _, d := range docs {
+		comps := parseComponentsDoc(d)
+		if capability != "" {
+			member := CapabilityComponents(d, capability)
+			if member == nil {
+				continue // another document in the array may define it
 			}
+			found = true
+			comps = filterComponents(comps, member)
+		}
+		for _, c := range comps {
+			if seen[c.UUID] {
+				continue // the same component in two providers is one component
+			}
+			seen[c.UUID] = true
+			out = append(out, c)
 		}
 	}
-	return filtered, nil
+	if !found {
+		return nil, fmt.Errorf("component-definition: capability %q not found", capability)
+	}
+	return out, nil
+}
+
+// filterComponents keeps the components whose uuid is in member, preserving the
+// input order.
+func filterComponents(comps []ssp.Component, member []string) []ssp.Component {
+	keep := map[string]bool{}
+	for _, id := range member {
+		keep[id] = true
+	}
+	out := make([]ssp.Component, 0, len(member))
+	for _, c := range comps {
+		if keep[c.UUID] {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // ParseComponents flattens a component-definition document into the
 // ssp.Component shape so ssp --component-def can compose a plan's components.
 func ParseComponents(data []byte) ([]ssp.Component, error) {
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(data, &raw); err != nil {
+	d, err := decodeDocument(data)
+	if err != nil {
 		return nil, err
 	}
-	if raw["component-definition"] == nil {
-		return nil, fmt.Errorf("component-definition: document root is not %q", "component-definition")
-	}
-	d := Document{}
-	if err := json.Unmarshal(data, &d); err != nil {
-		return nil, err
-	}
+	return parseComponentsDoc(d), nil
+}
+
+// parseComponentsDoc is the document-level half of ParseComponents.
+func parseComponentsDoc(d Document) []ssp.Component {
 	out := make([]ssp.Component, 0, len(d.ComponentDefinition.Components))
 	for _, c := range d.ComponentDefinition.Components {
 		props := append([]oscal.Prop(nil), c.Props...)
@@ -343,5 +427,5 @@ func ParseComponents(data []byte) ([]ssp.Component, error) {
 			Props: props,
 		})
 	}
-	return out, nil
+	return out
 }
