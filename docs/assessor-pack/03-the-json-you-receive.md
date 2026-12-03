@@ -176,6 +176,14 @@ ok: /tmp/meridian-ssp.json is a conformant system-security-plan document
 `validate` accepting both the flat-catalog shape and a nested-groups SSP is
 deliberate — a real client may ship either, and both are read the same way.
 
+What this check does **not** do: it does not run the Metaschema constraints the
+reference implementation applies. A document can pass here and still be rejected
+by `oscal-cli validate` from metaschema-framework — we learned that the hard way
+when an `implemented-requirement` with no `by-component` and a prop named
+`au:classification` both passed this check and failed theirs. The documents this
+toolchain emits are checked against that implementation; anything hand-edited is
+not, so when conformance is what you are relying on, run both.
+
 ## What you actually remember from this chapter
 
 1. **The root key names the model** — read it first, every time.

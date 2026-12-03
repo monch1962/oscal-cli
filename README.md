@@ -113,7 +113,12 @@ document (required elements present and non-empty, control IDs unique; the three
 authored types must also carry `last-modified` and `oscal-version`),
 accepting both the flat `controls` shape and the real ISM's nested `groups`; it
 exits non-zero on any problem — in text *and* `--format json` — so it can gate
-CI. `legacy`
+CI. The check is structural: it does not run the Metaschema constraints the
+reference implementation applies, so a document can pass here and still fail
+`oscal-cli validate` from metaschema-framework (a missing `by-component`, a prop
+name carrying a colon, a state outside the allowed values). The documents this
+tool *emits* have been checked against that implementation; a document you
+hand-edit has not, so run both when conformance is the thing you are relying on. `legacy`
 normalizes rows extracted from a legacy compliance store (PDF/Word/Excel/
 Confluence) into an accepted set and a human-review queue by a confidence
 threshold, keeping the highest-confidence row on a conflict and surfacing the
