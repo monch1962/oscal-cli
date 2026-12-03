@@ -109,7 +109,8 @@
               "value": "asd, apra"
             },
             {
-              "name": "cirmp:applicable",
+              "name": "applicable",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/cirmp",
               "value": "enhanced"
             }
           ],
@@ -145,7 +146,8 @@
               "value": "apra"
             },
             {
-              "name": "cirmp:applicable",
+              "name": "applicable",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/cirmp",
               "value": "enhanced"
             }
           ],
@@ -181,7 +183,8 @@
               "value": "asd, apra"
             },
             {
-              "name": "cirmp:applicable",
+              "name": "applicable",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/cirmp",
               "value": "enhanced"
             }
           ],
@@ -365,7 +368,8 @@
               "value": "asd, apra"
             },
             {
-              "name": "cirmp:applicable",
+              "name": "applicable",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/cirmp",
               "value": "enhanced"
             }
           ],
@@ -438,7 +442,8 @@
               "value": "asd, apra"
             },
             {
-              "name": "cirmp:applicable",
+              "name": "applicable",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/cirmp",
               "value": "enhanced"
             }
           ],

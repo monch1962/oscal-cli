@@ -340,8 +340,17 @@ the right artifact IS the selection step. No client-side re-mapping needed.
 
 ## Design
 
-Target: one OSCAL catalog (the ISM) + overlays, `props`-tagged with the AU
-namespaces:
+Target: one OSCAL catalog (the ISM) + overlays, `props`-tagged in namespaces this
+toolchain owns. OSCAL restricts a prop name to a token, so the namespace lives in
+the prop's `ns` field and the name is only the local part — an emitted prop reads:
+
+```json
+{ "name": "classification", "ns": "https://github.com/monch1962/oscal-cli/ns/au", "value": "PROTECTED" }
+```
+
+The `prefix:name` shorthand below (and in the code) is a label, not the wire
+name; the tool still accepts the old prefixed form on input, so existing
+catalogues keep loading.
 
 - `au:classification`: NC / OFFICIAL:Sensitive / PROTECTED / SECRET / TOP_SECRET
 - `au:essential-eight`: ML1 | ML2 | ML3

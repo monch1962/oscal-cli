@@ -22,7 +22,7 @@ const NSBase = "https://github.com/monch1962/oscal-cli/ns/"
 // ownedPrefixes are the prop prefixes this toolchain defines. A colon in any
 // other name is left alone: rewriting a third party's prop would be inventing
 // provenance.
-var ownedPrefixes = []string{"au", "apra"}
+var ownedPrefixes = []string{"au", "apra", "cirmp"}
 
 // OwnedPrefixes lists the overlay prefixes this toolchain owns.
 func OwnedPrefixes() []string {

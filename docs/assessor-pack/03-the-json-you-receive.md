@@ -42,8 +42,8 @@ A catalog tells you what the controls are. The committed fixture
         "id": "ism-1637",
         "title": "An outsourced cloud service register is developed...",
         "props": [
-          { "name": "au:classification", "value": "PROTECTED" },
-          { "name": "au:regulator", "value": "asd, apra" }
+          { "name": "classification", "ns": "https://github.com/monch1962/oscal-cli/ns/au", "value": "PROTECTED" },
+          { "name": "regulator", "ns": "https://github.com/monch1962/oscal-cli/ns/au", "value": "asd, apra" }
         ]
       }
     ]

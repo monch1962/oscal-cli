@@ -113,7 +113,7 @@ this shape:
   "id": "ism-1405",
   "title": "Control: ism-1405",
   "props": [
-    { "name": "au:classification", "value": "PROTECTED" }
+    { "name": "classification", "ns": "https://github.com/monch1962/oscal-cli/ns/au", "value": "PROTECTED" }
   ],
   "parts": null
 }

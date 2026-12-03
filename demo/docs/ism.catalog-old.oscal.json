@@ -135,8 +135,9 @@
       "ns": "https://github.com/monch1962/oscal-cli/ns/au"
      },
      {
-      "name": "cirmp:applicable",
-      "value": "enhanced"
+      "name": "applicable",
+      "value": "enhanced",
+      "ns": "https://github.com/monch1962/oscal-cli/ns/cirmp"
      }
     ]
    },
@@ -161,8 +162,9 @@
       "ns": "https://github.com/monch1962/oscal-cli/ns/au"
      },
      {
-      "name": "cirmp:applicable",
-      "value": "enhanced"
+      "name": "applicable",
+      "value": "enhanced",
+      "ns": "https://github.com/monch1962/oscal-cli/ns/cirmp"
      }
     ]
    },
@@ -241,8 +243,9 @@
       "ns": "https://github.com/monch1962/oscal-cli/ns/au"
      },
      {
-      "name": "cirmp:applicable",
-      "value": "enhanced"
+      "name": "applicable",
+      "value": "enhanced",
+      "ns": "https://github.com/monch1962/oscal-cli/ns/cirmp"
      }
     ]
    },
@@ -267,8 +270,9 @@
       "ns": "https://github.com/monch1962/oscal-cli/ns/au"
      },
      {
-      "name": "cirmp:applicable",
-      "value": "enhanced"
+      "name": "applicable",
+      "value": "enhanced",
+      "ns": "https://github.com/monch1962/oscal-cli/ns/cirmp"
      }
     ]
    },
@@ -293,8 +297,9 @@
       "ns": "https://github.com/monch1962/oscal-cli/ns/au"
      },
      {
-      "name": "cirmp:applicable",
-      "value": "enhanced"
+      "name": "applicable",
+      "value": "enhanced",
+      "ns": "https://github.com/monch1962/oscal-cli/ns/cirmp"
      }
     ]
    },

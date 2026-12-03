@@ -74,19 +74,19 @@ oscal-cli legacy --input data/work/adapter_rows.json --format controls
   {
     "id": "ism-1405",
     "title": "Control: ism-1405",
-    "props": [ { "name": "au:classification", "value": "PROTECTED" } ],
+    "props": [ { "name": "classification", "ns": "https://github.com/monch1962/oscal-cli/ns/au", "value": "PROTECTED" } ],
     "parts": null
   },
   {
     "id": "ism-1507",
     "title": "Control: ism-1507",
-    "props": [ { "name": "au:classification", "value": "PROTECTED" } ],
+    "props": [ { "name": "classification", "ns": "https://github.com/monch1962/oscal-cli/ns/au", "value": "PROTECTED" } ],
     "parts": null
   },
   {
     "id": "ism-1508",
     "title": "Control: ism-1508",
-    "props": [ { "name": "au:classification", "value": "PROTECTED" } ],
+    "props": [ { "name": "classification", "ns": "https://github.com/monch1962/oscal-cli/ns/au", "value": "PROTECTED" } ],
     "parts": null
   }
 ]

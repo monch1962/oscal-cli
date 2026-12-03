@@ -68,10 +68,10 @@ as it actually appears:
           "control-id": "ism-0009",
           "description": "Supplementary security controls are identified for each system",
           "props": [
-            { "name": "au:classification", "value": "PROTECTED" },
-            { "name": "au:essential-eight", "value": "ML2" },
-            { "name": "au:sector", "value": "finance" },
-            { "name": "au:regulator", "value": "asd, apra" }
+            { "name": "classification", "ns": "https://github.com/monch1962/oscal-cli/ns/au", "value": "PROTECTED" },
+            { "name": "essential-eight", "ns": "https://github.com/monch1962/oscal-cli/ns/au", "value": "ML2" },
+            { "name": "sector", "ns": "https://github.com/monch1962/oscal-cli/ns/au", "value": "finance" },
+            { "name": "regulator", "ns": "https://github.com/monch1962/oscal-cli/ns/au", "value": "asd, apra" }
           ]
         }
       ]
