@@ -82,12 +82,20 @@ $ oscal-cli findings --controls data/work/meridian-mutual-controls.json \
   "assessment-results": {
     "uuid": "...",
     "metadata": { "title": "Assessment results", "last-modified": "1970-01-01T00:00:00Z", "version": "1", "oscal-version": "1.2.3" },
-    "note": "Records the assessor's recorded view of each control; it does not assert implementation or certification.",
+    "import-ap": { "href": "urn:oscal-cli:assessment-instrument" },
     "results": [
       {
+        "title": "Assessment results",
+        "description": "Assessment results recorded for meridian-prod.",
+        "start": "1970-01-01T00:00:00Z",
+        "reviewed-controls": { "control-selections": [ { "include-controls": [ "..." ] } ] },
+        "remarks": "Records the assessor's recorded view of each control; it does not assert implementation or certification.",
         "findings": [
-          { "control-id": "ism-0009", "implementation": "...", "evidence": "...",
-            "assessor-status": "Satisfied", "assessor-finding": "Satisfied" },
+          { "uuid": "...", "title": "Finding for ism-0009", "description": "...",
+            "props": [ { "name": "implementation", "value": "..." },
+                       { "name": "assessor-status", "value": "Satisfied" } ],
+            "target": { "type": "objective-id", "target-id": "ism-0009",
+                        "status": { "state": "satisfied" } } },
           ...
         ]
       }

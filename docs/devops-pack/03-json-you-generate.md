@@ -40,17 +40,22 @@ real one there (see the README's metadata note):
       "href": "#ISM_PROTECTED"
     },
     "system-implementation": {
-      "uuid": "15abfc8d-6848-430b-ac14-ba252e56dcf0",
-      "description": "System security plan for meridian-core.",
-      "system-components": [
+      "remarks": "System security plan for meridian-core.",
+      "components": [
         {
           "uuid": "00000000-0000-4000-8000-000000000001",
-          "name": "core-banking-app",
+          "type": "service",
+          "title": "core-banking-app",
+          "description": "core-banking-app component.",
+          "status": { "state": "under-development" },
           "props": [ { "name": "terraform-address", "value": "aws:ecs:service/core-banking-app" } ]
         },
         {
           "uuid": "00000000-0000-4000-8000-000000000002",
-          "name": "core-banking-db",
+          "type": "service",
+          "title": "core-banking-db",
+          "description": "core-banking-db component.",
+          "status": { "state": "under-development" },
           "props": [ { "name": "terraform-address", "value": "aws:rds:db/core-banking-db-v2" } ]
         }
       ]

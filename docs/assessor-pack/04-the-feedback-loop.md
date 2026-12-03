@@ -185,18 +185,27 @@ oscal-cli findings --controls data/work/meridian-mutual-controls.json \
   "assessment-results": {
     "uuid": "e5829d16-8bef-46a6-aa60-4670c656e5da",
     "metadata": { "title": "Assessment results", "last-modified": "1970-01-01T00:00:00Z", "version": "1", "oscal-version": "1.2.3" },
-    "note": "Records the assessor's recorded view of each control; it does not assert implementation or certification.",
+    "import-ap": { "href": "urn:oscal-cli:assessment-instrument" },
     "results": [
       {
         "uuid": "c0d72e5d-0f7b-42b2-87fc-00f281c67b85",
+        "title": "Assessment results",
+        "description": "Assessment results recorded for meridian.",
+        "start": "1970-01-01T00:00:00Z",
+        "reviewed-controls": { "control-selections": [
+          { "include-controls": [ { "control-id": "ism-0009" } ] } ] },
+        "remarks": "Records the assessor's recorded view of each control; it does not assert implementation or certification.",
         "findings": [
           {
             "uuid": "e5f142cd-09b1-4824-8f5c-d7a8d84a7deb",
-            "control-id": "ism-0009",
-            "implementation": "Board confirms supplementary controls for each system's PII interfaces.",
-            "evidence": "Board minutes 2026-Q3",
-            "assessor-status": "Satisfied",
-            "assessor-finding": "Satisfied"
+            "title": "Finding for ism-0009",
+            "description": "Board confirms supplementary controls for each system's PII interfaces.",
+            "props": [
+              { "name": "evidence", "value": "Board minutes 2026-Q3" },
+              { "name": "assessor-status", "value": "Satisfied" }
+            ],
+            "target": { "type": "objective-id", "target-id": "ism-0009",
+                       "status": { "state": "satisfied" } }
           }
         ]
       }
