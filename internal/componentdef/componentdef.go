@@ -115,6 +115,19 @@ func DocumentJSON(doc Document) ([]byte, error) {
 // component are sorted, and UUIDs derive from the same sha256->v4 scheme the
 // SSP uses, so identical input yields identical bytes.
 func Build(m Manifest) Document {
+	return build(m, "")
+}
+
+// BuildForProvider authors a provider-scoped component-definition. The tree
+// surface emits one document per provider, so document identity must be scoped
+// to the provider: a single constant uuid made every provider's document the
+// same identity, and anything attached to that uuid (a finding, a reference, an
+// assessment) then applied to all of them.
+func BuildForProvider(m Manifest, provider string) Document {
+	return build(m, provider)
+}
+
+func build(m Manifest, provider string) Document {
 	sorted := append(Manifest(nil), m...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Name < sorted[j].Name })
 
@@ -161,12 +174,24 @@ func Build(m Manifest) Document {
 
 	return Document{
 		ComponentDefinition: ComponentDefinition{
-			UUID:         uuidFrom("cloud-services-component-definition", "0.1.0"),
+			UUID:         documentUUID(provider),
 			Metadata:     Metadata{Title: "Cloud Services Component Definition", Version: "0.1.0"},
 			Components:   components,
 			Capabilities: capabilities,
 		},
 	}
+}
+
+// documentUUID seeds the document identity from its scope. Do not add the
+// metadata version to this seed: a version bump would mint a new document uuid
+// for unchanged content, breaking every reference already attached to it. The
+// empty scope is the manifest path, which predates provider scoping, so it
+// keeps its historic uuid and committed output does not shift.
+func documentUUID(provider string) string {
+	if provider == "" {
+		return uuidFrom("cloud-services-component-definition", "0.1.0")
+	}
+	return uuidFrom("cloud-services-component-definition", provider)
 }
 
 func contains(xs []string, v string) bool {

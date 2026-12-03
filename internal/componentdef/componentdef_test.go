@@ -107,6 +107,48 @@ func TestBuildTreeRequiresProviderDir(t *testing.T) {
 	}
 }
 
+// TestBuildTreeScopesDocumentUUIDPerProvider pins document identity. Each
+// provider's component-definition is a different document, so it must carry a
+// different document uuid. The uuid used to be seeded from a constant, so aws
+// and gcp emitted documents with one shared uuid — and a finding, reference or
+// assessment attached to that uuid applied to both, invisibly to every schema
+// check.
+func TestBuildTreeScopesDocumentUUIDPerProvider(t *testing.T) {
+	root := t.TempDir()
+	writeTF(t, root, "aws/aws-kms.json", `{"name":"aws-kms","type":"service"}`)
+	writeTF(t, root, "gcp/gcs.json", `{"name":"gcs","type":"service"}`)
+
+	docs, err := BuildTree(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	awsUUID := docs[0].Document.ComponentDefinition.UUID
+	gcpUUID := docs[1].Document.ComponentDefinition.UUID
+	if awsUUID == "" || gcpUUID == "" {
+		t.Fatalf("document uuid missing: aws=%q gcp=%q", awsUUID, gcpUUID)
+	}
+	if awsUUID == gcpUUID {
+		t.Errorf("aws and gcp documents share document uuid %s; identity must be provider-scoped", awsUUID)
+	}
+
+	// Still deterministic: the same tree yields the same uuids.
+	again, err := BuildTree(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again[0].Document.ComponentDefinition.UUID != awsUUID {
+		t.Errorf("aws uuid not stable across runs: %s then %s", awsUUID, again[0].Document.ComponentDefinition.UUID)
+	}
+
+	// The manifest path keeps its own (historic) uuid and is not equal to a
+	// provider document's, so the compatibility surface does not alias the tree
+	// surface.
+	manifestUUID := Build(Manifest{{Name: "aws-kms", Type: "service"}}).ComponentDefinition.UUID
+	if manifestUUID == awsUUID {
+		t.Errorf("manifest document aliases the aws provider document at %s", manifestUUID)
+	}
+}
+
 func TestParseComponentsFlattensToSSPComponents(t *testing.T) {
 	doc := Build(Manifest{
 		{Name: "aws-kms", Type: "service", Capability: "key-management",

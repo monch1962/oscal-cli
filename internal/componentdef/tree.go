@@ -41,7 +41,7 @@ func BuildTree(root string) ([]TreeDoc, error) {
 			}
 			m = append(m, mc)
 		}
-		docs = append(docs, TreeDoc{Provider: provider, Document: Build(m)})
+		docs = append(docs, TreeDoc{Provider: provider, Document: BuildForProvider(m, provider)})
 	}
 	return docs, nil
 }
