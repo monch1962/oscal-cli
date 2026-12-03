@@ -53,8 +53,51 @@ func TestCapabilityIncorporatesOnlyItsMembers(t *testing.T) {
 	if len(s3.IncorporatedComponents) != 1 {
 		t.Errorf("object-storage incorporates %d components, want 1: %v", len(s3.IncorporatedComponents), s3.IncorporatedComponents)
 	}
-	if km.IncorporatedComponents[0] == s3.IncorporatedComponents[0] {
-		t.Errorf("key-management and object-storage should have different members, both %s", km.IncorporatedComponents[0])
+	if km.IncorporatedComponents[0].ComponentUUID == s3.IncorporatedComponents[0].ComponentUUID {
+		t.Errorf("key-management and object-storage should have different members, both %s",
+			km.IncorporatedComponents[0].ComponentUUID)
+	}
+}
+
+// TestCapabilityMembersAreOSCALObjects pins the shape OSCAL requires:
+// incorporates-components entries are objects carrying component-uuid and
+// description, not bare uuid strings. A string member is schema-invalid, and
+// the reference validator then spins for minutes instead of failing fast (see
+// the branch notes), so the shape is load-bearing, not cosmetic.
+func TestCapabilityMembersAreOSCALObjects(t *testing.T) {
+	doc := mustBuild(t, Manifest{
+		{Name: "aws-kms", Type: "service", Capability: "key-management", Controls: []string{"ism-1405"}, Source: testSource},
+	})
+	caps := doc.ComponentDefinition.Capabilities
+	if len(caps) != 1 {
+		t.Fatalf("capabilities = %d, want 1", len(caps))
+	}
+	members := caps[0].IncorporatedComponents
+	if len(members) != 1 {
+		t.Fatalf("members = %d, want 1", len(members))
+	}
+	if members[0].ComponentUUID == "" {
+		t.Error("member has no component-uuid")
+	}
+	if members[0].Description == "" {
+		t.Error("member has no description (required by the OSCAL schema)")
+	}
+
+	raw, err := json.Marshal(caps[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back struct {
+		Members []map[string]any `json:"incorporates-components"`
+	}
+	if err := json.Unmarshal(raw, &back); err != nil {
+		t.Fatalf("marshal round-trip: %v", err)
+	}
+	if len(back.Members) != 1 {
+		t.Fatalf("round-trip members = %d, want 1", len(back.Members))
+	}
+	if _, ok := back.Members[0]["component-uuid"]; !ok {
+		t.Errorf("member is not an object with component-uuid: %s", raw)
 	}
 }
 

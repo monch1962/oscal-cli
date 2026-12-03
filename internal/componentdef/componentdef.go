@@ -85,10 +85,18 @@ type ImplementedRequirement struct {
 
 // Capability groups components that combine to satisfy controls.
 type Capability struct {
-	UUID                   string   `json:"uuid"`
-	Name                   string   `json:"name"`
-	Description            string   `json:"description"`
-	IncorporatedComponents []string `json:"incorporates-components,omitempty"`
+	UUID                   string                  `json:"uuid"`
+	Name                   string                  `json:"name"`
+	Description            string                  `json:"description"`
+	IncorporatedComponents []IncorporatedComponent `json:"incorporates-components,omitempty"`
+}
+
+// IncorporatedComponent is one member of a capability. OSCAL defines the entry
+// as an object carrying a component-uuid reference and a description — both
+// required — not as a bare uuid string.
+type IncorporatedComponent struct {
+	ComponentUUID string `json:"component-uuid"`
+	Description   string `json:"description"`
 }
 
 // TreeDoc pairs a provider with the component-definition built from its tree.
@@ -198,13 +206,16 @@ func BuildWith(m Manifest, opts BuildOptions) (Document, error) {
 	capabilities := make([]Capability, 0)
 	for _, name := range capNames {
 		// incorporate every component that names this capability, sorted
-		members := []string{}
+		members := []IncorporatedComponent{}
 		for i, c := range components {
 			if contains(capNamesOf(sorted[i]), name) {
-				members = append(members, c.UUID)
+				members = append(members, IncorporatedComponent{
+					ComponentUUID: c.UUID,
+					Description:   fmt.Sprintf("%s component.", c.Title),
+				})
 			}
 		}
-		sort.Strings(members)
+		sort.Slice(members, func(i, j int) bool { return members[i].ComponentUUID < members[j].ComponentUUID })
 		capabilities = append(capabilities, Capability{
 			UUID:                   uuidFrom("capability", name),
 			Name:                   name,
@@ -403,7 +414,11 @@ func DecodeDocuments(data []byte) ([]Document, error) {
 func CapabilityComponents(doc Document, name string) []string {
 	for _, cap := range doc.ComponentDefinition.Capabilities {
 		if cap.Name == name {
-			return cap.IncorporatedComponents
+			ids := make([]string, 0, len(cap.IncorporatedComponents))
+			for _, member := range cap.IncorporatedComponents {
+				ids = append(ids, member.ComponentUUID)
+			}
+			return ids
 		}
 	}
 	return nil
@@ -479,8 +494,8 @@ func parseComponentsDoc(d Document) []ssp.Component {
 	// not define on a component.
 	capsByComponent := map[string][]string{}
 	for _, cap := range d.ComponentDefinition.Capabilities {
-		for _, id := range cap.IncorporatedComponents {
-			capsByComponent[id] = append(capsByComponent[id], cap.Name)
+		for _, member := range cap.IncorporatedComponents {
+			capsByComponent[member.ComponentUUID] = append(capsByComponent[member.ComponentUUID], cap.Name)
 		}
 	}
 	for _, c := range d.ComponentDefinition.Components {
