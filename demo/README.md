@@ -43,7 +43,8 @@ you came here as just one persona, which chapters are yours.
 
 ```text
 demo/
-  README.md                          this file
+  README.md                          this file (the reference walkthrough)
+  TALK.md                            the presented companion: 12 min + 5 min talk tracks
   scripts/
     run-demo.sh                      the whole demo, offline, from one script
   docs/                              committed sample OSCAL documents
