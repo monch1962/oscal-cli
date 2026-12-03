@@ -222,6 +222,23 @@ everything else optional). `component-def --dir` emits one
 states which controls it *supports*; nothing asserts the assembled solution
 satisfies them.
 
+`assess` turns a component-definition into an assessor scaffold workbook: it
+harvests every `implemented-requirements` entry (the hardening control + its
+provenance) and renders a locked factual workbook (domain, control-id,
+source-id, source, description) with editable assessor columns and the same
+`assessor_finding` status drop-down as the IRAP scaffold:
+
+```bash
+./bin/oscal-cli assess --component-def kubernetes/kubernetes.component-definition.oscal.json \
+  --format xlsx --out /tmp/kubernetes-assess.xlsx
+# ...or pipe from a generator, or view as text/json:
+./bin/oscal-cli component-def --dir data/services --format json | ./bin/oscal-cli assess --component-def -
+./bin/oscal-cli assess --component-def kubernetes/...json --format text
+```
+
+The workbook records what the catalogue says each security domain *supports*
+and the assessor's view on it; nothing asserts implementation or certification.
+
 `fetch` downloads a resolved-profile catalog (classification or Essential Eight)
 from ASD's public mirror and caches it under `build/<version>/` (`build/` = latest):
 
@@ -313,7 +330,7 @@ CPS 234 + SOCI together, without duplication.
 ## Layout
 
 ```
-cmd/oscal-cli/        CLI entry point (apply | diff | matrix | map | ssp | findings | components | legacy | fetch | validate)
+cmd/oscal-cli/        CLI entry point (apply | diff | matrix | map | ssp | findings | components | component-def | assess | legacy | fetch | validate)
 internal/oscal/       minimal OSCAL types (catalog, profile, props, metadata)
 internal/ingest/      load an ISM OSCAL catalog (flat or nested groups)
 internal/resolve/     apply classification / Essential Eight baseline

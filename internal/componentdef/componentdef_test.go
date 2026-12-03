@@ -141,6 +141,90 @@ func TestParseComponentsFlattensToSSPComponents(t *testing.T) {
 	}
 }
 
+func TestFlattenForAssessmentHarvestsDomainsAndControls(t *testing.T) {
+	// A real Kubernetes-shaped component-definition: components (security
+	// domains) each carrying a control-implementation of implemented-requirements
+	// with source/source-id provenance props.
+	data := []byte(`{
+	  "component-definition": {
+	    "uuid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+	    "metadata": {"title":"Kubernetes Hardening Component Definition","version":"0.1.0"},
+	    "components": [
+	      {"uuid":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","type":"policy","title":"Seccomp",
+	       "description":"restrict syscalls",
+	       "control-implementations": [
+	         {"uuid":"cccccccc-cccc-4ccc-8ccc-cccccccccccc","source":"https://www.cisecurity.org/benchmark/kubernetes/",
+	          "description":"controls",
+	          "implemented-requirements": [
+	            {"uuid":"dddddddd-dddd-4ddd-8ddd-dddddddddddd","control-id":"cis-4.2.14",
+	             "description":"Ensure that the --seccomp-default parameter","props":[
+	               {"name":"source","value":"CIS Kubernetes Benchmark v2.0"},
+	               {"name":"source-id","value":"4.2.14"}]},
+	            {"uuid":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee","control-id":"cis-5.6.2",
+	             "description":"Ensure that the seccomp profile is set","props":[
+	               {"name":"source","value":"CIS Kubernetes Benchmark v2.0"},
+	               {"name":"source-id","value":"5.6.2"}]}
+	          ]}
+	       ]},
+	      {"uuid":"ffffffff-ffff-4fff-8fff-ffffffffffff","type":"policy","title":"Secrets",
+	       "description":"secrets mgmt",
+	       "control-implementations": [
+	         {"uuid":"11111111-1111-4111-8111-111111111111","source":"CIS",
+	          "description":"controls",
+	          "implemented-requirements": [
+	            {"uuid":"22222222-2222-4222-8222-222222222222","control-id":"cis-5.4.1",
+	             "description":"Prefer using Secrets as files","props":[
+	               {"name":"source","value":"CIS Kubernetes Benchmark v2.0"},
+	               {"name":"source-id","value":"5.4.1"}]}
+	          ]}
+	       ]}
+	    ]
+	  }
+	}`)
+	reqs, err := FlattenForAssessment(data)
+	if err != nil {
+		t.Fatalf("FlattenForAssessment error: %v", err)
+	}
+	if len(reqs) != 3 {
+		t.Fatalf("harvested %d controls, want 3", len(reqs))
+	}
+	// first control: domain, control-id, source-id provenance all preserved.
+	r0 := reqs[0]
+	if r0.Domain != "Seccomp" || r0.ControlID != "cis-4.2.14" {
+		t.Errorf("req[0] = domain %q control-id %q, want Seccomp/cis-4.2.14", r0.Domain, r0.ControlID)
+	}
+	if r0.SourceID != "4.2.14" || r0.Source != "CIS Kubernetes Benchmark v2.0" {
+		t.Errorf("req[0] provenance = %q|%q, want 4.2.14|CIS", r0.SourceID, r0.Source)
+	}
+	if r0.Description == "" {
+		t.Errorf("req[0] description should carry the remediation prose")
+	}
+	// domains grouped: req[2] is the Secrets control.
+	r2 := reqs[2]
+	if r2.Domain != "Secrets" || r2.ControlID != "cis-5.4.1" {
+		t.Errorf("req[2] = domain %q control-id %q, want Secrets/cis-5.4.1", r2.Domain, r2.ControlID)
+	}
+}
+
+func TestFlattenForAssessmentRejectsNonDocument(t *testing.T) {
+	_, err := FlattenForAssessment([]byte(`{"catalog":{}}`))
+	if err == nil {
+		t.Fatal("expected error for a non component-definition root")
+	}
+}
+
+func TestFlattenForAssessmentEmptyControlsOk(t *testing.T) {
+	data := []byte(`{"component-definition":{"uuid":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+	  "metadata":{"title":"T","version":"1"},"components":[]}}`)
+	reqs, err := FlattenForAssessment(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reqs) != 0 {
+		t.Fatalf("want 0 controls, got %d", len(reqs))
+	}
+}
+
 func TestParseComponentsRejectsNonComponentDefinition(t *testing.T) {
 	_, err := ParseComponents([]byte(`{"catalog": {}}`))
 	if err == nil {

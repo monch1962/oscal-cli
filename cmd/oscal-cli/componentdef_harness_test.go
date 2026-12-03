@@ -162,6 +162,102 @@ func TestSSPComponentDefSupportsCapabilityFilter(t *testing.T) {
 	}
 }
 
+func TestAssessVerbHarvestsControlsToXLSX(t *testing.T) {
+	// The Kubernetes-style component-definition carries implemented-requirements
+	// with provenance; assess harvests them into a scaffold workbook.
+	fixture := `{"component-definition":{"uuid":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+"metadata":{"title":"Kubernetes","version":"0.1.0"},
+"components":[
+ {"uuid":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","type":"policy","title":"Seccomp","description":"d",
+  "control-implementations":[{"uuid":"cccccccc-cccc-4ccc-8ccc-cccccccccccc","source":"CIS","description":"d",
+   "implemented-requirements":[{"uuid":"dddddddd-dddd-4ddd-8ddd-dddddddddddd","control-id":"cis-4.2.14",
+     "description":"Ensure seccomp-default","props":[
+       {"name":"source","value":"CIS Kubernetes Benchmark v2.0"},
+       {"name":"source-id","value":"4.2.14"}]}]}]},
+ {"uuid":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee","type":"policy","title":"Secrets","description":"d",
+  "control-implementations":[{"uuid":"ffffffff-ffff-4fff-8fff-ffffffffffff","source":"CIS","description":"d",
+   "implemented-requirements":[{"uuid":"11111111-1111-4111-8111-111111111111","control-id":"cis-5.4.1",
+     "description":"Prefer Secrets as files","props":[
+       {"name":"source","value":"CIS Kubernetes Benchmark v2.0"},
+       {"name":"source-id","value":"5.4.1"}]}]}]}
+]}}`
+	out := filepath.Join(t.TempDir(), "assess.xlsx")
+	_, se, code := run(t, []string{"assess", "--component-def", "-", "--format", "xlsx", "--out", out}, fixture)
+	if code != 0 {
+		t.Fatalf("assess exit = %d, want 0: %s", code, se)
+	}
+	bs, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatalf("read workbook: %v", err)
+	}
+	if len(bs) == 0 {
+		t.Fatal("workbook is empty")
+	}
+	if !strings.Contains(se, "2 controls") {
+		t.Errorf("expected '2 controls' in stderr, got: %s", se)
+	}
+}
+
+func TestAssessVerbRejectsMissingOutForXLSX(t *testing.T) {
+	out, _, code := run(t, []string{"assess", "--component-def", "-", "--format", "xlsx"},
+		`{"component-definition":{"uuid":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+"metadata":{"title":"T","version":"1"},"components":[]}}`)
+	if code == 0 {
+		t.Fatalf("expected non-zero exit when --out missing for xlsx, got 0: %s", out)
+	}
+}
+
+func TestAssessVerbTextOutputListsControls(t *testing.T) {
+	fixture := `{"component-definition":{"uuid":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+"metadata":{"title":"K","version":"1"},
+"components":[
+ {"uuid":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","type":"policy","title":"Seccomp","description":"d",
+  "control-implementations":[{"uuid":"cccccccc-cccc-4ccc-8ccc-cccccccccccc","source":"CIS","description":"d",
+   "implemented-requirements":[{"uuid":"dddddddd-dddd-4ddd-8ddd-dddddddddddd","control-id":"cis-4.2.14",
+     "description":"Ensure seccomp-default","props":[
+       {"name":"source","value":"CIS Kubernetes Benchmark v2.0"},
+       {"name":"source-id","value":"4.2.14"}]}]}]}
+]}}`
+	out, _, code := run(t, []string{"assess", "--component-def", "-", "--format", "text"}, fixture)
+	if code != 0 {
+		t.Fatalf("assess text exit = %d", code)
+	}
+	if !strings.Contains(out, "Seccomp") || !strings.Contains(out, "cis-4.2.14") {
+		t.Errorf("expected domain and control-id in text output, got: %s", out[:300])
+	}
+}
+
+func TestAssessVerbJSONMarshalsRows(t *testing.T) {
+	fixture := `{"component-definition":{"uuid":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+"metadata":{"title":"K","version":"1"},
+"components":[
+ {"uuid":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","type":"policy","title":"Seccomp","description":"d",
+  "control-implementations":[{"uuid":"cccccccc-cccc-4ccc-8ccc-cccccccccccc","source":"CIS","description":"d",
+   "implemented-requirements":[{"uuid":"dddddddd-dddd-4ddd-8ddd-dddddddddddd","control-id":"cis-4.2.14",
+     "description":"Ensure seccomp-default","props":[
+       {"name":"source","value":"CIS Kubernetes Benchmark v2.0"},
+       {"name":"source-id","value":"4.2.14"}]}]}]}
+]}}`
+	out, _, code := run(t, []string{"assess", "--component-def", "-", "--format", "json"}, fixture)
+	if code != 0 {
+		t.Fatalf("assess json exit = %d", code)
+	}
+	var parsed struct {
+		Rows []struct {
+			Domain      string
+			ControlID   string
+			SourceID    string
+			Description string
+		} `json:"rows"`
+	}
+	if err := json.Unmarshal([]byte(out), &parsed); err != nil {
+		t.Fatalf("assess json not valid: %v", err)
+	}
+	if len(parsed.Rows) != 1 || parsed.Rows[0].ControlID != "cis-4.2.14" || parsed.Rows[0].SourceID != "4.2.14" {
+		t.Errorf("unexpected json rows: %+v", parsed.Rows)
+	}
+}
+
 func TestSSPComponentDefAndComponentsMutuallyExclusive(t *testing.T) {
 	out, _, code := run(t, []string{
 		"ssp",

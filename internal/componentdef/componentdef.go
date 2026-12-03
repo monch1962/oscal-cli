@@ -51,13 +51,32 @@ type Metadata struct {
 
 // Component is one service type and the controls it supports.
 type Component struct {
-	UUID              string       `json:"uuid"`
-	Type              string       `json:"type"`
-	Title             string       `json:"title"`
-	Description       string       `json:"description"`
-	Props             []oscal.Prop `json:"props,omitempty"`
-	SupportedControls []string     `json:"controls,omitempty"`
-	Capabilities      []string     `json:"capabilities,omitempty"`
+	UUID              string                  `json:"uuid"`
+	Type              string                  `json:"type"`
+	Title             string                  `json:"title"`
+	Description       string                  `json:"description"`
+	Props             []oscal.Prop            `json:"props,omitempty"`
+	SupportedControls []string                `json:"controls,omitempty"`
+	Capabilities      []string                `json:"capabilities,omitempty"`
+	ControlImps       []ControlImplementation `json:"control-implementations,omitempty"`
+}
+
+// ControlImplementation transports the OSCAL control-implementation block so
+// the assess verb can harvest the implemented-requirements it carries.
+type ControlImplementation struct {
+	UUID            string                   `json:"uuid"`
+	Source          string                   `json:"source"`
+	Description     string                   `json:"description"`
+	ImplementedReqs []ImplementedRequirement `json:"implemented-requirements,omitempty"`
+}
+
+// ImplementedRequirement is one control the component supports, with the
+// provenance props the generator stamps on it.
+type ImplementedRequirement struct {
+	UUID        string       `json:"uuid"`
+	ControlID   string       `json:"control-id"`
+	Description string       `json:"description"`
+	Props       []oscal.Prop `json:"props,omitempty"`
 }
 
 // Capability groups components that combine to satisfy controls.
@@ -167,6 +186,60 @@ func uuidFrom(parts ...string) string {
 	b[6] = (b[6] & 0x0f) | 0x40 // version 4
 	b[8] = (b[8] & 0x3f) | 0x80 // RFC 4122 variant
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
+
+// Prop returns the value of the named prop, or "".
+func Prop(ps []oscal.Prop, name string) string {
+	for _, p := range ps {
+		if p.Name == name {
+			return p.Value
+		}
+	}
+	return ""
+}
+
+// ControlReq is one hardening control harvested from a component-definition's
+// implemented-requirements, flattened for an assessor workbook.
+type ControlReq struct {
+	Domain      string // the component (security domain) title
+	ControlID   string // OSCAL control-id (cis-1.1.1)
+	SourceID    string // original source id (1.1.1) from the source-id prop
+	Source      string // provenance (CIS Kubernetes Benchmark v2.0)
+	Description string
+}
+
+// FlattenForAssessment parses a component-definition document and produces one
+// ControlReq per implemented-requirement, grouping by component title. It is
+// the harvest surface for the assess verb: it surfaces every control the
+// component-definition records as supported, with its provenance, so an
+// assessor workbook can be built from it.
+func FlattenForAssessment(data []byte) ([]ControlReq, error) {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil, err
+	}
+	if _, ok := raw["component-definition"]; !ok {
+		return nil, fmt.Errorf("component-definition: document root is not %q", "component-definition")
+	}
+	d := Document{}
+	if err := json.Unmarshal(data, &d); err != nil {
+		return nil, err
+	}
+	out := []ControlReq{}
+	for _, c := range d.ComponentDefinition.Components {
+		for _, ci := range c.ControlImps {
+			for _, r := range ci.ImplementedReqs {
+				out = append(out, ControlReq{
+					Domain:      c.Title,
+					ControlID:   r.ControlID,
+					SourceID:    Prop(r.Props, "source-id"),
+					Source:      Prop(r.Props, "source"),
+					Description: r.Description,
+				})
+			}
+		}
+	}
+	return out, nil
 }
 
 // CapabilityComponents returns the uuids of the components that belong to the

@@ -25,6 +25,7 @@
 //	fetch   --classification C [--essential-eight ML] [--version TAG] [--out DIR] [--base URL]
 //	                                                                     download a resolved ISM catalog
 //	validate --file FILE [--format text|json]                           structural conformance check
+//	assess   --component-def FILE [--format xlsx|json|text] [--out PATH]  harvest a component-definition's hardening controls into an assessor scaffold workbook (xlsx requires --out)
 //	legacy   --input FILE [--threshold F] [--format text|json|controls] normalize adapter rows
 //	legacy   --connector xlsx|pdf --input FILE [--threshold F]          extract rows from a workbook/PDF, then normalize
 //
@@ -84,6 +85,8 @@ func main() {
 		cmdMap(os.Args[2:])
 	case "validate":
 		cmdValidate(os.Args[2:])
+	case "assess":
+		cmdAssess(os.Args[2:])
 	case "legacy":
 		cmdLegacy(os.Args[2:])
 	case "fetch":
@@ -125,6 +128,8 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
    oscal-cli fetch   --classification C [--essential-eight ML] [--version TAG]
                       [--out DIR] [--base URL]
     oscal-cli validate --file FILE [--format text|json]
+    oscal-cli assess   --component-def FILE [--format xlsx|json|text] [--out PATH]
+                       harvest a component-definition's hardening controls into an assessor scaffold workbook (xlsx requires --out)
    oscal-cli legacy   --input FILE [--threshold F] [--format text|json|controls]
    oscal-cli legacy   --connector xlsx|pdf --input FILE [--threshold F]
    oscal-cli help
@@ -140,6 +145,7 @@ Verbs:
   component-def author an OSCAL component-definition per provider from a service-type tree
   fetch    download a resolved ISM catalog from the ASD GitHub mirror
   validate structural conformance check on an OSCAL catalog or SSP
+  assess   harvest a component-definition's hardening controls into an assessor scaffold workbook
   legacy     normalize adapter rows -> accepted/review-queue by confidence;
              with --connector xlsx|pdf, extract rows from the file first
              (the connector parses the file's structure; a file laid out
@@ -698,6 +704,61 @@ func cmdValidate(args []string) {
 		}
 		fmt.Fprintf(os.Stderr, "%s is NOT a conformant %s document:\n%s", *in, res.Kind, text)
 		os.Exit(1)
+	}
+}
+
+// cmdAssess renders an assessor workbook from a component-definition document.
+// It harvests each component's control-implementations (the hardening controls
+// each security domain supports, with provenance) and renders them as a locked
+// factual scaffold with editable assessor columns, so an assessor can record
+// implementation / evidence / a finding against every control.
+func cmdAssess(args []string) {
+	fs := flag.NewFlagSet("assess", flag.ExitOnError)
+	in := fs.String("component-def", "", "path to a component-definition OSCAL document")
+	format := fs.String("format", "xlsx", "output format: xlsx (default) | json | text")
+	out := fs.String("out", "", "output file path (required for --format xlsx)")
+	fs.Parse(args)
+
+	require(*in != "", fs)
+	data, err := resolveInput(*in)
+	if err != nil {
+		fatal(err)
+	}
+	reqs, err := componentdef.FlattenForAssessment(data)
+	if err != nil {
+		fatal(fmt.Errorf("assess: %w", err))
+	}
+
+	switch *format {
+	case "json":
+		type row struct {
+			Domain      string
+			ControlID   string
+			SourceID    string
+			Source      string
+			Description string
+		}
+		rows := []row{}
+		for _, r := range reqs {
+			rows = append(rows, row{r.Domain, r.ControlID, r.SourceID, r.Source, r.Description})
+		}
+		printJSON(json.MarshalIndent(map[string]any{"rows": rows}, "", "  "))
+	case "xlsx":
+		if *out == "" {
+			fatal(fmt.Errorf("--format xlsx requires --out PATH for the workbook"))
+		}
+		data, err := render.AssessorXLSX(reqs)
+		if err != nil {
+			fatal(fmt.Errorf("render xlsx: %w", err))
+		}
+		if err := os.WriteFile(*out, data, 0o644); err != nil {
+			fatal(fmt.Errorf("write %s: %w", *out, err))
+		}
+		fmt.Fprintf(os.Stderr, "wrote assessor scaffold workbook to %s (%d controls)\n", *out, len(reqs))
+	default:
+		for _, r := range reqs {
+			fmt.Printf("[%s] %s (%s) — %s\n", r.Domain, r.ControlID, r.SourceID, r.Description)
+		}
 	}
 }
 
