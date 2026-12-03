@@ -860,3 +860,65 @@ func TestNoArgsPrintsUsageAndFails(t *testing.T) {
 		t.Errorf("stderr missing usage:\n%s", se)
 	}
 }
+
+// TestFormatRejectsUnknownValue pins --format as a contract rather than a hint.
+// Every verb used to fall through to its default branch on an unrecognised
+// value, so `--format ymal` in a scheduled job emitted text (or JSON, for
+// component-def) and exited 0: the pipeline got the wrong artifact and no
+// error. Unknown values are now a usage error (exit 2) naming the legal set.
+func TestFormatRejectsUnknownValue(t *testing.T) {
+	// Required flags are deliberately omitted: the format check runs before the
+	// required-argument guard, so the failure names the format, not the input.
+	verbs := []string{
+		"apply", "diff", "matrix", "map", "ssp", "findings",
+		"components", "component-def", "validate", "assess", "legacy",
+	}
+	for _, verb := range verbs {
+		t.Run(verb, func(t *testing.T) {
+			_, se, code := run(t, []string{verb, "--format", "yaml"}, "")
+			if code != 2 {
+				t.Fatalf("%s --format yaml: exit = %d, want 2 (stderr: %s)", verb, code, se)
+			}
+			if !strings.Contains(se, "--format") || !strings.Contains(se, "allowed") {
+				t.Errorf("%s: error does not name the flag and the legal values:\n%s", verb, se)
+			}
+		})
+	}
+}
+
+// TestMatrixFormatXLSXRequiresIRAP pins the one format/flag combination the
+// help already describes: xlsx is the IRAP workbook, so asking for it without
+// --irap must fail rather than silently print the markdown matrix.
+func TestMatrixFormatXLSXRequiresIRAP(t *testing.T) {
+	_, se, code := run(t, []string{
+		"matrix", "--controls", fixture("testdata/controls-protected.json"), "--format", "xlsx",
+	}, "")
+	if code != 2 {
+		t.Fatalf("matrix --format xlsx without --irap: exit = %d, want 2 (stderr: %s)", code, se)
+	}
+	if !strings.Contains(se, "--irap") {
+		t.Errorf("error does not point at --irap:\n%s", se)
+	}
+}
+
+// TestFormatAcceptsItsOwnValues keeps the guard honest: the values each verb
+// documents must still run.
+func TestFormatAcceptsItsOwnValues(t *testing.T) {
+	cases := []struct {
+		name string
+		args []string
+	}{
+		{"apply-json", []string{"apply", "--catalog", fixture("testdata/ism-catalog.json"), "--classification", "PROTECTED", "--format", "json"}},
+		{"matrix-csv", []string{"matrix", "--controls", fixture("testdata/controls-protected.json"), "--format", "csv"}},
+		{"matrix-irap-xlsx-dry", []string{"matrix", "--irap", "--catalog", fixture("testdata/ism-catalog-irap.json"), "--format", "csv"}},
+		{"legacy-controls", []string{"legacy", "--input", fixture("data/work/adapter_rows.json"), "--format", "controls"}},
+		{"validate-json", []string{"validate", "--file", fixture("testdata/ism-catalog.json"), "--format", "json"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, se, code := run(t, tc.args, ""); code != 0 {
+				t.Errorf("exit = %d, want 0: %s", code, se)
+			}
+		})
+	}
+}

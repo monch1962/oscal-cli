@@ -174,6 +174,8 @@ func cmdApply(args []string) {
 	format := fs.String("format", "text", "output format: text | json")
 	fs.Parse(args)
 
+	*format = formatAllowed("apply", *format, "text", "json")
+
 	require(*class != "" || *ee != "", fs)
 	var cat oscal.Catalog
 	var err error
@@ -239,6 +241,8 @@ func cmdMap(args []string) {
 	policy := fs.String("policy", "", "path to Rego mapping policy")
 	format := fs.String("format", "text", "output format: text | json | csv")
 	fs.Parse(args)
+
+	*format = formatAllowed("map", *format, "text", "json", "csv")
 
 	require(*in != "" && *policy != "", fs)
 	controls, err := readControls(*in)
@@ -309,6 +313,8 @@ func cmdDiff(args []string) {
 	format := fs.String("format", "text", "output format: text | json")
 	fs.Parse(args)
 
+	*format = formatAllowed("diff", *format, "text", "json")
+
 	require(*oldP != "" && *newP != "", fs)
 	oldC, err := readCatalog(*oldP)
 	if err != nil {
@@ -343,6 +349,16 @@ func cmdMatrix(args []string) {
 	format := fs.String("format", "text", "output format: text | json | csv | xlsx")
 	out := fs.String("out", "", "output file path (required for --format xlsx)")
 	fs.Parse(args)
+
+	allowed := []string{"text", "json", "csv"}
+	if *irap {
+		allowed = append(allowed, "xlsx")
+	}
+	if !*irap && strings.EqualFold(strings.TrimSpace(*format), "xlsx") {
+		fmt.Fprintln(os.Stderr, "error: matrix: --format xlsx requires --irap (the workbook is the IRAP scaffold)")
+		os.Exit(2)
+	}
+	*format = formatAllowed("matrix", *format, allowed...)
 
 	require(*in != "" || *catalog != "", fs)
 	if *irap {
@@ -414,6 +430,8 @@ func cmdComponentDef(args []string) {
 	format := fs.String("format", "json", "output format: json | text")
 	fs.Parse(args)
 
+	*format = formatAllowed("componentdef", *format, "json", "text")
+
 	require((*dirP != "") != (*manifestP != ""), fs) // exactly one of --dir / --manifest
 
 	if *manifestP != "" {
@@ -475,6 +493,8 @@ func cmdSSP(args []string) {
 	format := fs.String("format", "text", "output format: text | json")
 	fs.Parse(args)
 
+	*format = formatAllowed("ssp", *format, "text", "json")
+
 	require(*in != "" && *system != "", fs)
 	controls, err := readControls(*in)
 	if err != nil {
@@ -533,6 +553,8 @@ func cmdFindings(args []string) {
 	title := fs.String("title", "", "assessment-results title (defaults to 'Assessment results')")
 	version := fs.String("version", "", "assessment-results version (default 1)")
 	fs.Parse(args)
+
+	*format = formatAllowed("findings", *format, "json", "text")
 
 	// Exactly one of --controls / --catalog, plus --system and --input.
 	both := *controls != "" && *catalog != ""
@@ -629,6 +651,8 @@ func cmdComponents(args []string) {
 	format := fs.String("format", "text", "output format: text | json")
 	fs.Parse(args)
 
+	*format = formatAllowed("components", *format, "text", "json")
+
 	require(*regP != "" && *stateP != "", fs)
 
 	regData, err := resolveInput(*regP)
@@ -682,6 +706,8 @@ func cmdValidate(args []string) {
 	format := fs.String("format", "text", "output format: text | json")
 	fs.Parse(args)
 
+	*format = formatAllowed("validate", *format, "text", "json")
+
 	require(*in != "", fs)
 	// A path of "-" reads stdin, so oscal-cli can pipe between verbs
 	// (e.g. legacy --format controls | ssp --controls - | validate --file -);
@@ -724,6 +750,8 @@ func cmdAssess(args []string) {
 	format := fs.String("format", "xlsx", "output format: xlsx (default) | json | text")
 	out := fs.String("out", "", "output file path (required for --format xlsx)")
 	fs.Parse(args)
+
+	*format = formatAllowed("assess", *format, "xlsx", "json", "text")
 
 	require(*in != "", fs)
 	data, err := resolveInput(*in)
@@ -775,6 +803,8 @@ func cmdLegacy(args []string) {
 	format := fs.String("format", "text", "output format: text | json | controls")
 	connector := fs.String("connector", "", "extract rows from a file first: xlsx | pdf (else --input is raw RawRow JSON)")
 	fs.Parse(args)
+
+	*format = formatAllowed("legacy", *format, "text", "json", "controls")
 
 	require(*in != "", fs)
 	data, err := resolveInput(*in)
@@ -958,6 +988,25 @@ func readControls(path string) ([]oscal.Control, error) {
 		return nil, fmt.Errorf("parse controls array: %w", err)
 	}
 	return arr, nil
+}
+
+// formatAllowed validates a verb's --format against the values that verb
+// implements, returning the normalised value. An unrecognised value used to
+// fall through to the verb's default branch, so a typo like "--format ymal"
+// emitted text (or JSON, for component-def) and exited 0: the caller got the
+// wrong artifact with no error. An unknown value is now a usage error (exit 2)
+// that names the legal set.
+func formatAllowed(verb, got string, allowed ...string) string {
+	v := strings.ToLower(strings.TrimSpace(got))
+	for _, a := range allowed {
+		if v == a {
+			return v
+		}
+	}
+	fmt.Fprintf(os.Stderr, "error: %s: invalid --format %q (allowed: %s)\n",
+		verb, got, strings.Join(allowed, ", "))
+	os.Exit(2)
+	return ""
 }
 
 // require prints the flag-set usage and exits 2 when cond is false. Every
