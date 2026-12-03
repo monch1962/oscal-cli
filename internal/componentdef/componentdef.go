@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/monch1962/oscal-cli/internal/oscal"
+	"github.com/monch1962/oscal-cli/internal/oscalmeta"
 	"github.com/monch1962/oscal-cli/internal/ssp"
 )
 
@@ -51,8 +52,10 @@ type ComponentDefinition struct {
 
 // Metadata is the title/version block.
 type Metadata struct {
-	Title   string `json:"title"`
-	Version string `json:"version"`
+	Title        string `json:"title"`
+	LastModified string `json:"last-modified"`
+	Version      string `json:"version"`
+	OscalVersion string `json:"oscal-version"`
 }
 
 // Component is one service type and the controls it supports.
@@ -159,6 +162,9 @@ type BuildOptions struct {
 	// carry their own. A tree of ISM service files shares one source, so the
 	// common case is one flag rather than a URI in every file.
 	Source string
+	// LastModified is the metadata.last-modified stamp. Empty means the
+	// deterministic sentinel; the CLI resolves the real value.
+	LastModified string
 }
 
 // Build authors a component-definition document from a flat manifest. It is
@@ -226,8 +232,13 @@ func BuildWith(m Manifest, opts BuildOptions) (Document, error) {
 
 	return Document{
 		ComponentDefinition: ComponentDefinition{
-			UUID:         documentUUID(opts.Provider),
-			Metadata:     Metadata{Title: "Cloud Services Component Definition", Version: "0.1.0"},
+			UUID: documentUUID(opts.Provider),
+			Metadata: Metadata{
+				Title:        "Cloud Services Component Definition",
+				LastModified: oscalmeta.StampOrSentinel(opts.LastModified),
+				Version:      "0.1.0",
+				OscalVersion: oscalmeta.OscalVersion,
+			},
 			Components:   components,
 			Capabilities: capabilities,
 		},

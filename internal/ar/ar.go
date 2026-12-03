@@ -7,13 +7,17 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"github.com/monch1962/oscal-cli/internal/oscalmeta"
 	"strings"
 )
 
 // Options are the caller-supplied identity fields for the assessment results
 // document.
 type Options struct {
-	SystemUUID   string
+	SystemUUID string
+	// LastModified is the metadata.last-modified stamp. Empty means the
+	// deterministic sentinel; the CLI resolves the real value.
+	LastModified string
 	ControlUUIDs map[string]string // control id -> catalog control uuid
 	Title        string
 	Version      string
@@ -52,8 +56,10 @@ type AssessmentResults struct {
 
 // Metadata is the assessment-results title/version block.
 type Metadata struct {
-	Title   string `json:"title"`
-	Version string `json:"version"`
+	Title        string `json:"title"`
+	LastModified string `json:"last-modified"`
+	Version      string `json:"version"`
+	OscalVersion string `json:"oscal-version"`
 }
 
 // Result groups the findings recorded for one assessment.
@@ -89,8 +95,10 @@ func Assemble(o Options) ([]byte, error) {
 		AssessmentResults: AssessmentResults{
 			UUID: uuidFrom("AR", o.SystemUUID, title, version),
 			Metadata: Metadata{
-				Title:   title,
-				Version: version,
+				Title:        title,
+				LastModified: oscalmeta.StampOrSentinel(o.LastModified),
+				Version:      version,
+				OscalVersion: oscalmeta.OscalVersion,
 			},
 			Note: honestyNote,
 			Results: []Result{

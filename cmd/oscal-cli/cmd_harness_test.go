@@ -963,3 +963,109 @@ func TestFormatAcceptsItsOwnValues(t *testing.T) {
 		})
 	}
 }
+
+// TestAuthoredDocumentsStampRequiredMetadata pins the two metadata keys OSCAL
+// requires and this toolchain used to omit. The stamp is deterministic by
+// default (a fixed sentinel) and announced on stderr, so a placeholder date is
+// never mistaken for a real one; --last-modified overrides it.
+func TestAuthoredDocumentsStampRequiredMetadata(t *testing.T) {
+	sspArgs := []string{
+		"ssp", "--controls", fixture("testdata/controls-protected.json"),
+		"--system", "core-banking", "--format", "json",
+	}
+	so, se, code := run(t, sspArgs, "")
+	if code != 0 {
+		t.Fatalf("ssp exit = %d, want 0: %s", code, se)
+	}
+	var doc struct {
+		SystemSecurityPlan struct {
+			Metadata struct {
+				LastModified string `json:"last-modified"`
+				OscalVersion string `json:"oscal-version"`
+			} `json:"metadata"`
+		} `json:"system-security-plan"`
+	}
+	if err := json.Unmarshal([]byte(so), &doc); err != nil {
+		t.Fatalf("ssp json not parseable: %v", err)
+	}
+	if got := doc.SystemSecurityPlan.Metadata.LastModified; got != "1970-01-01T00:00:00Z" {
+		t.Errorf("ssp last-modified = %q, want the deterministic sentinel", got)
+	}
+	if got := doc.SystemSecurityPlan.Metadata.OscalVersion; got != "1.2.3" {
+		t.Errorf("ssp oscal-version = %q, want 1.2.3", got)
+	}
+	if !strings.Contains(se, "note:") {
+		t.Errorf("stderr does not flag the placeholder date:\n%s", se)
+	}
+
+	// An explicit stamp is used verbatim and is not announced as a placeholder.
+	withStamp := append(append([]string{}, sspArgs...), "--last-modified", "2026-12-04T09:30:00+11:00")
+	so, se, code = run(t, withStamp, "")
+	if code != 0 {
+		t.Fatalf("ssp --last-modified exit = %d, want 0: %s", code, se)
+	}
+	if err := json.Unmarshal([]byte(so), &doc); err != nil {
+		t.Fatalf("ssp json not parseable: %v", err)
+	}
+	if got := doc.SystemSecurityPlan.Metadata.LastModified; got != "2026-12-04T09:30:00+11:00" {
+		t.Errorf("ssp last-modified = %q, want the explicit value", got)
+	}
+	if strings.Contains(se, "note:") {
+		t.Errorf("explicit stamp still announced as a placeholder:\n%s", se)
+	}
+
+	// A stamp without a timezone is rejected: OSCAL requires one.
+	if _, se, code := run(t, append(append([]string{}, sspArgs...), "--last-modified", "2026-12-04"), ""); code == 0 {
+		t.Fatalf("expected a non-zero exit for an unzoned stamp; stderr: %s", se)
+	}
+}
+
+// TestComponentDefAndFindingsStampMetadata keeps the other two emitters wired to
+// the same resolution, so no authored document ships without the keys.
+func TestComponentDefAndFindingsStampMetadata(t *testing.T) {
+	root := t.TempDir()
+	writeMount(t, root, "aws/aws-kms.json",
+		`{"name":"aws-kms","type":"service","controls":["ism-1405"],"source":"https://example.gov/ism-catalog.json"}`)
+
+	so, se, code := run(t, []string{"component-def", "--dir", root, "--provider", "aws"}, "")
+	if code != 0 {
+		t.Fatalf("component-def exit = %d, want 0: %s", code, se)
+	}
+	var cd struct {
+		ComponentDefinition struct {
+			Metadata struct {
+				LastModified string `json:"last-modified"`
+				OscalVersion string `json:"oscal-version"`
+			} `json:"metadata"`
+		} `json:"component-definition"`
+	}
+	if err := json.Unmarshal([]byte(so), &cd); err != nil {
+		t.Fatalf("component-def json not parseable: %v", err)
+	}
+	if cd.ComponentDefinition.Metadata.LastModified == "" || cd.ComponentDefinition.Metadata.OscalVersion == "" {
+		t.Errorf("component-def metadata missing required keys: %+v", cd.ComponentDefinition.Metadata)
+	}
+
+	arOut, arErr, code := run(t, []string{
+		"findings", "--controls", fixture("demo/data/meridian-controls.json"),
+		"--system", "core-banking", "--input", fixture("demo/data/meridian-irap-filled.xlsx"),
+		"--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("findings exit = %d, want 0: %s", code, arErr)
+	}
+	var arDoc struct {
+		AssessmentResults struct {
+			Metadata struct {
+				LastModified string `json:"last-modified"`
+				OscalVersion string `json:"oscal-version"`
+			} `json:"metadata"`
+		} `json:"assessment-results"`
+	}
+	if err := json.Unmarshal([]byte(arOut), &arDoc); err != nil {
+		t.Fatalf("assessment-results json not parseable: %v", err)
+	}
+	if arDoc.AssessmentResults.Metadata.LastModified == "" || arDoc.AssessmentResults.Metadata.OscalVersion == "" {
+		t.Errorf("assessment-results metadata missing required keys: %+v", arDoc.AssessmentResults.Metadata)
+	}
+}

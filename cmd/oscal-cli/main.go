@@ -58,6 +58,7 @@ import (
 	"github.com/monch1962/oscal-cli/internal/mapping"
 	"github.com/monch1962/oscal-cli/internal/mirror"
 	"github.com/monch1962/oscal-cli/internal/oscal"
+	"github.com/monch1962/oscal-cli/internal/oscalmeta"
 	"github.com/monch1962/oscal-cli/internal/render"
 	"github.com/monch1962/oscal-cli/internal/resolve"
 	"github.com/monch1962/oscal-cli/internal/ssp"
@@ -117,18 +118,20 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
   oscal-cli map      --controls FILE --policy FILE [--format text|json|csv]
    oscal-cli ssp      --controls FILE --system NAME [--title T] [--version V]
                        [--profile HREF] [--components name=uuid,...] [--format text|json]
-                       [--component-def FILE [--capability NAME]]
+                       [--component-def FILE [--capability NAME]] [--last-modified TS]
                        emit an OSCAL System Security Plan; --component-def composes system-components from an authored component-definition
   oscal-cli findings --controls FILE | --catalog FILE --system NAME --input wb.xlsx
-                       [--title T] [--version V] [--format json|text]
+                       [--title T] [--version V] [--last-modified TS] [--format json|text]
                        ingest a populated IRAP scaffold workbook -> OSCAL assessment-results
    oscal-cli components --register FILE --state FILE [--format text|json]
                        diff a governed component register against an IaC snapshot
-   oscal-cli component-def --dir TREE [--provider NAME] [--source URI] [--format json|jsonl|text]
+   oscal-cli component-def --dir TREE [--provider NAME] [--source URI] [--last-modified TS]
+                       [--format json|jsonl|text]
                        author a component-definition per provider from a service-type tree
                        (json is one array document; jsonl is one record per line)
                        --source is the control source URI for services that omit their own
-   oscal-cli component-def --manifest FILE [--source URI] [--format json|jsonl|text]
+   oscal-cli component-def --manifest FILE [--source URI] [--last-modified TS]
+                       [--format json|jsonl|text]
                        (compatibility) author from a flat manifest array
    oscal-cli fetch   --classification C [--essential-eight ML] [--version TAG]
                       [--out DIR] [--base URL]
@@ -435,6 +438,7 @@ func cmdComponentDef(args []string) {
 	providerP := fs.String("provider", "", "emit only this provider's component-definition (single doc)")
 	manifestP := fs.String("manifest", "", "flat per-service-type manifest JSON array (compatibility fallback)")
 	sourceP := fs.String("source", "", "default control source URI for services that do not set their own")
+	lastModified := fs.String("last-modified", "", "metadata.last-modified stamp (RFC 3339); default SOURCE_DATE_EPOCH, else a fixed sentinel")
 	format := fs.String("format", "json", "output format: json | jsonl | text")
 	fs.Parse(args)
 
@@ -451,7 +455,7 @@ func cmdComponentDef(args []string) {
 		if err := json.Unmarshal(data, &m); err != nil {
 			fatal(fmt.Errorf("parse manifest %s: %w", *manifestP, err))
 		}
-		doc, err := componentdef.BuildWith(m, componentdef.BuildOptions{Source: *sourceP})
+		doc, err := componentdef.BuildWith(m, componentdef.BuildOptions{Source: *sourceP, LastModified: resolveStamp(*lastModified, *format != "text")})
 		if err != nil {
 			fatal(err)
 		}
@@ -459,7 +463,7 @@ func cmdComponentDef(args []string) {
 		return
 	}
 
-	tree, err := componentdef.BuildTreeWith(*dirP, componentdef.BuildOptions{Source: *sourceP})
+	tree, err := componentdef.BuildTreeWith(*dirP, componentdef.BuildOptions{Source: *sourceP, LastModified: resolveStamp(*lastModified, *format != "text")})
 	if err != nil {
 		fatal(err)
 	}
@@ -529,6 +533,7 @@ func cmdSSP(args []string) {
 	components := fs.String("components", "", "comma-separated named IT assets as name=uuid (e.g. db-01=uuid)")
 	componentDef := fs.String("component-def", "", "path to a component-definition to compose system-components from")
 	capability := fs.String("capability", "", "restrict --component-def components to this capability (optional)")
+	lastModified := fs.String("last-modified", "", "metadata.last-modified stamp (RFC 3339); default SOURCE_DATE_EPOCH, else a fixed sentinel")
 	format := fs.String("format", "text", "output format: text | json")
 	fs.Parse(args)
 
@@ -558,11 +563,12 @@ func cmdSSP(args []string) {
 		}
 	}
 	data, err := ssp.Build(controls, ssp.Options{
-		SystemID:   *system,
-		Title:      *title,
-		Version:    *version,
-		Profile:    *profile,
-		Components: comps,
+		SystemID:     *system,
+		Title:        *title,
+		Version:      *version,
+		Profile:      *profile,
+		Components:   comps,
+		LastModified: resolveStamp(*lastModified, *format == "json"),
 	})
 	if *format == "json" {
 		printJSON(data, err)
@@ -591,6 +597,7 @@ func cmdFindings(args []string) {
 	format := fs.String("format", "json", "output format: json | text")
 	title := fs.String("title", "", "assessment-results title (defaults to 'Assessment results')")
 	version := fs.String("version", "", "assessment-results version (default 1)")
+	lastModified := fs.String("last-modified", "", "metadata.last-modified stamp (RFC 3339); default SOURCE_DATE_EPOCH, else a fixed sentinel")
 	fs.Parse(args)
 
 	*format = formatAllowed("findings", *format, "json", "text")
@@ -638,6 +645,7 @@ func cmdFindings(args []string) {
 		Title:        *title,
 		Version:      *version,
 		Findings:     findings,
+		LastModified: resolveStamp(*lastModified, *format == "json"),
 	})
 	if err != nil {
 		fatal(err)
@@ -1067,6 +1075,24 @@ func require(cond bool, fs *flag.FlagSet) {
 	}
 	fs.Usage()
 	os.Exit(2)
+}
+
+// resolveStamp resolves metadata.last-modified for an authored document. The
+// precedence is the flag, then SOURCE_DATE_EPOCH, then a fixed sentinel, so the
+// default output stays byte-identical across runs. When the sentinel is used for
+// a document that is actually emitted, say so: a placeholder date must never be
+// mistaken for a record of when the document was written.
+func resolveStamp(explicit string, emit bool) string {
+	stamp, err := oscalmeta.Resolve(explicit)
+	if err != nil {
+		fatal(err)
+	}
+	if emit && stamp.Synthetic() {
+		fmt.Fprintf(os.Stderr,
+			"note: metadata.last-modified stamped %s (pass --last-modified or set SOURCE_DATE_EPOCH for a real date)\n",
+			stamp.LastModified)
+	}
+	return stamp.LastModified
 }
 
 func fatal(err error) {

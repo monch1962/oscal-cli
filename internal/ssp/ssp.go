@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/monch1962/oscal-cli/internal/oscal"
+	"github.com/monch1962/oscal-cli/internal/oscalmeta"
 )
 
 // Document is the top-level OSCAL SSP envelope.
@@ -30,8 +31,10 @@ type SSP struct {
 
 // Metadata is the SSP title/version block.
 type Metadata struct {
-	Title   string `json:"title"`
-	Version string `json:"version"`
+	Title        string `json:"title"`
+	LastModified string `json:"last-modified"`
+	Version      string `json:"version"`
+	OscalVersion string `json:"oscal-version"`
 }
 
 // ImportProfile points at the resolved baseline this plan responds to.
@@ -71,12 +74,15 @@ type ImplementedRequirement struct {
 
 // Options are the caller-supplied identity fields for the plan.
 type Options struct {
-	SystemID    string
-	Title       string
-	Version     string
-	Profile     string
-	Description string
-	Components  []Component
+	SystemID string
+	// LastModified is the metadata.last-modified stamp. Empty means the
+	// deterministic sentinel; the CLI resolves the real value.
+	LastModified string
+	Title        string
+	Version      string
+	Profile      string
+	Description  string
+	Components   []Component
 }
 
 // Build renders an OSCAL System Security Plan for the given controls. It is
@@ -118,8 +124,10 @@ func Build(controls []oscal.Control, o Options) ([]byte, error) {
 		SystemSecurityPlan: SSP{
 			UUID: uuidFrom(o.SystemID, o.Profile, version),
 			Metadata: Metadata{
-				Title:   title,
-				Version: version,
+				Title:        title,
+				LastModified: oscalmeta.StampOrSentinel(o.LastModified),
+				Version:      version,
+				OscalVersion: oscalmeta.OscalVersion,
 			},
 			ImportProfile: ImportProfile{Href: o.Profile},
 			SystemImplementation: SystemImplementation{
