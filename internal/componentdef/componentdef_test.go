@@ -126,6 +126,18 @@ func TestBuildEmitsControlImplementations(t *testing.T) {
 	if ci.UUID == "" {
 		t.Error("control-implementation has no uuid")
 	}
+	// OSCAL requires a description on the control-implementation block, and does
+	// not define capabilities on a component (membership lives on the document).
+	if ci.Description == "" {
+		t.Error("control-implementation has no description")
+	}
+	rawComp, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(rawComp), `"capabilities"`) {
+		t.Errorf("component carries the non-OSCAL capabilities field:\n%s", rawComp)
+	}
 	if got := implementedControlIDs(c); !reflect.DeepEqual(got, []string{"ism-1405", "ism-1634"}) {
 		t.Errorf("control ids = %v, want sorted [ism-1405 ism-1634]", got)
 	}

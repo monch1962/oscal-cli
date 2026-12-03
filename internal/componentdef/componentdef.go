@@ -57,13 +57,12 @@ type Metadata struct {
 
 // Component is one service type and the controls it supports.
 type Component struct {
-	UUID         string                  `json:"uuid"`
-	Type         string                  `json:"type"`
-	Title        string                  `json:"title"`
-	Description  string                  `json:"description"`
-	Props        []oscal.Prop            `json:"props,omitempty"`
-	Capabilities []string                `json:"capabilities,omitempty"`
-	ControlImps  []ControlImplementation `json:"control-implementations,omitempty"`
+	UUID        string                  `json:"uuid"`
+	Type        string                  `json:"type"`
+	Title       string                  `json:"title"`
+	Description string                  `json:"description"`
+	Props       []oscal.Prop            `json:"props,omitempty"`
+	ControlImps []ControlImplementation `json:"control-implementations,omitempty"`
 }
 
 // ControlImplementation transports the OSCAL control-implementation block so
@@ -71,7 +70,7 @@ type Component struct {
 type ControlImplementation struct {
 	UUID            string                   `json:"uuid"`
 	Source          string                   `json:"source"`
-	Description     string                   `json:"description,omitempty"`
+	Description     string                   `json:"description"`
 	ImplementedReqs []ImplementedRequirement `json:"implemented-requirements,omitempty"`
 }
 
@@ -184,12 +183,11 @@ func BuildWith(m Manifest, opts BuildOptions) (Document, error) {
 			return Document{}, err
 		}
 		components = append(components, Component{
-			UUID:         uuidFrom("component", mc.Name, mc.Type, strings.Join(caps, ",")),
-			Type:         mc.Type,
-			Title:        mc.Name,
-			Description:  "Component service type.",
-			Capabilities: caps,
-			ControlImps:  cimps,
+			UUID:        uuidFrom("component", mc.Name, mc.Type, strings.Join(caps, ",")),
+			Type:        mc.Type,
+			Title:       mc.Name,
+			Description: "Component service type.",
+			ControlImps: cimps,
 		})
 		for _, c := range caps {
 			capNames = append(capNames, c)
@@ -201,8 +199,8 @@ func BuildWith(m Manifest, opts BuildOptions) (Document, error) {
 	for _, name := range capNames {
 		// incorporate every component that names this capability, sorted
 		members := []string{}
-		for _, c := range components {
-			if contains(c.Capabilities, name) {
+		for i, c := range components {
+			if contains(capNamesOf(sorted[i]), name) {
 				members = append(members, c.UUID)
 			}
 		}
@@ -254,6 +252,7 @@ func controlImplementations(mc ManifestControl, controls []string, fallbackSourc
 	return []ControlImplementation{{
 		UUID:            uuidFrom("control-implementation", mc.Name, src),
 		Source:          src,
+		Description:     fmt.Sprintf("Controls %s supports.", mc.Name),
 		ImplementedReqs: reqs,
 	}}, nil
 }
@@ -268,6 +267,14 @@ func documentUUID(provider string) string {
 		return uuidFrom("cloud-services-component-definition", "0.1.0")
 	}
 	return uuidFrom("cloud-services-component-definition", provider)
+}
+
+// capNamesOf returns the capabilities a manifest control declares.
+func capNamesOf(mc ManifestControl) []string {
+	if mc.Capability == "" {
+		return nil
+	}
+	return []string{mc.Capability}
 }
 
 func contains(xs []string, v string) bool {
@@ -467,10 +474,20 @@ func ParseComponents(data []byte) ([]ssp.Component, error) {
 // parseComponentsDoc is the document-level half of ParseComponents.
 func parseComponentsDoc(d Document) []ssp.Component {
 	out := make([]ssp.Component, 0, len(d.ComponentDefinition.Components))
+	// Capability membership is expressed once, at the document level, so the
+	// per-component prop is derived from it rather than from a field OSCAL does
+	// not define on a component.
+	capsByComponent := map[string][]string{}
+	for _, cap := range d.ComponentDefinition.Capabilities {
+		for _, id := range cap.IncorporatedComponents {
+			capsByComponent[id] = append(capsByComponent[id], cap.Name)
+		}
+	}
 	for _, c := range d.ComponentDefinition.Components {
 		props := append([]oscal.Prop(nil), c.Props...)
-		if len(c.Capabilities) > 0 {
-			props = append(props, oscal.Prop{Name: "capability", Value: strings.Join(c.Capabilities, ",")})
+		if names := capsByComponent[c.UUID]; len(names) > 0 {
+			sort.Strings(names)
+			props = append(props, oscal.Prop{Name: "capability", Value: strings.Join(names, ",")})
 		}
 		out = append(out, ssp.Component{
 			UUID:  c.UUID,
