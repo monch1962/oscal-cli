@@ -44,6 +44,7 @@ you came here as just one persona, which chapters are yours.
 ```text
 demo/
   README.md                          this file (the reference walkthrough)
+  DECK.md                            the slide companion: before/after, two tracks
   TALK.md                            the presented companion: 12 min + 5 min talk tracks
   scripts/
     run-demo.sh                      the whole demo, offline, from one script
