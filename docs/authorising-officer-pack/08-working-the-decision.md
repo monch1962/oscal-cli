@@ -81,7 +81,7 @@ $ oscal-cli findings --controls data/work/meridian-mutual-controls.json \
 {
   "assessment-results": {
     "uuid": "...",
-    "metadata": { "title": "Assessment results", "version": "1" },
+    "metadata": { "title": "Assessment results", "last-modified": "1970-01-01T00:00:00Z", "version": "1", "oscal-version": "1.2.3" },
     "note": "Records the assessor's recorded view of each control; it does not assert implementation or certification.",
     "results": [
       {

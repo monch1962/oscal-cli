@@ -15,7 +15,12 @@
 > (`--format jsonl` for a record per line) rather than concatenated objects, and
 > `assess` / `ssp --component-def` accept either shape. The `controls[]` input
 > field is unchanged; its output is now OSCAL `control-implementations` /
-> `implemented-requirements`, as decision 3 specified.
+> `implemented-requirements`, as decision 3 specified. (4) Capability members are
+> OSCAL objects (`{"component-uuid", "description"}`), not bare uuid strings —
+> the string form is schema-invalid and made the reference validator spin for
+> minutes instead of failing fast. (5) Every authored document now stamps
+> `metadata.last-modified` and `metadata.oscal-version`, both of which OSCAL
+> requires; the stamp is deterministic by default.
 
 **Goal:** Add the missing Path A toolchain — a `component-def` verb that authors
 a conformant OSCAL component-definition document **from a directory tree of small

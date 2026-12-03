@@ -22,7 +22,9 @@ oscal-cli ssp --controls data/work/meridian-mutual-controls.json \
 ```
 
 The emitted document (keyed on `uuid` `60c09bbd…`, `system-implementation`
-`15abfc8d…`):
+`15abfc8d…`). The `last-modified` shown is the deterministic placeholder the tool
+uses when no date is supplied; `--last-modified` or `SOURCE_DATE_EPOCH` puts a
+real one there (see the README's metadata note):
 
 ```json
 {
@@ -30,7 +32,9 @@ The emitted document (keyed on `uuid` `60c09bbd…`, `system-implementation`
     "uuid": "60c09bbd-d29d-4fd6-afd7-cb3b8a11a9ca",
     "metadata": {
       "title": "Meridian Core Banking",
-      "version": "1.0"
+      "last-modified": "1970-01-01T00:00:00Z",
+      "version": "1.0",
+      "oscal-version": "1.2.3"
     },
     "import-profile": {
       "href": "#ISM_PROTECTED"

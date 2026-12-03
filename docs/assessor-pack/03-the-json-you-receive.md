@@ -60,13 +60,14 @@ safely treat the list as your scope.
 
 The `system-security-plan` is the system describing itself. An SSP emitted
 from the Meridian inventory looks like this (the `system-implementation`
-shown first, where the boundary and any named components live):
+shown first, where the boundary and any named components live). Its
+`last-modified` is the deterministic placeholder unless a date was supplied:
 
 ```json
 {
   "system-security-plan": {
     "uuid": "60c09bbd-d29d-4fd6-afd7-cb3b8a11a9ca",
-    "metadata": { "title": "meridian-core", "version": "1.0" },
+    "metadata": { "title": "meridian-core", "last-modified": "1970-01-01T00:00:00Z", "version": "1.0", "oscal-version": "1.2.3" },
     "import-profile": { "href": "#ISM_PROTECTED" },
     "system-implementation": {
       "uuid": "15abfc8d-6848-430b-ac14-ba252e56dcf0",

@@ -56,7 +56,8 @@ go build -o bin/oscal-cli ./cmd/oscal-cli
 # Emit an OSCAL System Security Plan from a control inventory
 ./bin/oscal-cli ssp --controls data/work/meridian-mutual-controls.json \
   --system meridian-prod --title "Meridian Core Banking" \
-  --version 1.1 --profile "#ISM_PROTECTED"
+  --version 1.1 --profile "#ISM_PROTECTED" \
+  --last-modified 2026-12-04T09:00:00Z     # omit it for the deterministic sentinel
 
 # Structural conformance check on a catalog or plan (missing/duplicate elements -> non-zero exit)
 ./bin/oscal-cli validate --file testdata/ism-catalog.json
@@ -93,7 +94,14 @@ assessor-fillable workbook; see IRAP round-trip below). `component-def --dir`
 without `--provider` emits one record per provider: `json` is a single array
 document, `jsonl` is one record per line, and both are readable by `assess` and
 `ssp --component-def`. An unrecognised `--format` value is a usage error, not a
-silent fallback. `ssp` renders an
+silent fallback. Every document the tool authors carries the four metadata keys
+OSCAL requires — `title`, `last-modified`, `version`, `oscal-version` — with
+`last-modified` resolved in this order: `--last-modified` (RFC 3339 with a
+timezone), then `SOURCE_DATE_EPOCH`, then a fixed sentinel
+(`1970-01-01T00:00:00Z`) that keeps output byte-identical across runs. When the
+sentinel lands in an emitted document the CLI says so on stderr, so a placeholder
+is never mistaken for the date the document was written. `oscal-version` is
+stamped `1.2.3`, the model the fixtures and the ISM catalogs declare. `ssp` renders an
 OSCAL System Security Plan JSON document (or a
 markdown summary in `text` mode), closing the catalog -> profile -> SSP spine:
 it turns an in-scope control list into `implemented-requirements`, carrying each
@@ -101,7 +109,8 @@ control's AU props. The output is deterministic (stable UUIDs), so a plan can be
 checksummed and diffed across revisions. It produces a *description*, never an
 assertion of satisfaction. `validate` runs a structural conformance check on a
 catalog, system-security-plan, component-definition or assessment-results
-document (required elements present and non-empty, control IDs unique),
+document (required elements present and non-empty, control IDs unique; the three
+authored types must also carry `last-modified` and `oscal-version`),
 accepting both the flat `controls` shape and the real ISM's nested `groups`; it
 exits non-zero on any problem — in text *and* `--format json` — so it can gate
 CI. `legacy`

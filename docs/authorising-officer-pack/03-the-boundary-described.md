@@ -50,7 +50,9 @@ as it actually appears:
     "uuid": "7a476211-007e-43fc-b203-4e56acc7c35d",
     "metadata": {
       "title": "Meridian Core Banking",
-      "version": "1.1"
+      "last-modified": "1970-01-01T00:00:00Z",
+      "version": "1.1",
+      "oscal-version": "1.2.3"
     },
     "import-profile": {
       "href": "#ISM_PROTECTED"
