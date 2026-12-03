@@ -127,6 +127,17 @@ func requireString(obj map[string]json.RawMessage, field, path string, res *Resu
 // `title` and `version`. Both the catalog and the system-security-plan carry a
 // metadata block that must satisfy this, so the check is shared.
 func requireMetadata(obj map[string]json.RawMessage, field, path string, res *Result) {
+	requireMetadataAuthored(obj, field, path, res, false)
+}
+
+// requireMetadataAuthored checks a metadata block. authored marks the document
+// types this toolchain writes (component-definition, system-security-plan,
+// assessment-results): OSCAL requires last-modified and oscal-version on every
+// document, and the tool now emits them, so its own gate must not green-tick a
+// document the reference implementation rejects. Catalogs are inbound artifacts
+// (the ISM mirror ships complete metadata; hand-built fixtures may not), so they
+// stay on the looser check.
+func requireMetadataAuthored(obj map[string]json.RawMessage, field, path string, res *Result, authored bool) {
 	raw, ok := obj[field]
 	if !ok {
 		fail(res, "%s is missing", path)
@@ -139,6 +150,11 @@ func requireMetadata(obj map[string]json.RawMessage, field, path string, res *Re
 	}
 	requireString(m, "title", path+".title", res)
 	requireString(m, "version", path+".version", res)
+	if !authored {
+		return
+	}
+	requireString(m, "last-modified", path+".last-modified", res)
+	requireString(m, "oscal-version", path+".oscal-version", res)
 }
 
 func validateCatalog(raw json.RawMessage, res *Result) {
@@ -184,7 +200,7 @@ func validateSSP(raw json.RawMessage, res *Result) {
 		return
 	}
 	requireString(obj, "uuid", "system-security-plan.uuid", res)
-	requireMetadata(obj, "metadata", "system-security-plan.metadata", res)
+	requireMetadataAuthored(obj, "metadata", "system-security-plan.metadata", res, true)
 
 	imp, ok := obj["import-profile"]
 	if !ok {
@@ -235,7 +251,7 @@ func validateComponentDefinition(raw json.RawMessage, res *Result) {
 		return
 	}
 	requireString(obj, "uuid", "component-definition.uuid", res)
-	requireMetadata(obj, "metadata", "component-definition.metadata", res)
+	requireMetadataAuthored(obj, "metadata", "component-definition.metadata", res, true)
 
 	compsRaw, ok := obj["components"]
 	if !ok {
@@ -265,7 +281,7 @@ func validateAssessmentResults(raw json.RawMessage, res *Result) {
 		return
 	}
 	requireString(obj, "uuid", "assessment-results.uuid", res)
-	requireMetadata(obj, "metadata", "assessment-results.metadata", res)
+	requireMetadataAuthored(obj, "metadata", "assessment-results.metadata", res, true)
 
 	resRaw, ok := obj["results"]
 	if !ok {

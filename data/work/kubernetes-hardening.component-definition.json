@@ -6,7 +6,9 @@
    "version": "0.1.0",
    "remarks": [
     "Committed fixture for the instance-assessment pack; a truncated copy of the cloud-services-OSCAL Kubernetes catalogue shape. Lists what each security domain supports; it asserts nothing about any running cluster."
-   ]
+   ],
+   "last-modified": "2026-11-01T00:00:00Z",
+   "oscal-version": "1.2.3"
   },
   "components": [
    {

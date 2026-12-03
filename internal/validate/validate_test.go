@@ -22,7 +22,7 @@ const validCatalog = `{
 const validSSP = `{
   "system-security-plan": {
     "uuid": "22222222-2222-4222-8222-222222222222",
-    "metadata": {"title": "Meridian Core Banking", "version": "1.1"},
+    "metadata": {"title": "Meridian Core Banking", "version": "1.1", "last-modified": "2026-11-01T00:00:00Z", "oscal-version": "1.2.3"},
     "import-profile": {"href": "#ISM_PROTECTED"},
     "system-implementation": {"uuid": "33333333-3333-4333-8333-333333333333", "description": "x"},
     "control-implementation": {
@@ -320,7 +320,7 @@ func TestNonStringFieldValueFails(t *testing.T) {
 const validComponentDef = `{
   "component-definition": {
     "uuid": "55555555-5555-4555-8555-555555555555",
-    "metadata": {"title": "Cloud Services", "version": "0.1.0"},
+    "metadata": {"title": "Cloud Services", "version": "0.1.0", "last-modified": "2026-11-01T00:00:00Z", "oscal-version": "1.2.3"},
     "components": [
       {"uuid": "66666666-6666-4666-8666-666666666666", "type": "service", "title": "aws-kms"}
     ]
@@ -359,7 +359,7 @@ func TestCatalogStillRejectedUnlessKnownKind(t *testing.T) {
 const validAR = `{
   "assessment-results": {
     "uuid": "77777777-7777-4777-8777-777777777777",
-    "metadata": {"title": "Meridian Mutual", "version": "1"},
+    "metadata": {"title": "Meridian Mutual", "version": "1", "last-modified": "2026-11-01T00:00:00Z", "oscal-version": "1.2.3"},
     "note": "Records the assessor's recorded view.",
     "results": [
       {
@@ -423,7 +423,7 @@ func TestAssessmentResultsEmptyResultsFails(t *testing.T) {
 // tool could not check a document it had just authored.
 func TestValidateAcceptsDocumentArray(t *testing.T) {
 	doc := func(uuid, comp string) string {
-		return `{"component-definition":{"uuid":"` + uuid + `","metadata":{"title":"t","version":"1"},` +
+		return `{"component-definition":{"uuid":"` + uuid + `","metadata":{"title":"t","version":"1","last-modified":"2026-11-01T00:00:00Z","oscal-version":"1.2.3"},` +
 			`"components":[{"uuid":"` + comp + `","title":"` + comp + `"}]}}`
 	}
 	arr := "[" + doc("d1", "aws-kms") + "," + doc("d2", "gcs") + "]"
@@ -440,7 +440,7 @@ func TestValidateAcceptsDocumentArray(t *testing.T) {
 // TestValidateArrayReportsPerDocumentProblems keeps the aggregate honest: one
 // bad document fails the array, and the problem says which one.
 func TestValidateArrayReportsPerDocumentProblems(t *testing.T) {
-	good := `{"component-definition":{"uuid":"d1","metadata":{"title":"t","version":"1"},"components":[{"uuid":"c1","title":"c1"}]}}`
+	good := `{"component-definition":{"uuid":"d1","metadata":{"title":"t","version":"1","last-modified":"2026-11-01T00:00:00Z","oscal-version":"1.2.3"},"components":[{"uuid":"c1","title":"c1"}]}}`
 	bad := `{"component-definition":{"metadata":{"title":"t","version":"1"},"components":[{"uuid":"c2","title":"c2"}]}}`
 
 	res := Validate([]byte("[" + good + "," + bad + "]"))
@@ -463,5 +463,35 @@ func TestValidateArrayReportsPerDocumentProblems(t *testing.T) {
 func TestValidateEmptyArrayIsAnError(t *testing.T) {
 	if res := Validate([]byte("[]")); res.OK {
 		t.Error("empty document array reported ok")
+	}
+}
+
+// TestAuthoredTypesRequireFullMetadata pins the deliberate asymmetry: the
+// document types this toolchain writes must carry all four OSCAL metadata keys
+// (title, last-modified, version, oscal-version), while a catalog — an inbound
+// artifact — stays on the looser check so a hand-built fixture is not rejected
+// for a field the tool never authors.
+func TestAuthoredTypesRequireFullMetadata(t *testing.T) {
+	noStamp := `{"component-definition":{"uuid":"u","metadata":{"title":"t","version":"1"},` +
+		`"components":[{"uuid":"c","title":"c"}]}}`
+	res := Validate([]byte(noStamp))
+	if res.OK {
+		t.Fatal("a component-definition without last-modified/oscal-version passed")
+	}
+	for _, want := range []string{"component-definition.metadata.last-modified", "component-definition.metadata.oscal-version"} {
+		found := false
+		for _, p := range res.Problems {
+			if strings.Contains(p, want) {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("missing problem about %q in %v", want, res.Problems)
+		}
+	}
+
+	catalogNoStamp := `{"catalog":{"uuid":"u","metadata":{"title":"t","version":"1"},"controls":[{"id":"c","title":"t"}]}}`
+	if res := Validate([]byte(catalogNoStamp)); !res.OK {
+		t.Errorf("catalog without a stamp should still pass this structural check: %v", res.Problems)
 	}
 }
