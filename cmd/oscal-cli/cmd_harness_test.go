@@ -861,6 +861,47 @@ func TestNoArgsPrintsUsageAndFails(t *testing.T) {
 	}
 }
 
+// TestFindingsInputAcceptsStdinAndURL pins the input contract the help states
+// for every other verb: a path, an http(s) URL, or "-" for stdin. --input was
+// the one file flag that called os.ReadFile directly, so the workbook could
+// not arrive over a pipe or from a URL and the verb was excluded from the
+// tool's own piping story. The transport must not change the document: the
+// same workbook over three transports yields the same bytes.
+func TestFindingsInputAcceptsStdinAndURL(t *testing.T) {
+	wb, err := os.ReadFile(fixture("demo/data/meridian-irap-filled.xlsx"))
+	if err != nil {
+		t.Fatalf("read workbook: %v", err)
+	}
+	args := func(input string) []string {
+		return []string{
+			"findings", "--controls", fixture("demo/data/meridian-controls.json"),
+			"--system", "core-banking", "--input", input, "--format", "json",
+		}
+	}
+
+	fileOut, fileErr, code := run(t, args(fixture("demo/data/meridian-irap-filled.xlsx")), "")
+	if code != 0 {
+		t.Fatalf("file: exit = %d, want 0: %s", code, fileErr)
+	}
+
+	stdinOut, stdinErr, code := run(t, args("-"), string(wb))
+	if code != 0 {
+		t.Fatalf("stdin: exit = %d, want 0: %s", code, stdinErr)
+	}
+	if stdinOut != fileOut {
+		t.Errorf("stdin produced a different document from the file path")
+	}
+
+	base, path := urlServer(t, "demo/data/meridian-irap-filled.xlsx")
+	urlOut, urlErr, code := run(t, args(base+path), "")
+	if code != 0 {
+		t.Fatalf("url: exit = %d, want 0: %s", code, urlErr)
+	}
+	if urlOut != fileOut {
+		t.Errorf("URL produced a different document from the file path")
+	}
+}
+
 // TestFormatRejectsUnknownValue pins --format as a contract rather than a hint.
 // Every verb used to fall through to its default branch on an unrecognised
 // value, so `--format ymal` in a scheduled job emitted text (or JSON, for

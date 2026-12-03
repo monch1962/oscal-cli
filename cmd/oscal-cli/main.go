@@ -567,7 +567,7 @@ func cmdFindings(args []string) {
 	controls := fs.String("controls", "", "path to controls JSON (a control array)")
 	catalog := fs.String("catalog", "", "path to an ISM resolved-profile baseline catalog (raw OSCAL JSON); mutually exclusive with --controls")
 	system := fs.String("system", "", "system being assessed (required; the stable identity key)")
-	input := fs.String("input", "", "path to the populated IRAP scaffold workbook (.xlsx) (required)")
+	input := fs.String("input", "", "path/URL to the populated IRAP scaffold workbook (.xlsx), or - for stdin (required)")
 	format := fs.String("format", "json", "output format: json | text")
 	title := fs.String("title", "", "assessment-results title (defaults to 'Assessment results')")
 	version := fs.String("version", "", "assessment-results version (default 1)")
@@ -601,7 +601,10 @@ func cmdFindings(args []string) {
 		}
 	}
 
-	data, err := os.ReadFile(*input)
+	// --input is the workbook; like every other input flag it takes a path, an
+	// http(s) URL, or "-" for stdin, so an assessor's file can arrive over a
+	// pipe as well as from disk.
+	data, err := resolveInput(*input)
 	if err != nil {
 		fatal(fmt.Errorf("read workbook: %w", err))
 	}
