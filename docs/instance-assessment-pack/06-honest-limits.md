@@ -1,0 +1,50 @@
+# Ch. 6 — What feels wrong, and the honest limits
+
+**Hat: Red then Black (the discomfort first, the real limits after).**
+
+## Red: what it feels like
+
+Using catalogues and a CLI to run a security assessment feels, at first, like it
+is *missing something*. You are used to a human deliverable — a written
+assessment, a report, a sign-off. What you get here is a locked Excel workbook
+with blank judgement columns and a drift diff. It can feel cold, or even like
+the tool is refusing to do the obvious thing. That discomfort is mostly the
+difference between *"the tool says the system is fine"* and *"the tool made it
+cheap to say whether the system is fine, and I do the saying."* The second is
+the honest one, and it is worth keeping the feeling so it stays the honest one.
+
+## Black: the real limits
+
+Separate the discomfort from what is actually not possible with these tools.
+
+- **Nothing here tests a live system.** No verb connects to a cluster or an
+  account. `assess` renders the baseline and records a view; the testing that
+  fills the judgement columns is yours, done with your own tools and access.
+  Anyone who tells you otherwise is over-claiming the toolchain.
+- **The hardening-catalogue flow does not currently round-trip into
+  `assessment-results`.** As chapter 4 showed, `findings` fails closed on the
+  catalogue's `cis-*` / `sh-*` control-ids because they are not ISM controls.
+  The populated workbook is a commit-ready record, not an OSCAL
+  `assessment-results` document. That is the real state; the mapping and
+  catalog-ingest paths are the natural next steps, not a present capability.
+- **A catalogue component is not a verdict on your deployment.** The fact that
+  `aws-kms` supports key-management controls says nothing about your KMS estate.
+  The catalogue is upstream and authoritative about *itself*; it is silent about
+  your instance, and cannot be wrong about it because it makes no claim about
+  it.
+- **The register-vs-IaC drift signal is a symptom, not a cause or a verdict.**
+  `components` names where your governed set and the IaC disagree. Deciding
+  what that means — retired system, unadopted workload, evidence now pointing
+  at the wrong resource — is your call.
+- **The catalogues are inventory of support, not a security score.** AWS, Azure
+  and GCP each carry hundreds of components that say "this service can support
+  these controls." A high count is a wide catalogue, not a secure estate.
+
+## Where that leaves you
+
+The limits are real, but they are the *right* limits: the toolchain refuses to
+assert what it cannot test (satisfaction) and refuses to mint findings it cannot
+tie to a catalog (the `findings` fail-closed). Neither is a defect. They are the
+same honesty contract as the locked/editable workbook split, expressed where it
+matters most. Your value in this workflow is exactly the part the limits
+protect: the human judgement the tools record but never replace.

@@ -169,3 +169,38 @@ func sortedKeys(m map[string][]string) []string {
 	sort.Strings(out)
 	return out
 }
+
+// TestInstanceAssessmentPackKeepsItsBoundary pins the honesty contract of the
+// instance-assessment pack the way the verb/README guard pins discoverability.
+// The pack's whole reason to exist is "the catalogue describes what a component
+// can support; it never certifies a live system" — and that is the easiest
+// sentence to edit away while polishing. If the framing chapter or the pack
+// README loses the boundary clause (or a future "assess" claim asserts a live
+// system is certified), this test fails the build.
+func TestInstanceAssessmentPackKeepsItsBoundary(t *testing.T) {
+	// Markdown splits the clause across lines and wraps key words in emphasis,
+	// so normalise (strip blockquote/emphasis markers, collapse whitespace)
+	// before matching, then assert a distinctive, order-independent fragment.
+	norm := func(s string) string {
+		for _, r := range []struct{ o, n string }{
+			{">", " "}, {"*", ""}, {"_", ""}, {"**", ""},
+		} {
+			s = strings.ReplaceAll(s, r.o, r.n)
+		}
+		return strings.ToLower(strings.Join(strings.Fields(s), " "))
+	}
+
+	// The clause must survive in BOTH the framing chapter and the pack README
+	// (the two places a reader lands first). "the tools record and relate; you
+	// judge" and "asserts that any live system" are the load-bearing fragments.
+	for _, rel := range []string{"docs/instance-assessment-pack/00-framing.md",
+		"docs/instance-assessment-pack/README.md"} {
+		text := norm(sourceText(t, rel))
+		if !strings.Contains(text, "the tools record and relate; you judge") {
+			t.Errorf("instance-assessment-pack %s has lost the boundary clause", rel)
+		}
+		if !strings.Contains(text, "asserts that any live system") {
+			t.Errorf("instance-assessment-pack %s has lost the no-certification sentence", rel)
+		}
+	}
+}

@@ -25,6 +25,7 @@ to that idea from different audiences.
 | [`devops-pack/`](devops-pack/README.md) | The operator walkthrough | Platform / DevOps engineers |
 | [`baseline-pack/`](baseline-pack/README.md) | The owner walkthrough | GRC analysts, baseline owners |
 | [`authorising-officer-pack/`](authorising-officer-pack/README.md) | The decision-maker walkthrough | Authorising officers |
+| [`instance-assessment-pack/`](instance-assessment-pack/README.md) | The cloud/Kubernetes instance assessment | Assessors & engineers assessing a real deployment |
 | `implementation-plan.md` | The client-ready migration plan | The working team and its project owner |
 | `connectors-guide.md` | The reference connector + adaptation | Developers building per-format adapters |
 | `legacy-extraction-schema.md` | The intermediate schema contract | Adapter builders and reviewers |
@@ -32,9 +33,9 @@ to that idea from different audiences.
 
 ## The persona packs
 
-Six packs walk the same spine from six different doors. Each is written with
-Edward de Bono's six thinking hats as the learning arc (facts first, then the
-honest limits, then the benefits tied to mechanisms, then paste-and-run
+Seven packs walk the same spine from seven different doors. Each is written
+with Edward de Bono's six thinking hats as the learning arc (facts first, then
+the honest limits, then the benefits tied to mechanisms, then paste-and-run
 commands), and each treats the diagrams as load-bearing and its commands as
 runnable offline against committed fixtures.
 
@@ -45,11 +46,16 @@ runnable offline against committed fixtures.
 | [`assessor-pack/`](assessor-pack/README.md) | A security assessor who knows the job but not the JSON | Reading and recording against the spine |
 | [`devops-pack/`](devops-pack/README.md) | A platform / SRE / DevOps engineer | Operating the toolchain day to day |
 | [`baseline-pack/`](baseline-pack/README.md) | A GRC analyst / compliance owner | Owning the ISM baseline and the cross-walk |
+| [`instance-assessment-pack/`](instance-assessment-pack/README.md) | A security assessor or engineer assessing a specific cloud/Kubernetes deployment | Turning the cloud-service / Kubernetes catalogues into a defensible instance-level assessment |
 | [`authorising-officer-pack/`](authorising-officer-pack/README.md) | An authorising officer | Reading the artefacts and making the approval call |
 
 The architect pack is the oldest and the widest; the assessor, devops, baseline,
-and authorising-officer packs are its side-of-the-spine readers, and each
-cross-references the architect material it assumes. The training pack is the
+instance-assessment, and authorising-officer packs are its side-of-the-spine
+readers, and each cross-references the architect material it assumes. The
+instance-assessment pack is the most recently added: it glues the
+cloud-service and Kubernetes catalogues (cloud-services-OSCAL) onto the
+assessor's IRAP / ISM round-trip and the devops operator's drift signal, for
+anyone assessing a real deployment. The training pack is the
 model-by-model foundation that the other packs point to for depth
 (`03-data-formats.md`). The authorising-officer pack is the one place the
 "describes, never certifies" boundary matters most, because it serves the person
