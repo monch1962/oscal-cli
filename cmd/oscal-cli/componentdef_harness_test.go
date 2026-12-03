@@ -113,12 +113,12 @@ func TestSSPComponentDefIngestSeedsSystemComponents(t *testing.T) {
 			SystemImplementation struct {
 				Components []struct {
 					UUID  string `json:"uuid"`
-					Name  string `json:"name"`
+					Title string `json:"title"`
 					Props []struct {
 						Name  string `json:"name"`
 						Value string `json:"value"`
 					} `json:"props,omitempty"`
-				} `json:"system-components"`
+				} `json:"components"`
 			} `json:"system-implementation"`
 		} `json:"system-security-plan"`
 	}
@@ -129,8 +129,8 @@ func TestSSPComponentDefIngestSeedsSystemComponents(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("system-components len = %d, want 2", len(got))
 	}
-	if got[0].Name != "aws-kms" || got[0].UUID == "" {
-		t.Errorf("component[0] = name %q uuid %q, want aws-kms with a uuid", got[0].Name, got[0].UUID)
+	if got[0].Title != "aws-kms" || got[0].UUID == "" {
+		t.Errorf("component[0] = title %q uuid %q, want aws-kms with a uuid", got[0].Title, got[0].UUID)
 	}
 	// capability provenance rides as a prop so it stays visible on the component.
 	hasCap := false
@@ -155,6 +155,7 @@ func TestSSPComponentDefSupportsCapabilityFilter(t *testing.T) {
 		"ssp",
 		"--controls", fixture("testdata/controls-protected.json"),
 		"--system", "core-banking",
+		"--profile", "#ISM_PROTECTED",
 		"--component-def", "-",
 		"--capability", "key-management",
 		"--format", "json",
@@ -377,7 +378,7 @@ func TestComponentDefArrayIsAcceptedByItsConsumers(t *testing.T) {
 
 	sspOut, sspErr, code := run(t, []string{
 		"ssp", "--controls", fixture("testdata/controls-protected.json"),
-		"--system", "s", "--component-def", "-", "--format", "json",
+		"--system", "s", "--profile", "#ISM_PROTECTED", "--component-def", "-", "--format", "json",
 	}, arr)
 	if code != 0 {
 		t.Fatalf("ssp exit = %d, want 0: %s", code, sspErr)
@@ -387,7 +388,7 @@ func TestComponentDefArrayIsAcceptedByItsConsumers(t *testing.T) {
 			SystemImplementation struct {
 				Components []struct {
 					Name string `json:"name"`
-				} `json:"system-components"`
+				} `json:"components"`
 			} `json:"system-implementation"`
 		} `json:"system-security-plan"`
 	}

@@ -1,6 +1,7 @@
 package main_test
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -55,18 +56,61 @@ func TestFindingsPopulatedRoundTrip(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("findings exit = %d, want 0: %s", code, se)
 	}
-	// The auditor's recorded values must land in the right OSCAL fields.
-	for _, want := range []string{
-		`"control-id": "ism-0009"`, `"evidence": "S3 audit log"`,
-		`"control-id": "ism-0043"`, `"assessor-status": "Satisfied"`,
-		`"evidence": "Evidence review 2026-12"`,
-	} {
-		if !strings.Contains(so, want) {
-			t.Errorf("populated AR missing %q:\n%s", want, so)
-		}
+	// The auditor's recorded values must land in the OSCAL finding shape: the
+	// control becomes a target, and their prose rides as props.
+	var doc struct {
+		AssessmentResults struct {
+			Results []struct {
+				Findings []struct {
+					Target struct {
+						Type     string `json:"type"`
+						TargetID string `json:"target-id"`
+						Status   struct {
+							State string `json:"state"`
+						} `json:"status"`
+					} `json:"target"`
+					Props []struct {
+						Name  string `json:"name"`
+						Value string `json:"value"`
+					} `json:"props"`
+				} `json:"findings"`
+			} `json:"results"`
+		} `json:"assessment-results"`
 	}
-	// ism-0009 has a blank status: that key must be ABSENT (nothing asserted).
-	if strings.Contains(so, `"assessor-status": ""`) {
-		t.Errorf("blank assessor-status must not be emitted:\n%s", so)
+	if err := json.Unmarshal([]byte(so), &doc); err != nil {
+		t.Fatalf("populated AR is not valid JSON: %v\n%s", err, so)
+	}
+	findings := doc.AssessmentResults.Results[0].Findings
+	// One populated row recorded a determination (ism-0043); the other carries
+	// evidence but a blank status, and OSCAL has no "not assessed" finding — so
+	// it stays in scope without becoming a determination, and the result remarks
+	// say so. Dropping it is the honest option: inventing a state would assert
+	// something the assessor did not.
+	if len(findings) != 1 {
+		t.Fatalf("findings = %d, want 1 (only the row with a recorded determination)", len(findings))
+	}
+	byControl := map[string]map[string]string{}
+	for _, f := range findings {
+		props := map[string]string{}
+		for _, p := range f.Props {
+			props[p.Name] = p.Value
+		}
+		if f.Target.Type != "objective-id" || f.Target.Status.State == "" {
+			t.Errorf("finding %s has no target type/status: %+v", f.Target.TargetID, f.Target)
+		}
+		byControl[f.Target.TargetID] = props
+	}
+	if _, ok := byControl["ism-0009"]; ok {
+		t.Error("a row with no recorded determination produced a finding")
+	}
+	if got := byControl["ism-0043"]["assessor-status"]; got != "Satisfied" {
+		t.Errorf("ism-0043 assessor-status = %q, want Satisfied", got)
+	}
+	if got := byControl["ism-0043"]["evidence"]; got != "Evidence review 2026-12" {
+		t.Errorf("ism-0043 evidence = %q, want the recorded value", got)
+	}
+	// A blank cell records nothing, so no empty prop may be emitted.
+	if strings.Contains(so, `"value": ""`) {
+		t.Errorf("empty prop value emitted:\n%s", so)
 	}
 }

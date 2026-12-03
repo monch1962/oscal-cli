@@ -252,9 +252,10 @@ func TestSSPComponentsFlagEmitsSystemComponents(t *testing.T) {
 		SystemSecurityPlan struct {
 			SystemImplementation struct {
 				Components []struct {
-					UUID string `json:"uuid"`
-					Name string `json:"name"`
-				} `json:"system-components"`
+					UUID  string `json:"uuid"`
+					Title string `json:"title"`
+					Type  string `json:"type"`
+				} `json:"components"`
 			} `json:"system-implementation"`
 		} `json:"system-security-plan"`
 	}
@@ -270,10 +271,13 @@ func TestSSPComponentsFlagEmitsSystemComponents(t *testing.T) {
 		"api-gateway":  "c1f0e0b0-0000-4000-8000-000000000002",
 	}
 	for _, c := range got {
-		if want[c.Name] != c.UUID {
-			t.Errorf("component %q uuid = %q, want %q", c.Name, c.UUID, want[c.Name])
+		if want[c.Title] != c.UUID {
+			t.Errorf("component %q uuid = %q, want %q", c.Title, c.UUID, want[c.Title])
 		}
-		want[c.Name] = "" // mark seen
+		if c.Type == "" {
+			t.Errorf("component %q has no type", c.Title)
+		}
+		want[c.Title] = "" // mark seen
 	}
 }
 
@@ -663,8 +667,20 @@ func TestFindingsEmitsAssessmentResults(t *testing.T) {
 	}
 	var doc struct {
 		AssessmentResults struct {
+			ImportAP struct {
+				Href string `json:"href"`
+			} `json:"import-ap"`
 			Results []struct {
-				Findings []any `json:"findings"`
+				Start            string `json:"start"`
+				ReviewedControls struct {
+					ControlSelections []struct {
+						IncludeControls []struct {
+							ControlID string `json:"control-id"`
+						} `json:"include-controls"`
+					} `json:"control-selections"`
+				} `json:"reviewed-controls"`
+				Findings []any  `json:"findings"`
+				Remarks  string `json:"remarks"`
 			} `json:"results"`
 		} `json:"assessment-results"`
 	}
@@ -674,12 +690,24 @@ func TestFindingsEmitsAssessmentResults(t *testing.T) {
 	if doc.AssessmentResults.Results == nil {
 		t.Fatalf("assessment-results top-level key missing from:\n%s", so)
 	}
-	// The controls fixture defines a fixed control set; the scaffold emits one
-	// blank finding per control, so the count must match the fixture exactly.
-	if n := len(doc.AssessmentResults.Results[0].Findings); n == 0 {
-		t.Errorf("expected at least one finding, got 0:\n%s", so)
-	} else {
-		t.Logf("round-trip produced %d findings", n)
+	if doc.AssessmentResults.ImportAP.Href == "" {
+		t.Error("import-ap href missing (required by OSCAL)")
+	}
+	r := doc.AssessmentResults.Results[0]
+	if r.Start == "" || len(r.ReviewedControls.ControlSelections) == 0 {
+		t.Errorf("result missing start/reviewed-controls:\n%s", so)
+	}
+	// An unpopulated scaffold records no determination, so OSCAL has nothing to
+	// carry as a finding: the controls stay visible in reviewed-controls and the
+	// result remarks say so.
+	if len(r.Findings) != 0 {
+		t.Errorf("blank workbook produced %d findings, want 0", len(r.Findings))
+	}
+	if !strings.Contains(r.Remarks, "no assessor determination") {
+		t.Errorf("remarks do not disclose the unassessed controls: %q", r.Remarks)
+	}
+	if n := len(r.ReviewedControls.ControlSelections[0].IncludeControls); n == 0 {
+		t.Error("reviewed-controls lists no controls in scope")
 	}
 }
 
@@ -843,6 +871,7 @@ func TestComponentsProvenanceRejectsMissingValue(t *testing.T) {
 		"ssp",
 		"--controls", fixture("testdata/controls-protected.json"),
 		"--system", "core-banking",
+		"--profile", "#ISM_PROTECTED",
 		"--components", "db=00000000-0000-4000-8000-000000000001@terraform-address:",
 		"--format", "json",
 	}, "")
@@ -971,7 +1000,7 @@ func TestFormatAcceptsItsOwnValues(t *testing.T) {
 func TestAuthoredDocumentsStampRequiredMetadata(t *testing.T) {
 	sspArgs := []string{
 		"ssp", "--controls", fixture("testdata/controls-protected.json"),
-		"--system", "core-banking", "--format", "json",
+		"--system", "core-banking", "--profile", "#ISM_PROTECTED", "--format", "json",
 	}
 	so, se, code := run(t, sspArgs, "")
 	if code != 0 {

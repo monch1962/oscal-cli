@@ -55,8 +55,11 @@ func TestControlsBecomeImplementedRequirements(t *testing.T) {
 	seen := map[string]bool{}
 	for _, r := range d.SystemSecurityPlan.ControlImplementation.ImplementedRequirements {
 		seen[r.ControlID] = true
-		if r.Description == "" {
-			t.Errorf("implemented requirement %s has empty description", r.ControlID)
+		if r.UUID == "" {
+			t.Errorf("implemented requirement %s has no uuid", r.ControlID)
+		}
+		if r.Remarks == "" {
+			t.Errorf("implemented requirement %s lost the control text", r.ControlID)
 		}
 	}
 	for _, id := range []string{"ism-1405", "ism-1508"} {
@@ -88,8 +91,8 @@ func TestRequiresSystemID(t *testing.T) {
 
 func TestSystemComponentsEmitNamedAssets(t *testing.T) {
 	comps := []Component{
-		{UUID: "c1f0e0b0-0000-4000-8000-000000000001", Name: "core-bank-db"},
-		{UUID: "c1f0e0b0-0000-4000-8000-000000000002", Name: "api-gateway"},
+		{UUID: "c1f0e0b0-0000-4000-8000-000000000001", Type: "service", Title: "core-bank-db"},
+		{UUID: "c1f0e0b0-0000-4000-8000-000000000002", Type: "service", Title: "api-gateway"},
 	}
 	got, err := Build(testControls(), Options{SystemID: "meridian-prod", Profile: "#ISM_PROTECTED", Components: comps})
 	if err != nil {
@@ -101,45 +104,56 @@ func TestSystemComponentsEmitNamedAssets(t *testing.T) {
 	}
 	gotComps := d.SystemSecurityPlan.SystemImplementation.Components
 	if len(gotComps) != 2 {
-		t.Fatalf("system-components len = %d, want 2", len(gotComps))
+		t.Fatalf("components len = %d, want 2", len(gotComps))
 	}
 	want := map[string]string{
 		"core-bank-db": "c1f0e0b0-0000-4000-8000-000000000001",
 		"api-gateway":  "c1f0e0b0-0000-4000-8000-000000000002",
 	}
 	for _, c := range gotComps {
-		if want[c.Name] == "" {
-			t.Errorf("unexpected component name %q", c.Name)
+		if want[c.Title] == "" {
+			t.Errorf("unexpected component title %q", c.Title)
 		}
-		if c.UUID != want[c.Name] {
-			t.Errorf("component %q uuid = %q, want %q", c.Name, c.UUID, want[c.Name])
+		if c.UUID != want[c.Title] {
+			t.Errorf("component %q uuid = %q, want %q", c.Title, c.UUID, want[c.Title])
+		}
+		if c.Status.State != "under-development" {
+			t.Errorf("component %q status = %q, want under-development", c.Title, c.Status.State)
 		}
 	}
 }
 
-func TestEmptyComponentsKeepSSPByteIdenticalShape(t *testing.T) {
+// TestNoComponentsFallsBackToTheSystemItself pins the schema requirement that
+// system-implementation carries at least one component. An empty boundary is not
+// expressible in OSCAL, so the system itself is the honest minimum — typed
+// this-system, with a planned status (a plan never asserts it is running).
+func TestNoComponentsFallsBackToTheSystemItself(t *testing.T) {
 	got, err := Build(testControls(), Options{SystemID: "meridian-prod", Profile: "#ISM_PROTECTED"})
 	if err != nil {
 		t.Fatalf("Build error: %v", err)
 	}
-	var m map[string]any
-	if err := json.Unmarshal(got, &m); err != nil {
+	var d Document
+	if err := json.Unmarshal(got, &d); err != nil {
 		t.Fatalf("output is not valid JSON: %v", err)
 	}
-	impl, ok := m["system-security-plan"].(map[string]any)["system-implementation"].(map[string]any)
-	if !ok {
-		t.Fatal("system-implementation missing from output")
+	comps := d.SystemSecurityPlan.SystemImplementation.Components
+	if len(comps) != 1 {
+		t.Fatalf("components len = %d, want 1 (the system itself)", len(comps))
 	}
-	if _, present := impl["system-components"]; present {
-		t.Error("system-components key present when no components were supplied; breaks byte-identical-when-empty")
+	if comps[0].Type != "this-system" || comps[0].Title != "meridian-prod" {
+		t.Errorf("fallback component = %+v, want the system itself", comps[0])
+	}
+	if comps[0].Status.State != "under-development" {
+		t.Errorf("status = %q, want under-development", comps[0].Status.State)
 	}
 }
 
 func TestComponentCarriesOSCALProps(t *testing.T) {
 	comps := []Component{
 		{
-			UUID: "c1f0e0b0-0000-4000-8000-000000000001",
-			Name: "core-bank-db",
+			UUID:  "c1f0e0b0-0000-4000-8000-000000000001",
+			Type:  "service",
+			Title: "core-bank-db",
 			Props: []oscal.Prop{
 				{Name: "terraform-address", Value: "module.rds.aws_db_instance.main"},
 			},
@@ -155,7 +169,7 @@ func TestComponentCarriesOSCALProps(t *testing.T) {
 }
 
 func TestComponentWithoutPropsHasNoPropsKey(t *testing.T) {
-	comps := []Component{{UUID: "c1f0e0b0-0000-4000-8000-000000000001", Name: "plain"}}
+	comps := []Component{{UUID: "c1f0e0b0-0000-4000-8000-000000000001", Type: "service", Title: "plain"}}
 	got, err := Build(testControls(), Options{SystemID: "meridian-prod", Profile: "#ISM_PROTECTED", Components: comps})
 	if err != nil {
 		t.Fatalf("Build error: %v", err)

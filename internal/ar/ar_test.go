@@ -62,11 +62,12 @@ func TestAssembleIsDeterministic(t *testing.T) {
 	if err := json.Unmarshal(a, &doc); err != nil {
 		t.Fatal(err)
 	}
-	if doc.AssessmentResults.Note == "" {
+	note := doc.AssessmentResults.Results[0].Remarks
+	if note == "" {
 		t.Fatal("assessment-results carries no honesty note")
 	}
-	if !strings.Contains(doc.AssessmentResults.Note, "does not assert") {
-		t.Fatalf("honesty note missing 'does not assert': %q", doc.AssessmentResults.Note)
+	if !strings.Contains(note, "does not assert") {
+		t.Fatalf("honesty note missing 'does not assert': %q", note)
 	}
 	// The finding uuid is the finding's stable identity (system+control+component):
 	// editing the evidence must keep the SAME uuid (that is what keeps re-ingest
@@ -88,7 +89,15 @@ func TestAssembleIsDeterministic(t *testing.T) {
 	if f1.UUID != fC.UUID {
 		t.Fatal("finding uuid must be stable across evidence edits (it is the finding's identity)")
 	}
-	if f1.Evidence != "S3 audit log" || fC.Evidence != "updated evidence" {
-		t.Fatalf("evidence must update under a stable finding uuid: got %q -> %q", f1.Evidence, fC.Evidence)
+	evidence := func(f FindingOut) string {
+		for _, p := range f.Props {
+			if p.Name == "evidence" {
+				return p.Value
+			}
+		}
+		return ""
+	}
+	if evidence(f1) != "S3 audit log" || evidence(fC) != "updated evidence" {
+		t.Fatalf("evidence must update under a stable finding uuid: got %q -> %q", evidence(f1), evidence(fC))
 	}
 }

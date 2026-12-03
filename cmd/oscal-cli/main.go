@@ -639,13 +639,23 @@ func cmdFindings(args []string) {
 	if err != nil {
 		fatal(err)
 	}
+	scope := make([]string, 0, len(mu))
+	for id := range mu {
+		scope = append(scope, id)
+	}
+	stamp := resolveStamp(*lastModified, *format == "json")
 	arBytes, err := ar.Assemble(ar.Options{
 		SystemUUID:   *system,
 		ControlUUIDs: mu,
+		ControlIDs:   scope,
+		// import-ap stays the library default: a stable URN. Pointing it at the
+		// workbook path would make the document depend on the transport the
+		// workbook arrived over (path vs stdin vs URL).
 		Title:        *title,
 		Version:      *version,
 		Findings:     findings,
-		LastModified: resolveStamp(*lastModified, *format == "json"),
+		LastModified: stamp,
+		Start:        stamp,
 	})
 	if err != nil {
 		fatal(err)
@@ -1019,7 +1029,12 @@ func parseComponents(raw string) ([]ssp.Component, error) {
 				props = append(props, oscal.Prop{Name: strings.TrimSpace(pn), Value: strings.TrimSpace(pv)})
 			}
 		}
-		comps = append(comps, ssp.Component{Name: strings.TrimSpace(name), UUID: strings.TrimSpace(uuid), Props: props})
+		comps = append(comps, ssp.Component{
+			UUID:  strings.TrimSpace(uuid),
+			Type:  "service",
+			Title: strings.TrimSpace(name),
+			Props: props,
+		})
 	}
 	return comps, nil
 }

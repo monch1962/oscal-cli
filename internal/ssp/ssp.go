@@ -20,13 +20,54 @@ type Document struct {
 	SystemSecurityPlan SSP `json:"system-security-plan"`
 }
 
-// SSP narrows the OSCAL model to the fields a generated plan needs.
+// SSP narrows the OSCAL model to the fields a generated plan needs. OSCAL
+// requires all six sections, including system-characteristics.
 type SSP struct {
 	UUID                  string                `json:"uuid"`
 	Metadata              Metadata              `json:"metadata"`
 	ImportProfile         ImportProfile         `json:"import-profile"`
+	SystemCharacteristics SystemCharacteristics `json:"system-characteristics"`
 	SystemImplementation  SystemImplementation  `json:"system-implementation"`
 	ControlImplementation ControlImplementation `json:"control-implementation"`
+}
+
+// SystemCharacteristics is the required system description. Everything here is
+// derived from the plan's own identity; the toolchain knows the system id, not
+// its sensitivity, impact levels or information taxonomy, so those are left for
+// a human to record rather than guessed.
+type SystemCharacteristics struct {
+	SystemIDs             []SystemID            `json:"system-ids"`
+	SystemName            string                `json:"system-name"`
+	Description           string                `json:"description"`
+	SystemInformation     SystemInformation     `json:"system-information"`
+	Status                ComponentStatus       `json:"status"`
+	AuthorizationBoundary AuthorizationBoundary `json:"authorization-boundary"`
+}
+
+// SystemID is one identifier for the system.
+type SystemID struct {
+	ID string `json:"id"`
+}
+
+// SystemInformation carries the information types the system handles.
+type SystemInformation struct {
+	InformationTypes []InformationType `json:"information-types"`
+}
+
+// InformationType is one information type. OSCAL requires at least one, and
+// requires only a title and description on it. This toolchain does not collect
+// an information taxonomy, so the emitted type says so explicitly (and carries a
+// machine-readable prop) instead of inventing categories or impact levels.
+type InformationType struct {
+	UUID        string       `json:"uuid"`
+	Title       string       `json:"title"`
+	Description string       `json:"description"`
+	Props       []oscal.Prop `json:"props,omitempty"`
+}
+
+// AuthorizationBoundary is the required prose boundary of the system.
+type AuthorizationBoundary struct {
+	Description string `json:"description"`
 }
 
 // Metadata is the SSP title/version block.
@@ -42,11 +83,19 @@ type ImportProfile struct {
 	Href string `json:"href"`
 }
 
-// SystemImplementation names the system being described.
+// SystemImplementation describes the boundary. OSCAL defines no uuid and no
+// description here: the plan's own prose belongs in remarks, and at least one
+// component is required.
 type SystemImplementation struct {
-	UUID        string      `json:"uuid"`
-	Description string      `json:"description"`
-	Components  []Component `json:"system-components,omitempty"`
+	Remarks    string      `json:"remarks,omitempty"`
+	Components []Component `json:"components"`
+}
+
+// ComponentStatus is the implementation state OSCAL requires on every
+// component. "planned" is the honest value for a generated plan: it describes
+// what belongs in the boundary, and never asserts the component is running.
+type ComponentStatus struct {
+	State string `json:"state"`
 }
 
 // Component is a named IT asset in the system, so auditor findings can bind
@@ -54,9 +103,12 @@ type SystemImplementation struct {
 // carry raw IaC provenance (e.g. a terraform-address) as OSCAL props, the
 // sanctioned extension surface; omitempty keeps output unchanged when none.
 type Component struct {
-	UUID  string       `json:"uuid"`
-	Name  string       `json:"name"`
-	Props []oscal.Prop `json:"props,omitempty"`
+	UUID        string          `json:"uuid"`
+	Type        string          `json:"type"`
+	Title       string          `json:"title"`
+	Description string          `json:"description"`
+	Status      ComponentStatus `json:"status"`
+	Props       []oscal.Prop    `json:"props,omitempty"`
 }
 
 // ControlImplementation lists the in-scope controls and their statements.
@@ -65,11 +117,14 @@ type ControlImplementation struct {
 	ImplementedRequirements []ImplementedRequirement `json:"implemented-requirements"`
 }
 
-// ImplementedRequirement ties a control ID to a plain-English response.
+// ImplementedRequirement ties a control ID to a response. OSCAL defines no
+// description here — the control's own text belongs in remarks, and the
+// response itself in statements/by-components.
 type ImplementedRequirement struct {
-	ControlID   string       `json:"control-id"`
-	Description string       `json:"description"`
-	Props       []oscal.Prop `json:"props"`
+	UUID      string       `json:"uuid"`
+	ControlID string       `json:"control-id"`
+	Remarks   string       `json:"remarks,omitempty"`
+	Props     []oscal.Prop `json:"props,omitempty"`
 }
 
 // Options are the caller-supplied identity fields for the plan.
@@ -91,6 +146,11 @@ type Options struct {
 func Build(controls []oscal.Control, o Options) ([]byte, error) {
 	if o.SystemID == "" {
 		return nil, fmt.Errorf("ssp: SystemID (system-id) is required")
+	}
+	if o.Profile == "" {
+		// OSCAL requires import-profile.href: a plan with no baseline import is
+		// not a plan. Refusing is honest; guessing a baseline is not.
+		return nil, fmt.Errorf("ssp: import-profile href is required (pass --profile, e.g. #ISM_PROTECTED)")
 	}
 	title := o.Title
 	if title == "" {
@@ -114,10 +174,39 @@ func Build(controls []oscal.Control, o Options) ([]byte, error) {
 		props := make([]oscal.Prop, len(c.Props))
 		copy(props, c.Props)
 		reqs = append(reqs, ImplementedRequirement{
-			ControlID:   c.ID,
-			Description: c.Title,
-			Props:       props,
+			UUID:      uuidFrom("implemented-requirement", o.SystemID, c.ID),
+			ControlID: c.ID,
+			Remarks:   c.Title,
+			Props:     props,
 		})
+	}
+
+	comps := make([]Component, len(o.Components))
+	copy(comps, o.Components)
+	if len(comps) == 0 {
+		// OSCAL requires at least one component. The system itself is the honest
+		// minimum: this plan describes a boundary, not an empty set of assets.
+		comps = []Component{{
+			UUID:        uuidFrom("component", "this-system", o.SystemID),
+			Type:        "this-system",
+			Title:       o.SystemID,
+			Description: desc,
+			Status:      ComponentStatus{State: "under-development"},
+		}}
+	}
+	for i := range comps {
+		if comps[i].Type == "" {
+			comps[i].Type = "service"
+		}
+		if comps[i].Title == "" {
+			comps[i].Title = comps[i].UUID
+		}
+		if comps[i].Description == "" {
+			comps[i].Description = fmt.Sprintf("%s component.", comps[i].Title)
+		}
+		if comps[i].Status.State == "" {
+			comps[i].Status = ComponentStatus{State: "under-development"}
+		}
 	}
 
 	doc := Document{
@@ -130,10 +219,27 @@ func Build(controls []oscal.Control, o Options) ([]byte, error) {
 				OscalVersion: oscalmeta.OscalVersion,
 			},
 			ImportProfile: ImportProfile{Href: o.Profile},
-			SystemImplementation: SystemImplementation{
-				UUID:        uuidFrom("impl", o.SystemID),
+			SystemCharacteristics: SystemCharacteristics{
+				SystemIDs:   []SystemID{{ID: o.SystemID}},
+				SystemName:  title,
 				Description: desc,
-				Components:  o.Components,
+				SystemInformation: SystemInformation{
+					InformationTypes: []InformationType{{
+						UUID:        uuidFrom("information-type", o.SystemID),
+						Title:       fmt.Sprintf("%s information", o.SystemID),
+						Description: fmt.Sprintf("Information processed by %s. This toolchain does not characterise information types; record them here.", o.SystemID),
+						Props: []oscal.Prop{{
+							Name:  "characterisation",
+							Value: "not-recorded",
+						}},
+					}},
+				},
+				Status:                ComponentStatus{State: "under-development"},
+				AuthorizationBoundary: AuthorizationBoundary{Description: fmt.Sprintf("System boundary for %s; components are listed under system-implementation.", o.SystemID)},
+			},
+			SystemImplementation: SystemImplementation{
+				Remarks:    desc,
+				Components: comps,
 			},
 			ControlImplementation: ControlImplementation{
 				Description:             fmt.Sprintf("Implemented control requirements for %s.", o.SystemID),
@@ -165,10 +271,10 @@ func Text(data []byte) (string, error) {
 	fmt.Fprintf(&b, "# System security plan: %s\n\n", s.Metadata.Title)
 	fmt.Fprintf(&b, "Version: %s  \n", s.Metadata.Version)
 	fmt.Fprintf(&b, "Import profile: %s  \n", s.ImportProfile.Href)
-	fmt.Fprintf(&b, "System: %s\n\n", s.SystemImplementation.Description)
+	fmt.Fprintf(&b, "System: %s\n\n", s.SystemImplementation.Remarks)
 	b.WriteString("| Control | Requirement |\n|---|---|\n")
 	for _, r := range s.ControlImplementation.ImplementedRequirements {
-		fmt.Fprintf(&b, "| %s | %s |\n", r.ControlID, r.Description)
+		fmt.Fprintf(&b, "| %s | %s |\n", r.ControlID, r.Remarks)
 	}
 	return b.String(), nil
 }

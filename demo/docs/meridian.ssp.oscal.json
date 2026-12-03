@@ -10,16 +10,57 @@
     "import-profile": {
       "href": "./demo/docs/ism.catalog.oscal.json"
     },
+    "system-characteristics": {
+      "system-ids": [
+        {
+          "id": "meridian"
+        }
+      ],
+      "system-name": "Meridian Mutual System Security Plan",
+      "description": "System security plan for meridian.",
+      "system-information": {
+        "information-types": [
+          {
+            "uuid": "0f52776c-b758-45a5-adcb-872b285fbdd8",
+            "title": "meridian information",
+            "description": "Information processed by meridian. This toolchain does not characterise information types; record them here.",
+            "props": [
+              {
+                "name": "characterisation",
+                "value": "not-recorded"
+              }
+            ]
+          }
+        ]
+      },
+      "status": {
+        "state": "under-development"
+      },
+      "authorization-boundary": {
+        "description": "System boundary for meridian; components are listed under system-implementation."
+      }
+    },
     "system-implementation": {
-      "uuid": "06e7ae23-595f-4f98-b5cc-6da9532ef6b4",
-      "description": "System security plan for meridian."
+      "remarks": "System security plan for meridian.",
+      "components": [
+        {
+          "uuid": "451d0130-6b7c-4bdc-bec1-b190b96dea63",
+          "type": "this-system",
+          "title": "meridian",
+          "description": "System security plan for meridian.",
+          "status": {
+            "state": "under-development"
+          }
+        }
+      ]
     },
     "control-implementation": {
       "description": "Implemented control requirements for meridian.",
       "implemented-requirements": [
         {
+          "uuid": "bea51880-2c5d-46cf-9d27-9f3b00720630",
           "control-id": "ism-0009",
-          "description": "Supplementary security controls are identified for each system",
+          "remarks": "Supplementary security controls are identified for each system",
           "props": [
             {
               "name": "au:classification",
@@ -40,8 +81,9 @@
           ]
         },
         {
+          "uuid": "0ff78d68-dd46-456c-a3e5-8dff1f93aa9a",
           "control-id": "ism-0043",
-          "description": "Systems have a cyber security incident response plan",
+          "remarks": "Systems have a cyber security incident response plan",
           "props": [
             {
               "name": "au:classification",
@@ -62,8 +104,9 @@
           ]
         },
         {
+          "uuid": "4f7113bf-2b20-4bc9-b2d7-b2d513cd2be3",
           "control-id": "ism-0141",
-          "description": "Service providers report cyber security incidents to a designated point of contact",
+          "remarks": "Service providers report cyber security incidents to a designated point of contact",
           "props": [
             {
               "name": "au:classification",
@@ -84,8 +127,9 @@
           ]
         },
         {
+          "uuid": "44009c9b-4cba-4b22-818e-031b6dc6154f",
           "control-id": "ism-0718",
-          "description": "The CISO regularly reports directly to the board on cyber security matters",
+          "remarks": "The CISO regularly reports directly to the board on cyber security matters",
           "props": [
             {
               "name": "au:classification",
@@ -106,8 +150,9 @@
           ]
         },
         {
+          "uuid": "49cfba48-e389-4301-9ceb-b63d840cc54c",
           "control-id": "ism-1405",
-          "description": "A centralised event logging facility is implemented",
+          "remarks": "A centralised event logging facility is implemented",
           "props": [
             {
               "name": "au:classification",
@@ -128,8 +173,9 @@
           ]
         },
         {
+          "uuid": "f084268f-745a-4876-895e-d6a957aa85fc",
           "control-id": "ism-1507",
-          "description": "Requests for privileged access are validated when first requested",
+          "remarks": "Requests for privileged access are validated when first requested",
           "props": [
             {
               "name": "au:classification",
@@ -150,8 +196,9 @@
           ]
         },
         {
+          "uuid": "c43ba18f-df78-4b84-94a4-7eac94c70916",
           "control-id": "ism-1508",
-          "description": "Privileged access is limited to only what is required for duties",
+          "remarks": "Privileged access is limited to only what is required for duties",
           "props": [
             {
               "name": "au:classification",
@@ -172,8 +219,9 @@
           ]
         },
         {
+          "uuid": "f3e38a6e-7378-4da3-96b6-a57e0035d07f",
           "control-id": "ism-1634",
-          "description": "Security controls are selected and tailored for each system",
+          "remarks": "Security controls are selected and tailored for each system",
           "props": [
             {
               "name": "au:classification",
@@ -194,8 +242,9 @@
           ]
         },
         {
+          "uuid": "8493d54f-1924-44a0-adb6-71105053a7f5",
           "control-id": "ism-1784",
-          "description": "The incident response plan is exercised at least annually",
+          "remarks": "The incident response plan is exercised at least annually",
           "props": [
             {
               "name": "au:classification",
@@ -216,8 +265,9 @@
           ]
         },
         {
+          "uuid": "bf34e4e3-e766-4c3d-b249-4334cd8fadea",
           "control-id": "ism-1984",
-          "description": "Event logs are encrypted in transit using ASD-approved cryptography",
+          "remarks": "Event logs are encrypted in transit using ASD-approved cryptography",
           "props": [
             {
               "name": "au:classification",
@@ -238,8 +288,9 @@
           ]
         },
         {
+          "uuid": "3cc7d021-55ba-4fe7-a6c1-c8b52b36e1c8",
           "control-id": "ism-2000",
-          "description": "The board seeks regular briefings on the organisation's cyber security posture",
+          "remarks": "The board seeks regular briefings on the organisation's cyber security posture",
           "props": [
             {
               "name": "au:classification",
@@ -260,8 +311,9 @@
           ]
         },
         {
+          "uuid": "10ca7ec0-00fb-4769-b3d9-987b03b7adc9",
           "control-id": "ism-2072",
-          "description": "AI models are stored in a non-executable file format that does not allow arbitrary code execution",
+          "remarks": "AI models are stored in a non-executable file format that does not allow arbitrary code execution",
           "props": [
             {
               "name": "au:classification",
@@ -278,8 +330,9 @@
           ]
         },
         {
+          "uuid": "2cd53d7b-ae8e-44a6-b464-9c9b5afeb32e",
           "control-id": "ism-2091",
-          "description": "Resource limits are enforced for AI models",
+          "remarks": "Resource limits are enforced for AI models",
           "props": [
             {
               "name": "au:classification",

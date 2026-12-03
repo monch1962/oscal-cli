@@ -239,8 +239,8 @@ func validateSSP(raw json.RawMessage, res *Result) {
 		return
 	}
 	for i, r := range reqs {
+		requireString(r, "uuid", fmt.Sprintf("implemented-requirements[%d].uuid", i), res)
 		requireString(r, "control-id", fmt.Sprintf("implemented-requirements[%d].control-id", i), res)
-		requireString(r, "description", fmt.Sprintf("implemented-requirements[%d].description", i), res)
 	}
 }
 
@@ -282,6 +282,16 @@ func validateAssessmentResults(raw json.RawMessage, res *Result) {
 	}
 	requireString(obj, "uuid", "assessment-results.uuid", res)
 	requireMetadataAuthored(obj, "metadata", "assessment-results.metadata", res, true)
+	if imp, ok := obj["import-ap"]; !ok {
+		fail(res, "assessment-results.import-ap is missing")
+	} else {
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(imp, &m); err != nil {
+			fail(res, "assessment-results.import-ap is not an object")
+		} else {
+			requireString(m, "href", "assessment-results.import-ap.href", res)
+		}
+	}
 
 	resRaw, ok := obj["results"]
 	if !ok {
@@ -298,19 +308,42 @@ func validateAssessmentResults(raw json.RawMessage, res *Result) {
 		return
 	}
 	for ri, r := range results {
-		requireString(r, "uuid", fmt.Sprintf("assessment-results.results[%d].uuid", ri), res)
+		base := fmt.Sprintf("assessment-results.results[%d]", ri)
+		requireString(r, "uuid", base+".uuid", res)
+		requireString(r, "title", base+".title", res)
+		requireString(r, "description", base+".description", res)
+		requireString(r, "start", base+".start", res)
+		if _, ok := r["reviewed-controls"]; !ok {
+			fail(res, "%s.reviewed-controls is missing", base)
+		}
 		fRaw, ok := r["findings"]
 		if !ok {
-			fail(res, "assessment-results.results[%d].findings is missing", ri)
+			// Findings are optional: a result with no determination recorded has
+			// none, and the scope is still carried by reviewed-controls.
 			continue
 		}
 		var findings []map[string]json.RawMessage
 		if err := json.Unmarshal(fRaw, &findings); err != nil {
-			fail(res, "assessment-results.results[%d].findings is not an array", ri)
+			fail(res, "%s.findings is not an array", base)
 			continue
 		}
 		for fi, f := range findings {
-			requireString(f, "control-id", fmt.Sprintf("assessment-results.results[%d].findings[%d].control-id", ri, fi), res)
+			fb := fmt.Sprintf("%s.findings[%d]", base, fi)
+			requireString(f, "uuid", fb+".uuid", res)
+			requireString(f, "title", fb+".title", res)
+			requireString(f, "description", fb+".description", res)
+			tRaw, ok := f["target"]
+			if !ok {
+				fail(res, "%s.target is missing", fb)
+				continue
+			}
+			var t map[string]json.RawMessage
+			if err := json.Unmarshal(tRaw, &t); err != nil {
+				fail(res, "%s.target is not an object", fb)
+				continue
+			}
+			requireString(t, "type", fb+".target.type", res)
+			requireString(t, "target-id", fb+".target.target-id", res)
 		}
 	}
 }

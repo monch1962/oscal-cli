@@ -516,9 +516,11 @@ func parseComponentsDoc(d Document) []ssp.Component {
 			props = append(props, oscal.Prop{Name: "capability", Value: strings.Join(names, ",")})
 		}
 		out = append(out, ssp.Component{
-			UUID:  c.UUID,
-			Name:  c.Title,
-			Props: props,
+			UUID:        c.UUID,
+			Type:        c.Type,
+			Title:       c.Title,
+			Description: c.Description,
+			Props:       props,
 		})
 	}
 	return out

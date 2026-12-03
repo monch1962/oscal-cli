@@ -7,8 +7,11 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"github.com/monch1962/oscal-cli/internal/oscalmeta"
+	"sort"
 	"strings"
+
+	"github.com/monch1962/oscal-cli/internal/oscal"
+	"github.com/monch1962/oscal-cli/internal/oscalmeta"
 )
 
 // Options are the caller-supplied identity fields for the assessment results
@@ -18,21 +21,32 @@ type Options struct {
 	// LastModified is the metadata.last-modified stamp. Empty means the
 	// deterministic sentinel; the CLI resolves the real value.
 	LastModified string
+	// Start is the result's start stamp. Empty falls back to LastModified: the
+	// toolchain does not record when an assessment began, so the document stamp
+	// is the honest proxy.
+	Start string
+	// ImportAP is the URI of the assessment plan the results respond to. OSCAL
+	// requires one; the toolchain does not author assessment plans, so the CLI
+	// points it at the assessment instrument the findings were recorded from.
+	ImportAP     string
 	ControlUUIDs map[string]string // control id -> catalog control uuid
-	Title        string
-	Version      string
-	Findings     []Finding
+	// ControlIDs is the assessment scope, used for reviewed-controls. Empty
+	// falls back to the keys of ControlUUIDs.
+	ControlIDs []string
+	Title      string
+	Version    string
+	Findings   []Finding
 }
 
 // Finding captures what the assessor recorded about one control.
 type Finding struct {
-	UUID            string `json:"uuid,omitempty"`
-	ControlID       string `json:"control-id"`
-	ComponentID     string `json:"component-id,omitempty"` // "" = the system itself
-	Implementation  string `json:"implementation,omitempty"`
-	Evidence        string `json:"evidence,omitempty"`
-	AssessorStatus  string `json:"assessor-status,omitempty"`
-	AssessorFinding string `json:"assessor-finding,omitempty"`
+	UUID            string `json:"-"`
+	ControlID       string `json:"-"`
+	ComponentID     string `json:"-"`
+	Implementation  string `json:"-"`
+	Evidence        string `json:"-"`
+	AssessorStatus  string `json:"-"`
+	AssessorFinding string `json:"-"`
 }
 
 // Document is the top-level OSCAL assessment-results envelope.
@@ -40,18 +54,29 @@ type Document struct {
 	AssessmentResults AssessmentResults `json:"assessment-results"`
 }
 
+// DefaultImportAP is the assessment-plan reference used when the caller has
+// none: a stable URN, because inventing a resolvable href would be worse.
+const DefaultImportAP = "urn:oscal-cli:assessment-instrument"
+
 // honestyNote restates the boundary so the record can never be read as a
 // certification: it is the assessor's recorded view, not an implementation
 // claim. It travels inside the emitted document, not just in comments.
 const honestyNote = "Records the assessor's recorded view of each control; it does not assert implementation or certification."
 
 // AssessmentResults narrows the OSCAL model to the fields a generated report
-// needs. Note carries the honesty statement so the document is self-describing.
+// needs. The honesty note lives in remarks — the model has no `note` field.
 type AssessmentResults struct {
 	UUID     string   `json:"uuid"`
 	Metadata Metadata `json:"metadata"`
-	Note     string   `json:"note,omitempty"`
+	ImportAP ImportAP `json:"import-ap"`
 	Results  []Result `json:"results"`
+	Remarks  string   `json:"remarks,omitempty"`
+}
+
+// ImportAP references the assessment plan the results respond to.
+type ImportAP struct {
+	Href    string `json:"href"`
+	Remarks string `json:"remarks,omitempty"`
 }
 
 // Metadata is the assessment-results title/version block.
@@ -64,9 +89,56 @@ type Metadata struct {
 
 // Result groups the findings recorded for one assessment.
 type Result struct {
-	UUID     string    `json:"uuid"`
-	Title    string    `json:"title"`
-	Findings []Finding `json:"findings"`
+	UUID             string           `json:"uuid"`
+	Title            string           `json:"title"`
+	Description      string           `json:"description"`
+	Start            string           `json:"start"`
+	ReviewedControls ReviewedControls `json:"reviewed-controls"`
+	Findings         []FindingOut     `json:"findings,omitempty"`
+	Remarks          string           `json:"remarks,omitempty"`
+}
+
+// ReviewedControls records what the assessment looked at.
+type ReviewedControls struct {
+	ControlSelections []ControlSelection `json:"control-selections"`
+}
+
+// ControlSelection names a set of controls in scope.
+type ControlSelection struct {
+	Description     string              `json:"description,omitempty"`
+	IncludeControls []SelectControlByID `json:"include-controls"`
+}
+
+// SelectControlByID is one control in a selection.
+type SelectControlByID struct {
+	ControlID string `json:"control-id"`
+}
+
+// FindingOut is one finding as OSCAL defines it: a determination about a target,
+// with the assessor's raw prose preserved as props.
+type FindingOut struct {
+	UUID        string        `json:"uuid"`
+	Title       string        `json:"title"`
+	Description string        `json:"description"`
+	Props       []oscal.Prop  `json:"props,omitempty"`
+	Target      FindingTarget `json:"target"`
+}
+
+// FindingTarget names what was assessed and the objective status recorded.
+type FindingTarget struct {
+	Type     string          `json:"type"`
+	TargetID string          `json:"target-id"`
+	Status   ObjectiveStatus `json:"status"`
+}
+
+// ObjectiveStatus is the satisfied / not-satisfied determination. OSCAL allows
+// only those two states, so a partially-satisfied control is recorded as
+// not-satisfied with the assessor's own words in remarks, and a control the
+// assessor did not assess produces no finding at all (it stays visible in
+// reviewed-controls and in the result remarks).
+type ObjectiveStatus struct {
+	State   string `json:"state"`
+	Remarks string `json:"remarks,omitempty"`
 }
 
 // Assemble renders an OSCAL Assessment Results document. It is deterministic:
@@ -80,15 +152,74 @@ func Assemble(o Options) ([]byte, error) {
 	if version == "" {
 		version = "1"
 	}
+	importAP := o.ImportAP
+	if importAP == "" {
+		// OSCAL requires an assessment-plan reference and this toolchain does
+		// not author assessment plans. A stable URN identifies the instrument
+		// class without pretending to point at a document, and without making
+		// the output depend on which transport the workbook arrived over.
+		importAP = DefaultImportAP
+	}
 
-	findings := make([]Finding, len(o.Findings))
-	copy(findings, o.Findings)
-	for i := range findings {
-		f := &findings[i]
+	stamp := oscalmeta.StampOrSentinel(o.LastModified)
+	start := o.Start
+	if start == "" {
+		start = stamp
+	}
+
+	findings := make([]FindingOut, 0, len(o.Findings))
+	notAssessed := 0
+	for _, f := range o.Findings {
 		if _, ok := o.ControlUUIDs[f.ControlID]; !ok {
 			return nil, fmt.Errorf("ar: finding references unknown control %q", f.ControlID)
 		}
-		f.UUID = FindingUUID(o.SystemUUID, f.ControlID, f.ComponentID)
+		state, note, ok := objectiveState(f.AssessorStatus)
+		if !ok {
+			// No determination was recorded: OSCAL has no "not assessed" state,
+			// so the control is counted and disclosed rather than turned into a
+			// finding the assessor never made.
+			notAssessed++
+			continue
+		}
+		props := []oscal.Prop{}
+		for _, p := range []struct{ name, value string }{
+			{"implementation", f.Implementation},
+			{"evidence", f.Evidence},
+			{"assessor-status", f.AssessorStatus},
+			{"assessor-finding", f.AssessorFinding},
+		} {
+			if p.value != "" {
+				props = append(props, oscal.Prop{Name: p.name, Value: p.value})
+			}
+		}
+		findings = append(findings, FindingOut{
+			UUID:        FindingUUID(o.SystemUUID, f.ControlID, f.ComponentID),
+			Title:       fmt.Sprintf("Finding for %s", f.ControlID),
+			Description: findingDescription(f),
+			Props:       props,
+			Target: FindingTarget{
+				Type:     "objective-id",
+				TargetID: f.ControlID,
+				Status:   ObjectiveStatus{State: state, Remarks: note},
+			},
+		})
+	}
+
+	scope := append([]string(nil), o.ControlIDs...)
+	if len(scope) == 0 {
+		for id := range o.ControlUUIDs {
+			scope = append(scope, id)
+		}
+	}
+	sort.Strings(scope)
+	includes := make([]SelectControlByID, 0, len(scope))
+	for _, id := range scope {
+		includes = append(includes, SelectControlByID{ControlID: id})
+	}
+
+	remarks := honestyNote
+	if notAssessed > 0 {
+		remarks = fmt.Sprintf("%s %d control(s) in scope carried no assessor determination and therefore no finding.", honestyNote, notAssessed)
 	}
 
 	doc := Document{
@@ -96,21 +227,59 @@ func Assemble(o Options) ([]byte, error) {
 			UUID: uuidFrom("AR", o.SystemUUID, title, version),
 			Metadata: Metadata{
 				Title:        title,
-				LastModified: oscalmeta.StampOrSentinel(o.LastModified),
+				LastModified: stamp,
 				Version:      version,
 				OscalVersion: oscalmeta.OscalVersion,
 			},
-			Note: honestyNote,
+			ImportAP: ImportAP{
+				Href:    importAP,
+				Remarks: "The assessment instrument the findings were recorded from; this toolchain does not author OSCAL assessment plans.",
+			},
 			Results: []Result{
 				{
-					UUID:     uuidFrom("AR", "result", o.SystemUUID),
-					Title:    title,
-					Findings: findings,
+					UUID:             uuidFrom("AR", "result", o.SystemUUID),
+					Title:            title,
+					Description:      fmt.Sprintf("Assessment results recorded for %s.", o.SystemUUID),
+					Start:            start,
+					ReviewedControls: ReviewedControls{ControlSelections: []ControlSelection{{Description: "Controls in scope for this assessment.", IncludeControls: includes}}},
+					Findings:         findings,
+					Remarks:          remarks,
 				},
 			},
 		},
 	}
 	return json.MarshalIndent(doc, "", "  ")
+}
+
+// objectiveState maps the workbook's four-value vocabulary onto OSCAL's two
+// objective states. The second return carries the assessor's own wording when
+// the mapping loses nuance; ok is false when no determination was recorded.
+func objectiveState(status string) (string, string, bool) {
+	switch status {
+	case "Satisfied":
+		return "satisfied", "", true
+	case "Not Satisfied":
+		return "not-satisfied", "", true
+	case "Partially Satisfied":
+		return "not-satisfied", "Assessor recorded Partially Satisfied.", true
+	default:
+		return "", "", false
+	}
+}
+
+// findingDescription is the finding's required prose: the assessor's own words
+// when they wrote any, otherwise a statement of what they recorded.
+func findingDescription(f Finding) string {
+	switch {
+	case f.AssessorFinding != "":
+		return f.AssessorFinding
+	case f.Implementation != "":
+		return f.Implementation
+	case f.Evidence != "":
+		return f.Evidence
+	default:
+		return fmt.Sprintf("Assessor recorded %s.", f.AssessorStatus)
+	}
 }
 
 // uuidFrom derives a stable, deterministic v4-format UUID from its parts, so

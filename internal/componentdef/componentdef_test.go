@@ -387,8 +387,8 @@ func TestParseComponentsFlattensToSSPComponents(t *testing.T) {
 	}
 	// each ssp.Component carries the uuid and the display name, plus a
 	// capability prop recording the group provenance.
-	if comps[0].UUID == "" || comps[0].Name != "aws-kms" {
-		t.Errorf("component[0] = uuid %q name %q, want kms with name aws-kms", comps[0].UUID, comps[0].Name)
+	if comps[0].UUID == "" || comps[0].Title != "aws-kms" {
+		t.Errorf("component[0] = uuid %q title %q, want kms with title aws-kms", comps[0].UUID, comps[0].Title)
 	}
 	capProp := ""
 	for _, p := range comps[0].Props {

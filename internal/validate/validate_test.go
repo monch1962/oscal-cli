@@ -24,11 +24,21 @@ const validSSP = `{
     "uuid": "22222222-2222-4222-8222-222222222222",
     "metadata": {"title": "Meridian Core Banking", "version": "1.1", "last-modified": "2026-11-01T00:00:00Z", "oscal-version": "1.2.3"},
     "import-profile": {"href": "#ISM_PROTECTED"},
-    "system-implementation": {"uuid": "33333333-3333-4333-8333-333333333333", "description": "x"},
+    "system-characteristics": {
+      "system-ids": [{"id": "meridian-prod"}],
+      "system-name": "Meridian Core Banking",
+      "description": "System security plan for meridian-prod.",
+      "system-information": {"information-types": [{"uuid": "44444444-4444-4444-8444-444444444444", "title": "t", "description": "d"}]},
+      "status": {"state": "under-development"},
+      "authorization-boundary": {"description": "The system boundary."}
+    },
+    "system-implementation": {
+      "components": [{"uuid": "33333333-3333-4333-8333-333333333333", "type": "this-system", "title": "meridian-prod", "description": "d", "status": {"state": "under-development"}}]
+    },
     "control-implementation": {
       "description": "Implemented control requirements for meridian-prod.",
       "implemented-requirements": [
-        {"control-id": "ism-1405", "description": "centralised event logging"}
+        {"uuid": "55555555-5555-4555-8555-555555555555", "control-id": "ism-1405", "remarks": "centralised event logging"}
       ]
     }
   }
@@ -360,14 +370,28 @@ const validAR = `{
   "assessment-results": {
     "uuid": "77777777-7777-4777-8777-777777777777",
     "metadata": {"title": "Meridian Mutual", "version": "1", "last-modified": "2026-11-01T00:00:00Z", "oscal-version": "1.2.3"},
-    "note": "Records the assessor's recorded view.",
+    "import-ap": {"href": "urn:oscal-cli:assessment-instrument"},
     "results": [
       {
         "uuid": "88888888-8888-4888-8888-888888888888",
         "title": "Assessment results",
+        "description": "Assessment results recorded for meridian.",
+        "start": "2026-11-01T00:00:00Z",
+        "reviewed-controls": {"control-selections": [{"include-controls": [{"control-id": "ism-0009"}, {"control-id": "ism-0043"}]}]},
+        "remarks": "Records the assessor's recorded view.",
         "findings": [
-          {"uuid": "99999999-9999-4999-8999-999999999999", "control-id": "ism-0009", "assessor-status": "Satisfied"},
-          {"control-id": "ism-0043", "assessor-status": "Not Satisfied"}
+          {
+            "uuid": "99999999-9999-4999-8999-999999999999",
+            "title": "Finding for ism-0009",
+            "description": "Assessor recorded Satisfied.",
+            "target": {"type": "objective-id", "target-id": "ism-0009", "status": {"state": "satisfied"}}
+          },
+          {
+            "uuid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "title": "Finding for ism-0043",
+            "description": "Assessor recorded Not Satisfied.",
+            "target": {"type": "objective-id", "target-id": "ism-0043", "status": {"state": "not-satisfied"}}
+          }
         ]
       }
     ]
@@ -384,24 +408,30 @@ func TestValidAssessmentResultsPasses(t *testing.T) {
 	}
 }
 
-func TestAssessmentResultsMissingControlIDFails(t *testing.T) {
+func TestAssessmentResultsFindingWithoutTargetFails(t *testing.T) {
 	doc := `{
       "assessment-results": {
         "uuid": "77777777-7777-4777-8777-777777777777",
         "metadata": {"title": "Meridian", "version": "1"},
-        "results": [{"uuid": "88888888-8888-4888-8888-888888888888", "findings": [{"assessor-status": "Satisfied"}]}]
+        "import-ap": {"href": "urn:oscal-cli:assessment-instrument"},
+        "results": [{
+          "uuid": "88888888-8888-4888-8888-888888888888",
+          "title": "R", "description": "D", "start": "2026-11-01T00:00:00Z",
+          "reviewed-controls": {"control-selections": [{"include-controls": [{"control-id": "ism-0009"}]}]},
+          "findings": [{"uuid": "99999999-9999-4999-8999-999999999999", "title": "T", "description": "D"}]
+        }]
       }
     }`
 	res := Validate([]byte(doc))
 	if res.OK {
-		t.Fatal("expected a finding missing control-id to fail")
+		t.Fatal("expected a finding with no target to fail")
 	}
 	for _, p := range res.Problems {
-		if strings.Contains(p, "control-id") {
+		if strings.Contains(p, ".target is missing") {
 			return
 		}
 	}
-	t.Errorf("expected control-id problem, got %v", res.Problems)
+	t.Errorf("expected a missing-target problem, got %v", res.Problems)
 }
 
 func TestAssessmentResultsEmptyResultsFails(t *testing.T) {
