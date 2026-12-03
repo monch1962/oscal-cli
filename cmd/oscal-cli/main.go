@@ -833,6 +833,13 @@ func cmdAssess(args []string) {
 		fmt.Fprintf(os.Stderr, "wrote assessor scaffold workbook to %s (%d controls)\n", *out, len(reqs))
 	default:
 		for _, r := range reqs {
+			// An authored document may carry no source-id (a flat manifest lists
+			// control ids, not benchmark numbering), so print the parenthetical
+			// only when there is something in it.
+			if r.SourceID == "" {
+				fmt.Printf("[%s] %s — %s\n", r.Domain, r.ControlID, r.Description)
+				continue
+			}
 			fmt.Printf("[%s] %s (%s) — %s\n", r.Domain, r.ControlID, r.SourceID, r.Description)
 		}
 	}

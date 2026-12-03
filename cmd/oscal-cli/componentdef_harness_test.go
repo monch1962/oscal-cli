@@ -509,3 +509,27 @@ func TestComponentDefDirPipesIntoValidate(t *testing.T) {
 		t.Errorf("validate output missing the conformance line:\n%s", out)
 	}
 }
+
+// TestAssessTextOmitsEmptySourceID keeps the text view readable for an authored
+// document: a flat manifest lists control ids without benchmark numbering, so
+// there is no source-id to show and "[domain] id () — ..." reads as a bug.
+func TestAssessTextOmitsEmptySourceID(t *testing.T) {
+	root := t.TempDir()
+	writeMount(t, root, "aws/aws-kms.json",
+		`{"name":"aws-kms","type":"service","controls":["ism-1405"],"source":"https://example.gov/ism-catalog.json"}`)
+
+	cdOut, cdErr, code := run(t, []string{"component-def", "--dir", root, "--provider", "aws"}, "")
+	if code != 0 {
+		t.Fatalf("component-def exit = %d, want 0: %s", code, cdErr)
+	}
+	so, se, code := run(t, []string{"assess", "--component-def", "-", "--format", "text"}, cdOut)
+	if code != 0 {
+		t.Fatalf("assess exit = %d, want 0: %s", code, se)
+	}
+	if strings.Contains(so, "()") {
+		t.Errorf("assess text emits empty parentheses:\n%s", so)
+	}
+	if !strings.Contains(so, "[aws-kms] ism-1405") {
+		t.Errorf("assess text missing the control line:\n%s", so)
+	}
+}
