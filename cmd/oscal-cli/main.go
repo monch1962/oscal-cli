@@ -693,18 +693,24 @@ func cmdValidate(args []string) {
 	res := validate.Validate(data)
 	if *format == "json" {
 		printJSON(validate.ProblemsJSON(res))
-	} else {
-		if res.OK {
-			fmt.Printf("ok: %s is a conformant %s document\n", *in, res.Kind)
-			return
+		// The machine-readable mode must carry the same verdict as the text
+		// mode: printing {"ok":false} and exiting 0 let a CI gate keyed on the
+		// exit code pass a non-conformant document.
+		if !res.OK {
+			os.Exit(1)
 		}
-		text, err := validate.ProblemsText(res)
-		if err != nil {
-			fatal(err)
-		}
-		fmt.Fprintf(os.Stderr, "%s is NOT a conformant %s document:\n%s", *in, res.Kind, text)
-		os.Exit(1)
+		return
 	}
+	if res.OK {
+		fmt.Printf("ok: %s is a conformant %s document\n", *in, res.Kind)
+		return
+	}
+	text, err := validate.ProblemsText(res)
+	if err != nil {
+		fatal(err)
+	}
+	fmt.Fprintf(os.Stderr, "%s is NOT a conformant %s document:\n%s", *in, res.Kind, text)
+	os.Exit(1)
 }
 
 // cmdAssess renders an assessor workbook from a component-definition document.

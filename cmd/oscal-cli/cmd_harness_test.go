@@ -376,6 +376,39 @@ func TestValidateAcceptsValidCatalog(t *testing.T) {
 	}
 }
 
+// TestValidateJSONFormatExitsNonZeroOnInvalid pins the exit contract of the
+// machine-readable mode. --format json is the option a CI gate is most likely
+// to choose, and it used to print {"ok":false} and exit 0: a pipeline keyed on
+// the exit code passed every document, including one with no uuid and no
+// controls. Text mode has always exited 1, so the option changed the verdict.
+func TestValidateJSONFormatExitsNonZeroOnInvalid(t *testing.T) {
+	// A catalog with no uuid and no controls: structurally unusable.
+	bad := `{"catalog":{"metadata":{"title":"t","version":"1"}}}`
+
+	so, se, code := run(t, []string{"validate", "--file", "-", "--format", "json"}, bad)
+	if code != 1 {
+		t.Fatalf("validate --format json on an invalid document: exit = %d, want 1 (stderr: %s)", code, se)
+	}
+	var res struct {
+		OK       bool     `json:"ok"`
+		Problems []string `json:"problems"`
+	}
+	if err := json.Unmarshal([]byte(so), &res); err != nil {
+		t.Fatalf("json output not parseable: %v\n%s", err, so)
+	}
+	if res.OK {
+		t.Errorf("invalid document reported ok:true:\n%s", so)
+	}
+	if len(res.Problems) == 0 {
+		t.Errorf("invalid document reported no problems:\n%s", so)
+	}
+
+	// The valid direction must keep exiting 0, so the fix cannot be "always 1".
+	if _, _, code := run(t, []string{"validate", "--file", fixture("testdata/ism-catalog.json"), "--format", "json"}, ""); code != 0 {
+		t.Errorf("valid document with --format json: exit = %d, want 0", code)
+	}
+}
+
 // urlServer serves a fixture file over HTTP so tests can exercise ingestion
 // from a URL without touching the network. It returns a base URL and the
 // path component for the fixture.
