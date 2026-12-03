@@ -166,6 +166,11 @@ and preserve:
 # --format text prints a per-status summary
 ```
 
+A row the assessor left without a determination produces no finding — OSCAL has only
+`satisfied` and `not-satisfied`, and inventing either would assert something they did
+not say. The control stays in `reviewed-controls`, and the result remarks record how
+many were unassessed.
+
 The AR document is deterministic (same input always produces the same bytes),
 so it diffs cleanly across revisions; each finding's uuid is derived from the
 system+control+component identity, so editing one cell updates only that

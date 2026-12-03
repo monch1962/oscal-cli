@@ -116,8 +116,8 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
   oscal-cli matrix --irap --catalog FILE [--format text|json|csv|xlsx] [--out PATH]
   oscal-cli matrix --irap --controls FILE [--format text|json|csv|xlsx] [--out PATH]
   oscal-cli map      --controls FILE --policy FILE [--format text|json|csv]
-   oscal-cli ssp      --controls FILE --system NAME [--title T] [--version V]
-                       [--profile HREF] [--components name=uuid,...] [--format text|json]
+   oscal-cli ssp      --controls FILE --system NAME --profile HREF [--title T] [--version V]
+                       [--components name=uuid,...] [--format text|json]
                        [--component-def FILE [--capability NAME]] [--last-modified TS]
                        emit an OSCAL System Security Plan; --component-def composes system-components from an authored component-definition
   oscal-cli findings --controls FILE | --catalog FILE --system NAME --input wb.xlsx
@@ -529,7 +529,7 @@ func cmdSSP(args []string) {
 	system := fs.String("system", "", "system identifier for the plan (required)")
 	title := fs.String("title", "", "plan title (defaults to the system id)")
 	version := fs.String("version", "", "plan version (default 1.0)")
-	profile := fs.String("profile", "", "href of the resolved baseline profile")
+	profile := fs.String("profile", "", "href of the resolved baseline profile (required: OSCAL needs import-profile)")
 	components := fs.String("components", "", "comma-separated named IT assets as name=uuid (e.g. db-01=uuid)")
 	componentDef := fs.String("component-def", "", "path to a component-definition to compose system-components from")
 	capability := fs.String("capability", "", "restrict --component-def components to this capability (optional)")
