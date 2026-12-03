@@ -57,16 +57,27 @@ as it actually appears:
     "import-profile": {
       "href": "#ISM_PROTECTED"
     },
+    "system-characteristics": {
+      "system-ids": [ { "id": "meridian-prod" } ],
+      "system-name": "Meridian Core Banking",
+      "description": "System security plan for meridian-prod.",
+      "system-information": { "information-types": [ { "uuid": "...", "title": "meridian-prod information",
+        "description": "Information processed by meridian-prod; not characterised by this toolchain." } ] },
+      "status": { "state": "under-development" },
+      "authorization-boundary": { "description": "System boundary for meridian-prod; components are listed under system-implementation." }
+    },
     "system-implementation": {
-      "uuid": "...",
-      "description": "System security plan for meridian-prod."
+      "remarks": "System security plan for meridian-prod.",
+      "components": [ { "uuid": "...", "type": "this-system", "title": "meridian-prod",
+        "description": "System security plan for meridian-prod.", "status": { "state": "under-development" } } ]
     },
     "control-implementation": {
       "description": "Implemented control requirements for meridian-prod.",
       "implemented-requirements": [
         {
+          "uuid": "...",
           "control-id": "ism-0009",
-          "description": "Supplementary security controls are identified for each system",
+          "remarks": "Supplementary security controls are identified for each system",
           "props": [
             { "name": "classification", "ns": "https://github.com/monch1962/oscal-cli/ns/au", "value": "PROTECTED" },
             { "name": "essential-eight", "ns": "https://github.com/monch1962/oscal-cli/ns/au", "value": "ML2" },
