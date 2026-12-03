@@ -97,9 +97,9 @@ in the judgement columns.
 
 ```mermaid
 flowchart LR
-    CD["component-definition<br/>(catalogue)"]
+    CD["component-<br/>definition<br/>(catalogue)"]
     V["validate<br/>conformant"]
     A["assess<br/>scaffold"]
-    W["locked facts<br/>+ blank judgement"]
+    W["locked facts<br/>+ blank<br/>judgement"]
     CD --> V --> A --> W
 ```

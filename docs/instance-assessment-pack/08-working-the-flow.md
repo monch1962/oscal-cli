@@ -18,6 +18,31 @@ The demo instance is a fictional cluster assessed against the committed
 Kubernetes hardening fixture (`data/work/kubernetes-hardening.component-definition.json`),
 a truncated slice of the cloud-services-OSCAL Kubernetes catalogue's shape.
 
+Here is the whole workflow in one picture — the numbers match the steps below:
+
+```mermaid
+flowchart LR
+    V["1 validate<br/>baseline<br/>conformant"]
+    A["2 assess<br/>text scope"]
+    X["3 assess<br/>xlsx<br/>scaffold"]
+    D["4 components<br/>drift<br/>signal"]
+    T["5 you test<br/>the live<br/>system"]
+    R["6 commit<br/>the filled<br/>workbook"]
+    CD["component-<br/>definition<br/>(fixture)"]
+    CD --> V --> A --> X
+    A -. "re-scope" .-> D
+    D -. "fresh" .-> A
+    X --> T --> R
+    style T fill:#ffd,stroke:#aa0
+    style R fill:#afc,stroke:#0a0
+    style CD fill:#afc,stroke:#0a0
+```
+
+The green nodes are the toolchain producing baseline, scaffold and record; the
+amber node is the one the tools never touch — you testing. The dotted loop in
+step 4 keeps the scope honest against the IaC surface before you commit to a
+stale boundary.
+
 ## 1. Confirm the baseline is the document you think it is
 
 ```bash

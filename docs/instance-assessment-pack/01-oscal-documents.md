@@ -29,6 +29,22 @@ called `aws-kms`. The two documents ask different questions:
 - **Catalog:** "what must be satisfied?"
 - **Component-definition:** "what can this component help satisfy?"
 
+```mermaid
+flowchart LR
+    subgraph C["The<br/>catalogues"]
+        CAT["catalog<br/>must be<br/>satisfied"]
+        DEF["component-<br/>definition<br/>can support"]
+    end
+    subgraph S["Your system"]
+        SSP["system-<br/>security-pl<br/>boundary<br/>described"]
+        AR["assessment-<br/>results<br/>findings<br/>recorded"]
+    end
+    CAT -. "baseline" .-> SSP
+    DEF --> AR
+    style DEF fill:#afc,stroke:#0a0
+    style AR fill:#afc,stroke:#0a0
+```
+
 For an instance assessment you need **both** ends aligned: the in-scope controls
 (a baseline) on one side, and the components you actually run on the other. The
 component-definition is what lets you say *"here is the hardening baseline for

@@ -29,6 +29,32 @@ A running cluster might:
 None of those are facts about the catalogue. They are facts about the instance,
 and only a person testing the instance can establish them.
 
+```mermaid
+flowchart LR
+    subgraph C["The catalogue<br/>pipeline"]
+        CD["component-<br/>definition"]
+        SUP["supports<br/>control"]
+    end
+    subgraph I["Your instance<br/>pipeline"]
+        LIVE["the running<br/>system"]
+        T["you test<br/>the live<br/>system"]
+        SAT["satisfies<br/>control"]
+    end
+    CD --> SUP
+    LIVE --> T
+    T --> SAT
+    SUP -. "in scope,<br/>not proven" .-> SAT
+    style T fill:#ffd,stroke:#aa0
+    style SUP fill:#afc,stroke:#0a0
+    style SAT fill:#afc,stroke:#0a0
+```
+
+The catalogue track (left) ends at *supports*: the control is known to be
+achievable by that component. The instance track (right) ends at *satisfies*:
+a person tested the running system. The dotted line between them is where they
+are *allowed* to disagree — in scope, not yet proven — and nothing on the
+catalogue track can cross it to a green stamp.
+
 ## The three things that stay separate
 
 | Thing | What it is | Who produces it |

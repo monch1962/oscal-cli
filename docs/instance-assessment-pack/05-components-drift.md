@@ -24,6 +24,30 @@ misconfigured, insecure, or non-compliant. It says: the register and the real
 surface have drifted, and drift is exactly the kind of thing you want to know
 about before you re-assess against a stale baseline.
 
+```mermaid
+flowchart TD
+    subgraph REG["Your governed<br/>register"]
+        A["stale<br/>in register,<br/>gone from IaC"]
+        C["changed<br/>same name,<br/>new address"]
+    end
+    subgraph IAC["Infra-<br/>structure<br/>as-code"]
+        B["unmapped<br/>in IaC,<br/>not adopted"]
+    end
+    REG -->|"diff"| IAC
+    A ~~~ C
+    C ~~~ B
+    style A fill:#fdd,stroke:#a00
+    style B fill:#ffd,stroke:#aa0
+    style C fill:#8ff,stroke:#08a
+```
+
+`stale` (red) are register entries the IaC no longer declares — a system that
+may have been replaced. `unmapped` (amber) are IaC resources the register has
+not adopted — new workloads you may have to scope. `changed` (blue) are
+components whose IaC address moved — re-verify the evidence still points at the
+right resource. All three are signals to re-scope, never verdicts on the
+system.
+
 Run it on the committed fixtures:
 
 ```bash

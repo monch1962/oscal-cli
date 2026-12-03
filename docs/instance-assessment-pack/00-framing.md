@@ -98,17 +98,17 @@ assessment — they did not automate the judgement.
 
 ```mermaid
 flowchart LR
-    subgraph BASE["Baseline (from the catalogue)"]
-        CD["component-definition"]
+    subgraph BASE["Baseline from<br/>the catalogue"]
+        CD["component-<br/>definition"]
     end
-    subgraph WORK["Your instance assessment"]
-        R["assess verb renders a locked scaffold"]
-        T["You test the running system"]
-        F["You record implementation, evidence, finding"]
+    subgraph WORK["Your instance<br/>assessment"]
+        R["assess makes<br/>the locked<br/>scaffold"]
+        T["you test the<br/>running<br/>system"]
+        F["you record<br/>impl +<br/>evidence"]
     end
     subgraph REC["The record"]
-        AR["assessment-results / committed workbook"]
-        N["Next quarter diffs cleanly"]
+        AR["committed<br/>workbook"]
+        N["next quarter<br/>diffs cleanly"]
     end
     CD --> R --> T --> F --> AR --> N
     style T fill:#ffd,stroke:#aa0

@@ -20,6 +20,23 @@ and a recorded finding are all data — none of them is a certification. If a ch
 ever reads as if the toolchain assessed your deployment, read it again: that is
 the human's job and the tools say so out loud.
 
+## The pack as a flow
+
+```mermaid
+flowchart LR
+    B["0 framing<br/>the boundary"]
+    M["1-2 models +<br/>boundary in<br/>the instance"]
+    S["3-4 baseline,<br/>scaffold,<br/>record"]
+    L["5-6 drift +<br/>honest limits"]
+    Y["7 benefits"]
+    W["8 whole flow,<br/>paste-and-run"]
+    B --> M --> S --> L --> Y --> W
+    style W fill:#afc,stroke:#0a0
+```
+
+Chapters 0–5 are the facts and the boundary; 6 and 7 are the limits and the
+concrete gains; 8 is the one to keep open while you actually work.
+
 ## How to use this pack
 
 - **Building and running offline:** everything runs against fixtures committed

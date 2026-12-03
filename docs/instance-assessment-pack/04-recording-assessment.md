@@ -91,15 +91,15 @@ a matter of catalog alignment — not of whether your judgement happened.
 
 ```mermaid
 flowchart LR
-    subgraph H["Hardening-catalogue flow"]
-        A["assess -> scaffold"]
+    subgraph H["Hardening<br/>catalogue<br/>flow"]
+        A["assess -><br/>scaffold"]
         F1["you fill it"]
-        W["commit-ready workbook"]
+        W["commit-ready<br/>workbook"]
     end
-    subgraph I["ISM-aligned flow"]
-        M["matrix --irap -> scaffold"]
+    subgraph I["ISM-aligned<br/>flow"]
+        M["matrix --irap<br/>-> scaffold"]
         F2["you fill it"]
-        AR["findings -> assessment-results"]
+        AR["findings -><br/>assessment-<br/>results"]
     end
     A --> F1 --> W
     M --> F2 --> AR
