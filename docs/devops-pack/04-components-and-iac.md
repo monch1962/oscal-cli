@@ -176,6 +176,28 @@ flowchart TD
     SSP --> PLAN
 ```
 
+## Giving an assessor the controls to record against
+
+The same definition is also an *assessor's* artefact: `assess` harvests every
+`implemented-requirements` entry the catalogue records (the control-id, its
+source provenance, and the description) into the same protected, editable
+scaffold-worksheet style the IRAP matrix uses, so an assessor can record
+implementation, evidence, and a finding against each security-domain control
+without being able to corrupt the factual columns:
+
+```bash
+oscal-cli assess --component-def kubernetes/kubernetes.component-definition.oscal.json \
+  --format xlsx --out /tmp/assess.xlsx
+```
+
+The locked columns (`domain`, `control_id`, `source_id`, `source`,
+`control_description`) come straight from the definition; the editable
+judgement columns (`implementation`, `evidence`, `assessor_finding`,
+`auditor_notes`) start blank and `assessor_finding` is constrained to the same
+status drop-down as the IRAP scaffold. It records what the catalogue says each
+domain *supports* and the assessor's view; nothing asserts implementation or
+certification.
+
 ## Composing the plan from a definition
 
 The authoring side closes the loop with the plan: `ssp --component-def` seeds a

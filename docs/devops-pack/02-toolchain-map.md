@@ -27,6 +27,8 @@ flowchart TD
         LEGACY["legacy<br/>migrate messy<br/>store -> rows"]
         MATRIX["matrix<br/>traceability<br/>of controls"]
         MAP_V["map<br/>rego overlay<br/>to frameworks"]
+        CDEF["component-def<br/>author a vendor<br/>component<wbr/>definition"]
+        ASSESS["assess<br/>harvest hardening<br/>controls -><br/>scaffold"]
         SSP["ssp<br/>emit the system<br/>security plan"]
     end
     subgraph CHECK["Keep it<br/>honest"]
@@ -40,10 +42,15 @@ flowchart TD
     MATRIX --> SSP
     MAP_V --> MATRIX
     COMP --> SSP
+    CDEF --> VALID
+    CDEF --> SSP
+    ASSESS --> CDEF
     FIND --> VALID
     style SSP fill:#afc,stroke:#0a0
     style COMP fill:#afc,stroke:#0a0
     style LEGACY fill:#afc,stroke:#0a0
+    style CDEF fill:#afc,stroke:#0a0
+    style ASSESS fill:#afc,stroke:#0a0
 ```
 
 Read the three clusters as stages of the pipeline:
@@ -54,12 +61,16 @@ Read the three clusters as stages of the pipeline:
    ISM releases (the quarterly churn).
 2. **Build the record.** `legacy` normalises messy adapter rows into accepted vs
    review-queue; `matrix` renders the traceability matrix; `map` evaluates the
-   Rego overlay so each row shows the frameworks a control satisfies; `ssp`
-   emits the actual system security plan. Your produce-able output is the
-   highlighted node.
+   Rego overlay so each row shows the frameworks a control satisfies;
+   `component-def` authors an OSCAL component-definition per vendor/service from
+   a directory tree (`assess` then harvests that definition's hardening
+   controls into an assessor scaffold workbook); `ssp` emits the actual system
+   security plan (optionally seeding its `system-components` from an authored
+   `--component-def`). Your produce-able output is the highlighted node.
 3. **Keep it honest.** `components` diffs the governed register against your
-   IaC snapshot; `validate` checks a document's structural conformance;
-   `findings` turns a populated workbook into `assessment-results`.
+   IaC snapshot; `validate` checks a document's structural conformance
+   (catalog, SSP, or component-definition); `findings` turns a populated
+   workbook into `assessment-results`.
 
 ## Which verb for which job
 
@@ -73,6 +84,12 @@ Read the three clusters as stages of the pipeline:
   `ssp`.
 - **"Produce the system security plan."** → `ssp --controls inventory
   --system NAME --profile "#ISM_PROTECTED"`.
+- **"Turn our service catalogue into an OSCAL component-definition."** →
+  `component-def --dir data/services --provider aws --format json | validate
+  --file -`.
+- **"Give an assessor the hardening controls to record against."** → `assess
+  --component-def kubernetes/kubernetes.component-definition.oscal.json
+  --format xlsx --out /tmp/assess.xlsx`.
 - **"Is my component register in step with Terraform?"** → `components
   --register register.json --state state.json`.
 - **"Is this document well-formed?"** → `validate --file doc.json`.

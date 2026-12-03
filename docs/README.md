@@ -84,8 +84,8 @@ simply not built.
 
 | Plan | Covers |
 |---|---|
-| `2026-12-01-cloud-service-controls-as-components.md` | Decision: per-service security controls are OSCAL **component definitions**, not separate catalogs. Decided; the tooling to author and ingest them is planned |
-| `2026-12-01-component-definition-authoring-and-ingest.md` | The Path A tooling: a `component-def --dir` authoring verb and an `ssp --component-def` ingest. Not yet implemented |
+| `2026-12-01-cloud-service-controls-as-components.md` | Decision: per-service security controls are OSCAL **component definitions**, not separate catalogs. Decided; built as `component-def` authoring + `ssp --component-def` ingest + the `assess` workbook |
+| `2026-12-01-component-definition-authoring-and-ingest.md` | The Path A tooling: a `component-def --dir` authoring verb, an `ssp --component-def` ingest, and the `assess` verb that renders a component-definition's hardening controls as an assessor workbook. Implemented |
 | `2026-12-01-iac-components-change-signal.md` | The `components` verb: diff a governed register against an IaC snapshot, and the `@terraform-address:` provenance prop. Implemented |
 | `2026-12-01-iac-components-adapter-and-fold.md` | Option A: turn raw IaC resources into one governed component, pivoting on the stable addresses the change-signal carries. Planned |
 | `2026-12-01-xlsx-findings-round-trip.md` | The protected-XLSX IRAP scaffold → `findings` → assessment-results round trip. Implemented |

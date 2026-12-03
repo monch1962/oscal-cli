@@ -78,6 +78,27 @@ ism-0043,,Systems have a cyber security incident response plan,,PROTECTED,,,,
 ism-0141,,Service providers report cyber security incidents to a designated point of contact,,PROTECTED,,,,
 ```
 
+### The same scaffold from a component-definition
+
+The `matrix --irap` scaffold is built from a control inventory. When the
+controls you are assessing come from an OSCAL **component-definition** — for
+example a hardening catalogue for Kubernetes security domains, or a cloud
+service catalogue — the `assess` verb harvests them into the same kind of
+protected, assessor-fillable workbook:
+
+```bash
+oscal-cli assess --component-def kubernetes/kubernetes.component-definition.oscal.json \
+  --format xlsx --out /tmp/kubernetes-assess.xlsx
+```
+
+Factual columns (`domain`, `control_id`, `source_id`, `source`,
+`control_description`) are locked; the judgement columns (`implementation`,
+`evidence`, `assessor_finding`, `auditor_notes`) are editable and
+`assessor_finding` carries the same closed status vocabulary as the IRAP
+scaffold. Each row records what the catalogue says the security domain
+*supports* — it does not assert implementation or certification, and neither
+does the workbook.
+
 Notice what is being shown and what is not: the factual columns
 (`control_id`, `title`, `applicability`) come straight from the catalog; the
 judgement columns (`implementation`, `evidence`, `assessor_finding`) are blank
