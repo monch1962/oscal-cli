@@ -1,0 +1,302 @@
+{
+  "catalog": {
+    "uuid": "8204628d-a378-4b69-9755-aee93b61d109",
+    "metadata": {
+      "title": "Meridian Mutual demonstration catalogue (ISM slice)",
+      "version": "0.1.0"
+    },
+    "controls": [
+      {
+        "uuid": "90818b48-ff27-4945-880e-f3818dab4dcb",
+        "id": "ism-1634",
+        "title": "Security controls are selected and tailored for each system",
+        "props": [
+          {
+            "name": "au:classification",
+            "value": "PROTECTED"
+          },
+          {
+            "name": "au:essential-eight",
+            "value": "ML2"
+          },
+          {
+            "name": "au:sector",
+            "value": "finance"
+          },
+          {
+            "name": "au:regulator",
+            "value": "asd, apra"
+          }
+        ]
+      },
+      {
+        "uuid": "d88ebe42-eac9-45f9-b3ce-2270279d7a06",
+        "id": "ism-0009",
+        "title": "Supplementary security controls are identified for each system",
+        "props": [
+          {
+            "name": "au:classification",
+            "value": "PROTECTED"
+          },
+          {
+            "name": "au:essential-eight",
+            "value": "ML2"
+          },
+          {
+            "name": "au:sector",
+            "value": "finance"
+          },
+          {
+            "name": "au:regulator",
+            "value": "asd, apra"
+          }
+        ]
+      },
+      {
+        "uuid": "9da21ba0-1b8d-45f2-b610-ea51fb3bfaff",
+        "id": "ism-1405",
+        "title": "A centralised event logging facility is implemented",
+        "props": [
+          {
+            "name": "au:classification",
+            "value": "PROTECTED"
+          },
+          {
+            "name": "au:essential-eight",
+            "value": "ML2"
+          },
+          {
+            "name": "au:sector",
+            "value": "finance"
+          },
+          {
+            "name": "au:regulator",
+            "value": "asd, apra"
+          }
+        ]
+      },
+      {
+        "uuid": "fc6fd657-6d3d-4700-92fb-4623e9f91480",
+        "id": "ism-1984",
+        "title": "Event logs are encrypted in transit using ASD-approved cryptography",
+        "props": [
+          {
+            "name": "au:classification",
+            "value": "PROTECTED"
+          },
+          {
+            "name": "au:essential-eight",
+            "value": "ML2"
+          },
+          {
+            "name": "au:sector",
+            "value": "finance"
+          },
+          {
+            "name": "au:regulator",
+            "value": "asd, apra"
+          }
+        ]
+      },
+      {
+        "uuid": "e3456754-c451-4160-a6ee-cc4e3ebe8169",
+        "id": "ism-0043",
+        "title": "Systems have a cyber security incident response plan",
+        "props": [
+          {
+            "name": "au:classification",
+            "value": "PROTECTED"
+          },
+          {
+            "name": "au:sector",
+            "value": "finance"
+          },
+          {
+            "name": "au:regulator",
+            "value": "asd, apra"
+          },
+          {
+            "name": "cirmp:applicable",
+            "value": "enhanced"
+          }
+        ]
+      },
+      {
+        "uuid": "ef4db99d-9fd4-4525-a0c9-111a40ba5303",
+        "id": "ism-0141",
+        "title": "Service providers report cyber security incidents to a designated point of contact",
+        "props": [
+          {
+            "name": "au:classification",
+            "value": "PROTECTED"
+          },
+          {
+            "name": "au:sector",
+            "value": "finance"
+          },
+          {
+            "name": "au:regulator",
+            "value": "apra"
+          },
+          {
+            "name": "cirmp:applicable",
+            "value": "enhanced"
+          }
+        ]
+      },
+      {
+        "uuid": "4405f62d-34f7-4c0c-99c4-c13042d493b8",
+        "id": "ism-1507",
+        "title": "Requests for privileged access are validated when first requested",
+        "props": [
+          {
+            "name": "au:classification",
+            "value": "PROTECTED"
+          },
+          {
+            "name": "au:essential-eight",
+            "value": "ML2"
+          },
+          {
+            "name": "au:sector",
+            "value": "finance"
+          },
+          {
+            "name": "au:regulator",
+            "value": "asd, apra"
+          }
+        ]
+      },
+      {
+        "uuid": "08ff85de-5976-4437-8c55-f400c0d563f0",
+        "id": "ism-1508",
+        "title": "Privileged access is limited to only what is required for duties",
+        "props": [
+          {
+            "name": "au:classification",
+            "value": "PROTECTED"
+          },
+          {
+            "name": "au:essential-eight",
+            "value": "ML2"
+          },
+          {
+            "name": "au:sector",
+            "value": "finance"
+          },
+          {
+            "name": "au:regulator",
+            "value": "asd, apra"
+          }
+        ]
+      },
+      {
+        "uuid": "77a56cf1-b4d7-4771-a98b-4974c724391d",
+        "id": "ism-2000",
+        "title": "The board seeks regular briefings on the organisation's cyber security posture",
+        "props": [
+          {
+            "name": "au:classification",
+            "value": "PROTECTED"
+          },
+          {
+            "name": "au:sector",
+            "value": "finance"
+          },
+          {
+            "name": "au:regulator",
+            "value": "asd, apra"
+          },
+          {
+            "name": "cirmp:applicable",
+            "value": "enhanced"
+          }
+        ]
+      },
+      {
+        "uuid": "d7cfa42d-628a-4f85-9877-d263a80661c5",
+        "id": "ism-0718",
+        "title": "The CISO regularly reports directly to the board on cyber security matters",
+        "props": [
+          {
+            "name": "au:classification",
+            "value": "PROTECTED"
+          },
+          {
+            "name": "au:sector",
+            "value": "finance"
+          },
+          {
+            "name": "au:regulator",
+            "value": "asd, apra"
+          },
+          {
+            "name": "cirmp:applicable",
+            "value": "enhanced"
+          }
+        ]
+      },
+      {
+        "uuid": "d26b8c01-2ca1-4f11-85ba-ce4c45f3a200",
+        "id": "ism-1784",
+        "title": "The incident response plan is exercised at least annually",
+        "props": [
+          {
+            "name": "au:classification",
+            "value": "PROTECTED"
+          },
+          {
+            "name": "au:sector",
+            "value": "finance"
+          },
+          {
+            "name": "au:regulator",
+            "value": "asd, apra"
+          },
+          {
+            "name": "cirmp:applicable",
+            "value": "enhanced"
+          }
+        ]
+      },
+      {
+        "uuid": "a8000edc-fa8e-425b-91c5-158ec483cfed",
+        "id": "ism-2072",
+        "title": "AI models are stored in a non-executable file format that does not allow arbitrary code execution",
+        "props": [
+          {
+            "name": "au:classification",
+            "value": "PROTECTED"
+          },
+          {
+            "name": "au:sector",
+            "value": "finance"
+          },
+          {
+            "name": "au:regulator",
+            "value": "asd, apra"
+          }
+        ]
+      },
+      {
+        "uuid": "c463b66c-1b51-48a9-9e94-50c5206f4468",
+        "id": "ism-2091",
+        "title": "Resource limits are enforced for AI models",
+        "props": [
+          {
+            "name": "au:classification",
+            "value": "PROTECTED"
+          },
+          {
+            "name": "au:sector",
+            "value": "finance"
+          },
+          {
+            "name": "au:regulator",
+            "value": "asd, apra"
+          }
+        ]
+      }
+    ]
+  }
+}

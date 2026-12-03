@@ -355,3 +355,64 @@ func TestCatalogStillRejectedUnlessKnownKind(t *testing.T) {
 		t.Errorf("kind = %q, want unknown", res.Kind)
 	}
 }
+
+const validAR = `{
+  "assessment-results": {
+    "uuid": "77777777-7777-4777-8777-777777777777",
+    "metadata": {"title": "Meridian Mutual", "version": "1"},
+    "note": "Records the assessor's recorded view.",
+    "results": [
+      {
+        "uuid": "88888888-8888-4888-8888-888888888888",
+        "title": "Assessment results",
+        "findings": [
+          {"uuid": "99999999-9999-4999-8999-999999999999", "control-id": "ism-0009", "assessor-status": "Satisfied"},
+          {"control-id": "ism-0043", "assessor-status": "Not Satisfied"}
+        ]
+      }
+    ]
+  }
+}`
+
+func TestValidAssessmentResultsPasses(t *testing.T) {
+	res := Validate([]byte(validAR))
+	if !res.OK {
+		t.Fatalf("expected valid assessment-results to pass, problems: %v", res.Problems)
+	}
+	if res.Kind != "assessment-results" {
+		t.Errorf("kind = %q, want assessment-results", res.Kind)
+	}
+}
+
+func TestAssessmentResultsMissingControlIDFails(t *testing.T) {
+	doc := `{
+      "assessment-results": {
+        "uuid": "77777777-7777-4777-8777-777777777777",
+        "metadata": {"title": "Meridian", "version": "1"},
+        "results": [{"uuid": "88888888-8888-4888-8888-888888888888", "findings": [{"assessor-status": "Satisfied"}]}]
+      }
+    }`
+	res := Validate([]byte(doc))
+	if res.OK {
+		t.Fatal("expected a finding missing control-id to fail")
+	}
+	for _, p := range res.Problems {
+		if strings.Contains(p, "control-id") {
+			return
+		}
+	}
+	t.Errorf("expected control-id problem, got %v", res.Problems)
+}
+
+func TestAssessmentResultsEmptyResultsFails(t *testing.T) {
+	res := Validate([]byte(`{"assessment-results": {"uuid": "u", "metadata": {"title": "Meridian", "version": "1"}, "results": []}}`))
+	if res.OK {
+		t.Fatal("expected empty results array to fail")
+	}
+	for _, p := range res.Problems {
+		if strings.Contains(p, "results is empty") {
+			return
+		}
+	}
+	t.Errorf("expected empty-results problem, got %v", res.Problems)
+}

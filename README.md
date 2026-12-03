@@ -344,7 +344,7 @@ internal/legacy/      normalize adapter rows -> accepted/review-queue by confide
 internal/legacyxlsx/  reference XLSX connector (legacy --connector xlsx)
 internal/legacypdf/   reference PDF connector (legacy --connector pdf)
 internal/components/  diff a governed component register against an IaC snapshot
-internal/validate/    structural conformance check on catalog / SSP
+internal/validate/    structural conformance check on catalog / SSP / component-definition / assessment-results
 internal/mirror/      resolve + fetch resolved-profile catalogs from the ASD GitHub mirror
 testdata/             sample ISM catalog + controls for offline tests
 data/work/            committed fixtures for walkthroughs (SSP inventory, components, IRAP scaffold)

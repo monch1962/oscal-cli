@@ -1,7 +1,8 @@
 // Package validate checks that an OSCAL document has the required structural
 // shape the CLI consumes and emits. It is a structural conformance check
 // against the OSCAL model fields this toolchain actually reads and writes
-// (catalog, system-security-plan): required elements present, non-empty,
+// (catalog, system-security-plan, component-definition, assessment-results):
+// required elements present, non-empty,
 // unique where the model demands it. It is deliberately NOT a re-implementation
 // of the full NIST OSCAL JSON Schema metaschema; it validates the contract this
 // tool makes, so "oscal-cli emits OSCAL" is defensible for the shapes it
@@ -48,10 +49,13 @@ func Validate(data []byte) Result {
 	case raw["component-definition"] != nil:
 		res.Kind = "component-definition"
 		validateComponentDefinition(raw["component-definition"], &res)
+	case raw["assessment-results"] != nil:
+		res.Kind = "assessment-results"
+		validateAssessmentResults(raw["assessment-results"], &res)
 	default:
 		res.Kind = "unknown"
 		res.OK = false
-		res.Problems = append(res.Problems, "top-level object is not a known OSCAL document (need catalog, system-security-plan, or component-definition)")
+		res.Problems = append(res.Problems, "top-level object is not a known OSCAL document (need catalog, system-security-plan, component-definition, or assessment-results)")
 	}
 	return res
 }
@@ -207,6 +211,47 @@ func validateComponentDefinition(raw json.RawMessage, res *Result) {
 		path := fmt.Sprintf("components[%d]", i)
 		requireString(c, "uuid", "component-definition."+path+".uuid", res)
 		requireString(c, "title", "component-definition."+path+".title", res)
+	}
+}
+
+func validateAssessmentResults(raw json.RawMessage, res *Result) {
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		fail(res, "assessment-results is not an object")
+		return
+	}
+	requireString(obj, "uuid", "assessment-results.uuid", res)
+	requireMetadata(obj, "metadata", "assessment-results.metadata", res)
+
+	resRaw, ok := obj["results"]
+	if !ok {
+		fail(res, "assessment-results.results is missing")
+		return
+	}
+	var results []map[string]json.RawMessage
+	if err := json.Unmarshal(resRaw, &results); err != nil {
+		fail(res, "assessment-results.results is not an array")
+		return
+	}
+	if len(results) == 0 {
+		fail(res, "assessment-results.results is empty")
+		return
+	}
+	for ri, r := range results {
+		requireString(r, "uuid", fmt.Sprintf("assessment-results.results[%d].uuid", ri), res)
+		fRaw, ok := r["findings"]
+		if !ok {
+			fail(res, "assessment-results.results[%d].findings is missing", ri)
+			continue
+		}
+		var findings []map[string]json.RawMessage
+		if err := json.Unmarshal(fRaw, &findings); err != nil {
+			fail(res, "assessment-results.results[%d].findings is not an array", ri)
+			continue
+		}
+		for fi, f := range findings {
+			requireString(f, "control-id", fmt.Sprintf("assessment-results.results[%d].findings[%d].control-id", ri, fi), res)
+		}
 	}
 }
 

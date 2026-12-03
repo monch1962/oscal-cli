@@ -26,6 +26,7 @@ to that idea from different audiences.
 | [`baseline-pack/`](baseline-pack/README.md) | The owner walkthrough | GRC analysts, baseline owners |
 | [`authorising-officer-pack/`](authorising-officer-pack/README.md) | The decision-maker walkthrough | Authorising officers |
 | [`instance-assessment-pack/`](instance-assessment-pack/README.md) | The cloud/Kubernetes instance assessment | Assessors & engineers assessing a real deployment |
+| [`demo/`](../demo/README.md) | The end-to-end offline walkthrough | All seven personas, one system (Meridian Mutual) |
 | `implementation-plan.md` | The client-ready migration plan | The working team and its project owner |
 | `connectors-guide.md` | The reference connector + adaptation | Developers building per-format adapters |
 | `legacy-extraction-schema.md` | The intermediate schema contract | Adapter builders and reviewers |

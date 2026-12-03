@@ -1,0 +1,7 @@
+[
+  {"name": "core-banking-app", "type": "software", "address": "aws:ecs:service/core-banking-app"},
+  {"name": "core-banking-db", "type": "software", "address": "aws:rds:db/core-banking-db"},
+  {"name": "soc-siem", "type": "software", "address": "siem:deployment/soc-siem"},
+  {"name": "fraud-models", "type": "software", "address": "aws:sagemaker:endpoint/fraud-models"},
+  {"name": "retired-iam", "type": "software"}
+]
