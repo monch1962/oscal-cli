@@ -84,8 +84,10 @@ go build -o bin/oscal-cli ./cmd/oscal-cli
 ./bin/oscal-cli map    --controls testdata/controls-protected.json --policy data/au_mapping.rego --format csv
 ```
 
-Every verb supports `--format text` (default, human-readable) and `--format json`
-(machine-readable); `matrix` and `map` additionally support `--format csv`
+Every verb except `fetch` (a one-line download summary) takes `--format`.
+`text` is the default for most verbs, `component-def` and `findings` default to
+`json`, and `assess` defaults to its `xlsx` workbook. `--format json` is
+machine-readable; `matrix` and `map` additionally support `--format csv`
 (RFC-4180 rows), and `matrix --irap` supports `--format xlsx` (a protected,
 assessor-fillable workbook; see IRAP round-trip below). `component-def --dir`
 without `--provider` emits one record per provider: `json` is a single array
@@ -98,9 +100,11 @@ it turns an in-scope control list into `implemented-requirements`, carrying each
 control's AU props. The output is deterministic (stable UUIDs), so a plan can be
 checksummed and diffed across revisions. It produces a *description*, never an
 assertion of satisfaction. `validate` runs a structural conformance check on a
-catalog or ssp document (required elements present and non-empty, control IDs
-unique), accepting both the flat `controls` shape and the real ISM's nested
-`groups`; it exits non-zero on any problem, so it can gate CI. `legacy`
+catalog, system-security-plan, component-definition or assessment-results
+document (required elements present and non-empty, control IDs unique),
+accepting both the flat `controls` shape and the real ISM's nested `groups`; it
+exits non-zero on any problem — in text *and* `--format json` — so it can gate
+CI. `legacy`
 normalizes rows extracted from a legacy compliance store (PDF/Word/Excel/
 Confluence) into an accepted set and a human-review queue by a confidence
 threshold, keeping the highest-confidence row on a conflict and surfacing the
@@ -219,12 +223,19 @@ machine-manageable and diffable:
 
 The tree is one small JSON per cloud service, grouped by provider dir
 (`data/services/{aws,azure,gcp}/<service>.json`), each of the shape
-`{"name","type","capability","controls"[]}` (name defaults to the filename;
-everything else optional). `component-def --dir` emits one
-`component-definition` per provider, or the named provider with `--provider`.
-`--manifest FILE` is the flat-array compatibility fallback. Every component
-states which controls it *supports*; nothing asserts the assembled solution
-satisfies them.
+`{"name","type","capability","controls"[],"source"}` (name defaults to the
+filename; everything else optional). `source` is the URI of the control source
+the `controls` ids belong to — OSCAL requires it on every
+`control-implementation`, so it is mandatory for any service that lists
+controls: set it
+per file, or once for the whole tree with `--source`. `component-def --dir`
+emits one `component-definition` per provider (each with its own document uuid)
+as a single JSON array, or just the named provider with `--provider`;
+`--format jsonl` gives one record per line. `--manifest FILE` is the flat-array
+compatibility fallback. A service's controls become OSCAL
+`control-implementations` / `implemented-requirements`, so the document is
+readable by `assess` and `ssp --component-def`. Every component states which
+controls it *supports*; nothing asserts the assembled solution satisfies them.
 
 `assess` turns a component-definition into an assessor scaffold workbook: it
 harvests every `implemented-requirements` entry (the hardening control + its
@@ -236,7 +247,8 @@ source-id, source, description) with editable assessor columns and the same
 ./bin/oscal-cli assess --component-def kubernetes/kubernetes.component-definition.oscal.json \
   --format xlsx --out /tmp/kubernetes-assess.xlsx
 # ...or pipe from a generator, or view as text/json:
-./bin/oscal-cli component-def --dir data/services --format json | ./bin/oscal-cli assess --component-def -
+./bin/oscal-cli component-def --dir data/services --source "#ISM_PROTECTED" --format json \
+  | ./bin/oscal-cli assess --component-def -
 ./bin/oscal-cli assess --component-def kubernetes/...json --format text
 ```
 
@@ -244,11 +256,12 @@ The workbook records what the catalogue says each security domain *supports*
 and the assessor's view on it; nothing asserts implementation or certification.
 
 `fetch` downloads a resolved-profile catalog (classification or Essential Eight)
-from ASD's public mirror and caches it under `build/<version>/` (`build/` = latest):
+from ASD's public mirror and caches it under `build/ism/<version>/`
+(`build/ism/` = latest):
 
 ```bash
-./bin/oscal-cli fetch --classification PROTECTED          # latest (v2026.09.4), 1078 controls
-./bin/oscal-cli fetch --classification PROTECTED --version v2026.06.18   # a tagged release, 1036
+./bin/oscal-cli fetch --classification PROTECTED          # latest (v2026.09.4), 1077 controls
+./bin/oscal-cli fetch --classification PROTECTED --version v2026.06.18   # a tagged release, 1035
 ./bin/oscal-cli fetch --essential-eight ML1                # 47 controls
 ```
 

@@ -20,11 +20,14 @@
 //	findings --controls FILE | --catalog FILE --system NAME --input wb.xlsx [--title T] [--version V] [--format json|text]
 //	                                                                     ingest a populated IRAP scaffold workbook -> OSCAL assessment-results
 //	components --register FILE --state FILE [--format text|json]         diff a governed component register against an IaC snapshot
-//	component-def --dir TREE [--provider NAME] [--format json|text]      author a component-definition per provider from a service-type tree
-//	component-def --manifest FILE [--format json|text]                   (compatibility) author from a flat manifest array
+//	component-def --dir TREE [--provider NAME] [--source URI] [--format json|jsonl|text]
+//	                                                                     author a component-definition per provider from a service-type tree
+//	component-def --manifest FILE [--source URI] [--format json|jsonl|text]
+//	                                                                     (compatibility) author from a flat manifest array
 //	fetch   --classification C [--essential-eight ML] [--version TAG] [--out DIR] [--base URL]
 //	                                                                     download a resolved ISM catalog
 //	validate --file FILE [--format text|json]                           structural conformance check
+//	                                                                    (catalog, SSP, component-definition, assessment-results)
 //	assess   --component-def FILE [--format xlsx|json|text] [--out PATH]  harvest a component-definition's hardening controls into an assessor scaffold workbook (xlsx requires --out)
 //	legacy   --input FILE [--threshold F] [--format text|json|controls] normalize adapter rows
 //	legacy   --connector xlsx|pdf --input FILE [--threshold F]          extract rows from a workbook/PDF, then normalize
@@ -146,7 +149,8 @@ Verbs:
   components diff a governed component register against an IaC state snapshot (change signal only)
   component-def author an OSCAL component-definition per provider from a service-type tree
   fetch    download a resolved ISM catalog from the ASD GitHub mirror
-  validate structural conformance check on an OSCAL catalog or SSP
+  validate structural conformance check on an OSCAL catalog, SSP, component-definition or
+           assessment-results document
   assess   harvest a component-definition's hardening controls into an assessor scaffold workbook
   legacy     normalize adapter rows -> accepted/review-queue by confidence;
              with --connector xlsx|pdf, extract rows from the file first
@@ -154,7 +158,7 @@ Verbs:
              differently needs the connector's parsing adjusted)
 
 Formats:
-  text     human-readable (default)
+  text     human-readable (the default for most verbs)
   json     machine-readable; pipe into GRC tooling, CI and dashboards
   csv      RFC-4180 rows (matrix and map only)
   jsonl    one JSON record per line (component-def --dir without --provider)
@@ -740,7 +744,7 @@ func addrSuffix(addr string) string {
 
 func cmdValidate(args []string) {
 	fs := flag.NewFlagSet("validate", flag.ExitOnError)
-	in := fs.String("file", "", "path to an OSCAL document (catalog or system-security-plan JSON)")
+	in := fs.String("file", "", "path to an OSCAL document (catalog, SSP, component-definition or assessment-results JSON)")
 	format := fs.String("format", "text", "output format: text | json")
 	fs.Parse(args)
 

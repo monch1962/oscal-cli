@@ -134,20 +134,28 @@ data/services/
   gcp/gcs.json
 ```
 
-Each per-service file states the controls that service *supports* and an
-optional capability group that combines components to satisfy a set of controls:
+Each per-service file states the controls that service *supports*, the URI of
+the source those controls come from, and an optional capability group that
+combines components to satisfy a set of controls:
 
 ```json
 { "name": "aws-kms", "type": "service",
-  "capability": "key-management", "controls": ["ism-1405", "ism-1634"] }
+  "capability": "key-management", "controls": ["ism-1405", "ism-1634"],
+  "source": "#ISM_PROTECTED" }
 ```
 
-The verb either emits the full provider document, or one component-definition
-per provider when run without `--provider`:
+`source` is the control source OSCAL requires on every `control-implementation`.
+A service that lists controls without one is an error rather than a document with
+an empty href; `--source` supplies it once for a whole tree whose files omit it.
+
+The verb either emits the full provider document, or — run without `--provider`
+— one record per provider in a single JSON array (`--format jsonl` for a record
+per line):
 
 ```bash
 oscal-cli component-def --dir data/services --provider aws --format json
-oscal-cli component-def --dir data/services --format json   # one per provider
+oscal-cli component-def --dir data/services --source "#ISM_PROTECTED" --format json
+oscal-cli component-def --dir data/services --source "#ISM_PROTECTED" --format jsonl
 ```
 
 And because the tree is the source of truth (everything is regenerated, never
@@ -155,9 +163,10 @@ hand-edited), it is deterministic: the same tree always yields the same bytes,
 so the catalogue is diffable across revisions the way your code is. `--manifest
 FILE` is the flat-array compatibility fallback.
 
-The honest boundary carries over exactly: any `control-id` on a component is a
-statement that the component can *help* satisfy it — nothing asserts the
-assembled solution satisfies or is certified for it.
+The honest boundary carries over exactly: each control becomes an OSCAL
+`implemented-requirement`, and its `control-id` is a statement that the
+component can *help* satisfy it — nothing asserts the assembled solution
+satisfies or is certified for it.
 
 ```mermaid
 flowchart TD

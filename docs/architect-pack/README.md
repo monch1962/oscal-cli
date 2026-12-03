@@ -51,7 +51,7 @@ go build -o bin/oscal-cli ./cmd/oscal-cli
 # 1. Pull the real ISM baseline from ASD's mirror
 ./bin/oscal-cli fetch --classification PROTECTED
 
-# 2. List the controls a PROTECTED workload must implement (1078, pre-filtered by ASD)
+# 2. List the controls a PROTECTED workload must implement (1077, pre-filtered by ASD)
 ./bin/oscal-cli apply --mirror --classification PROTECTED
 
 # 3. Show that one ISM control satisfies several frameworks at once (Rego overlay)
