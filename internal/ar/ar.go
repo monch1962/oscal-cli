@@ -4,11 +4,9 @@
 package ar
 
 import (
-	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"sort"
-	"strings"
 
 	"github.com/monch1962/oscal-cli/internal/oscal"
 	"github.com/monch1962/oscal-cli/internal/oscalmeta"
@@ -79,23 +77,18 @@ type ImportAP struct {
 	Remarks string `json:"remarks,omitempty"`
 }
 
-// Metadata is the assessment-results title/version block.
-type Metadata struct {
-	Title        string `json:"title"`
-	LastModified string `json:"last-modified"`
-	Version      string `json:"version"`
-	OscalVersion string `json:"oscal-version"`
-}
+// Metadata is the shared OSCAL metadata block (see oscalmeta.Metadata).
+type Metadata = oscalmeta.Metadata
 
 // Result groups the findings recorded for one assessment.
 type Result struct {
-	UUID             string           `json:"uuid"`
-	Title            string           `json:"title"`
-	Description      string           `json:"description"`
-	Start            string           `json:"start"`
-	ReviewedControls ReviewedControls `json:"reviewed-controls"`
-	Findings         []FindingOut     `json:"findings,omitempty"`
-	Remarks          string           `json:"remarks,omitempty"`
+	UUID             string            `json:"uuid"`
+	Title            string            `json:"title"`
+	Description      string            `json:"description"`
+	Start            string            `json:"start"`
+	ReviewedControls ReviewedControls  `json:"reviewed-controls"`
+	Findings         []DocumentFinding `json:"findings,omitempty"`
+	Remarks          string            `json:"remarks,omitempty"`
 }
 
 // ReviewedControls records what the assessment looked at.
@@ -114,9 +107,9 @@ type SelectControlByID struct {
 	ControlID string `json:"control-id"`
 }
 
-// FindingOut is one finding as OSCAL defines it: a determination about a target,
+// DocumentFinding is one finding as OSCAL defines it: a determination about a target,
 // with the assessor's raw prose preserved as props.
-type FindingOut struct {
+type DocumentFinding struct {
 	UUID        string        `json:"uuid"`
 	Title       string        `json:"title"`
 	Description string        `json:"description"`
@@ -167,7 +160,7 @@ func Assemble(o Options) ([]byte, error) {
 		start = stamp
 	}
 
-	findings := make([]FindingOut, 0, len(o.Findings))
+	findings := make([]DocumentFinding, 0, len(o.Findings))
 	notAssessed := 0
 	for _, f := range o.Findings {
 		if _, ok := o.ControlUUIDs[f.ControlID]; !ok {
@@ -192,7 +185,7 @@ func Assemble(o Options) ([]byte, error) {
 				props = append(props, oscal.Prop{Name: p.name, Value: p.value})
 			}
 		}
-		findings = append(findings, FindingOut{
+		findings = append(findings, DocumentFinding{
 			UUID:        FindingUUID(o.SystemUUID, f.ControlID, f.ComponentID),
 			Title:       fmt.Sprintf("Finding for %s", f.ControlID),
 			Description: findingDescription(f),
@@ -224,20 +217,15 @@ func Assemble(o Options) ([]byte, error) {
 
 	doc := Document{
 		AssessmentResults: AssessmentResults{
-			UUID: uuidFrom("AR", o.SystemUUID, title, version),
-			Metadata: Metadata{
-				Title:        title,
-				LastModified: stamp,
-				Version:      version,
-				OscalVersion: oscalmeta.OscalVersion,
-			},
+			UUID:     oscal.DeriveUUID("AR", o.SystemUUID, title, version),
+			Metadata: oscalmeta.NewMetadata(title, version, stamp),
 			ImportAP: ImportAP{
 				Href:    importAP,
 				Remarks: "The assessment instrument the findings were recorded from; this toolchain does not author OSCAL assessment plans.",
 			},
 			Results: []Result{
 				{
-					UUID:             uuidFrom("AR", "result", o.SystemUUID),
+					UUID:             oscal.DeriveUUID("AR", "result", o.SystemUUID),
 					Title:            title,
 					Description:      fmt.Sprintf("Assessment results recorded for %s.", o.SystemUUID),
 					Start:            start,
@@ -284,13 +272,6 @@ func findingDescription(f Finding) string {
 
 // uuidFrom derives a stable, deterministic v4-format UUID from its parts, so
 // identical inputs get identical identifiers across runs.
-func uuidFrom(parts ...string) string {
-	sum := sha256.Sum256([]byte(strings.Join(parts, "|")))
-	b := sum[:16]
-	b[6] = (b[6] & 0x0f) | 0x40 // version 4
-	b[8] = (b[8] & 0x3f) | 0x80 // RFC 4122 variant
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
-}
 
 // FindingUUID derives a stable, deterministic v4-format UUID for a finding.
 // Its identity is 'AR|system|control', or 'AR|system|control|component' when a
@@ -301,5 +282,5 @@ func FindingUUID(system, control, component string) string {
 	if component != "" {
 		parts = append(parts, component)
 	}
-	return uuidFrom(parts...)
+	return oscal.DeriveUUID(parts...)
 }

@@ -89,7 +89,7 @@ func TestAssembleIsDeterministic(t *testing.T) {
 	if f1.UUID != fC.UUID {
 		t.Fatal("finding uuid must be stable across evidence edits (it is the finding's identity)")
 	}
-	evidence := func(f FindingOut) string {
+	evidence := func(f DocumentFinding) string {
 		for _, p := range f.Props {
 			if p.Name == "evidence" {
 				return p.Value

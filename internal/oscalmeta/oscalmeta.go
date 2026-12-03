@@ -27,6 +27,28 @@ const (
 	SentinelLastModified = "1970-01-01T00:00:00Z"
 )
 
+// Metadata is the OSCAL metadata block every authored document carries. OSCAL
+// requires all four of these fields, and the three emitters must agree on them,
+// so the type lives here rather than being copied per package.
+type Metadata struct {
+	Title        string `json:"title"`
+	LastModified string `json:"last-modified"`
+	Version      string `json:"version"`
+	OscalVersion string `json:"oscal-version"`
+}
+
+// NewMetadata builds the metadata block every authored document carries,
+// stamping the model version and filling an absent stamp with the sentinel, so
+// no emitter can omit a required field or invent a different model version.
+func NewMetadata(title, version, lastModified string) Metadata {
+	return Metadata{
+		Title:        title,
+		LastModified: StampOrSentinel(lastModified),
+		Version:      version,
+		OscalVersion: OscalVersion,
+	}
+}
+
 // Source records where a last-modified stamp came from.
 type Source string
 

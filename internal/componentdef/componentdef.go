@@ -8,7 +8,6 @@ package componentdef
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -50,13 +49,8 @@ type ComponentDefinition struct {
 	Capabilities []Capability `json:"capabilities,omitempty"`
 }
 
-// Metadata is the title/version block.
-type Metadata struct {
-	Title        string `json:"title"`
-	LastModified string `json:"last-modified"`
-	Version      string `json:"version"`
-	OscalVersion string `json:"oscal-version"`
-}
+// Metadata is the shared OSCAL metadata block (see oscalmeta.Metadata).
+type Metadata = oscalmeta.Metadata
 
 // Component is one service type and the controls it supports.
 type Component struct {
@@ -115,12 +109,6 @@ func treeDocRecord(td TreeDoc) map[string]any {
 		"provider":             td.Provider,
 		"component-definition": td.Document.ComponentDefinition,
 	}
-}
-
-// TreeDocJSON renders a TreeDoc as a single {provider, component-definition}
-// record (indented).
-func TreeDocJSON(td TreeDoc) ([]byte, error) {
-	return json.MarshalIndent(treeDocRecord(td), "", "  ")
 }
 
 // TreeDocsJSON renders the per-provider records as ONE JSON array, so --format
@@ -197,7 +185,7 @@ func BuildWith(m Manifest, opts BuildOptions) (Document, error) {
 			return Document{}, err
 		}
 		components = append(components, Component{
-			UUID:        uuidFrom("component", mc.Name, mc.Type, strings.Join(caps, ",")),
+			UUID:        oscal.DeriveUUID("component", mc.Name, mc.Type, strings.Join(caps, ",")),
 			Type:        mc.Type,
 			Title:       mc.Name,
 			Description: "Component service type.",
@@ -223,7 +211,7 @@ func BuildWith(m Manifest, opts BuildOptions) (Document, error) {
 		}
 		sort.Slice(members, func(i, j int) bool { return members[i].ComponentUUID < members[j].ComponentUUID })
 		capabilities = append(capabilities, Capability{
-			UUID:                   uuidFrom("capability", name),
+			UUID:                   oscal.DeriveUUID("capability", name),
 			Name:                   name,
 			Description:            fmt.Sprintf("Combined capability %s.", name),
 			IncorporatedComponents: members,
@@ -232,13 +220,8 @@ func BuildWith(m Manifest, opts BuildOptions) (Document, error) {
 
 	return Document{
 		ComponentDefinition: ComponentDefinition{
-			UUID: documentUUID(opts.Provider),
-			Metadata: Metadata{
-				Title:        "Cloud Services Component Definition",
-				LastModified: oscalmeta.StampOrSentinel(opts.LastModified),
-				Version:      "0.1.0",
-				OscalVersion: oscalmeta.OscalVersion,
-			},
+			UUID:         documentUUID(opts.Provider),
+			Metadata:     oscalmeta.NewMetadata("Cloud Services Component Definition", "0.1.0", opts.LastModified),
 			Components:   components,
 			Capabilities: capabilities,
 		},
@@ -266,13 +249,13 @@ func controlImplementations(mc ManifestControl, controls []string, fallbackSourc
 	reqs := make([]ImplementedRequirement, 0, len(controls))
 	for _, id := range controls {
 		reqs = append(reqs, ImplementedRequirement{
-			UUID:        uuidFrom("implemented-requirement", mc.Name, id, src),
+			UUID:        oscal.DeriveUUID("implemented-requirement", mc.Name, id, src),
 			ControlID:   id,
 			Description: fmt.Sprintf("Supports %s.", id),
 		})
 	}
 	return []ControlImplementation{{
-		UUID:            uuidFrom("control-implementation", mc.Name, src),
+		UUID:            oscal.DeriveUUID("control-implementation", mc.Name, src),
 		Source:          src,
 		Description:     fmt.Sprintf("Controls %s supports.", mc.Name),
 		ImplementedReqs: reqs,
@@ -286,9 +269,9 @@ func controlImplementations(mc ManifestControl, controls []string, fallbackSourc
 // keeps its historic uuid and committed output does not shift.
 func documentUUID(provider string) string {
 	if provider == "" {
-		return uuidFrom("cloud-services-component-definition", "0.1.0")
+		return oscal.DeriveUUID("cloud-services-component-definition", "0.1.0")
 	}
-	return uuidFrom("cloud-services-component-definition", provider)
+	return oscal.DeriveUUID("cloud-services-component-definition", provider)
 }
 
 // capNamesOf returns the capabilities a manifest control declares.
@@ -310,13 +293,6 @@ func contains(xs []string, v string) bool {
 // uuidFrom derives a stable, deterministic v4-format UUID from its parts, so
 // identical inputs get identical identifiers across runs (same derivation as
 // internal/ssp.uuidFrom).
-func uuidFrom(parts ...string) string {
-	sum := sha256.Sum256([]byte(strings.Join(parts, "|")))
-	b := sum[:16]
-	b[6] = (b[6] & 0x0f) | 0x40 // version 4
-	b[8] = (b[8] & 0x3f) | 0x80 // RFC 4122 variant
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
-}
 
 // Prop returns the value of the named prop, or "".
 func Prop(ps []oscal.Prop, name string) string {

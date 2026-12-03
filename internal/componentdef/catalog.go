@@ -70,7 +70,7 @@ func CatalogFromControlReqs(rows []ControlReq) ([]byte, error) {
 			// yields identical bytes (the same style every generated document
 			// in this toolchain uses). Kept distinct from the component-
 			// definition seed so the two documents never share an id.
-			UUID:     uuidFrom("kubernetes-hardening-catalog", "0.1.0"),
+			UUID:     oscal.DeriveUUID("kubernetes-hardening-catalog", "0.1.0"),
 			Metadata: catalogMetadata{Title: "Kubernetes Hardening Controls", Version: "0.1.0"},
 			Controls: controls,
 		},

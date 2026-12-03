@@ -5,7 +5,6 @@
 package ssp
 
 import (
-	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -40,7 +39,7 @@ type SystemCharacteristics struct {
 	SystemName            string                `json:"system-name"`
 	Description           string                `json:"description"`
 	SystemInformation     SystemInformation     `json:"system-information"`
-	Status                ComponentStatus       `json:"status"`
+	Status                Status                `json:"status"`
 	AuthorizationBoundary AuthorizationBoundary `json:"authorization-boundary"`
 }
 
@@ -70,13 +69,8 @@ type AuthorizationBoundary struct {
 	Description string `json:"description"`
 }
 
-// Metadata is the SSP title/version block.
-type Metadata struct {
-	Title        string `json:"title"`
-	LastModified string `json:"last-modified"`
-	Version      string `json:"version"`
-	OscalVersion string `json:"oscal-version"`
-}
+// Metadata is the shared OSCAL metadata block (see oscalmeta.Metadata).
+type Metadata = oscalmeta.Metadata
 
 // ImportProfile points at the resolved baseline this plan responds to.
 type ImportProfile struct {
@@ -91,24 +85,29 @@ type SystemImplementation struct {
 	Components []Component `json:"components"`
 }
 
-// ComponentStatus is the implementation state OSCAL requires on every
-// component. "planned" is the honest value for a generated plan: it describes
-// what belongs in the boundary, and never asserts the component is running.
-type ComponentStatus struct {
+// Status is the {state} block OSCAL uses on a system and on a component. The
+// allowed values differ slightly between the two (a system may also be
+// "under-major-modification"), so emitters use the constants below rather than
+// spelling a state inline. Under-development is the honest default for a
+// generated plan: it describes intent, not a running system.
+type Status struct {
 	State string `json:"state"`
 }
+
+// StateUnderDevelopment is the state every generated status carries.
+const StateUnderDevelopment = "under-development"
 
 // Component is a named IT asset in the system, so auditor findings can bind
 // to a stable, nameable component rather than the plan as a whole. Props
 // carry raw IaC provenance (e.g. a terraform-address) as OSCAL props, the
 // sanctioned extension surface; omitempty keeps output unchanged when none.
 type Component struct {
-	UUID        string          `json:"uuid"`
-	Type        string          `json:"type"`
-	Title       string          `json:"title"`
-	Description string          `json:"description"`
-	Status      ComponentStatus `json:"status"`
-	Props       []oscal.Prop    `json:"props,omitempty"`
+	UUID        string       `json:"uuid"`
+	Type        string       `json:"type"`
+	Title       string       `json:"title"`
+	Description string       `json:"description"`
+	Status      Status       `json:"status"`
+	Props       []oscal.Prop `json:"props,omitempty"`
 }
 
 // ControlImplementation lists the in-scope controls and their statements.
@@ -191,13 +190,13 @@ func Build(controls []oscal.Control, o Options) ([]byte, error) {
 		props := make([]oscal.Prop, len(c.Props))
 		copy(props, c.Props)
 		reqs = append(reqs, ImplementedRequirement{
-			UUID:      uuidFrom("implemented-requirement", o.SystemID, c.ID),
+			UUID:      oscal.DeriveUUID("implemented-requirement", o.SystemID, c.ID),
 			ControlID: c.ID,
 			Remarks:   c.Title,
 			Props:     props,
 			ByComponents: []ByComponent{{
-				ComponentUUID: uuidFrom("component", "this-system", o.SystemID),
-				UUID:          uuidFrom("by-component", o.SystemID, c.ID),
+				ComponentUUID: oscal.DeriveUUID("component", "this-system", o.SystemID),
+				UUID:          oscal.DeriveUUID("by-component", o.SystemID, c.ID),
 				// Required by the model. It states what this document does, not
 				// what the system does: the toolchain has no implementation prose.
 				Description:          "Recorded against the system; this plan does not characterise how the control is implemented.",
@@ -211,11 +210,11 @@ func Build(controls []oscal.Control, o Options) ([]byte, error) {
 	// toolchain knows the control list, not which asset carries which control, so
 	// the honest binding is the system itself.
 	systemComponent := Component{
-		UUID:        uuidFrom("component", "this-system", o.SystemID),
+		UUID:        oscal.DeriveUUID("component", "this-system", o.SystemID),
 		Type:        "this-system",
 		Title:       o.SystemID,
 		Description: desc,
-		Status:      ComponentStatus{State: "under-development"},
+		Status:      Status{State: StateUnderDevelopment},
 	}
 	comps := []Component{systemComponent}
 	for _, c := range o.Components {
@@ -235,19 +234,14 @@ func Build(controls []oscal.Control, o Options) ([]byte, error) {
 			comps[i].Description = fmt.Sprintf("%s component.", comps[i].Title)
 		}
 		if comps[i].Status.State == "" {
-			comps[i].Status = ComponentStatus{State: "under-development"}
+			comps[i].Status = Status{State: StateUnderDevelopment}
 		}
 	}
 
 	doc := Document{
 		SystemSecurityPlan: SSP{
-			UUID: uuidFrom(o.SystemID, o.Profile, version),
-			Metadata: Metadata{
-				Title:        title,
-				LastModified: oscalmeta.StampOrSentinel(o.LastModified),
-				Version:      version,
-				OscalVersion: oscalmeta.OscalVersion,
-			},
+			UUID:          oscal.DeriveUUID(o.SystemID, o.Profile, version),
+			Metadata:      oscalmeta.NewMetadata(title, version, o.LastModified),
 			ImportProfile: ImportProfile{Href: o.Profile},
 			SystemCharacteristics: SystemCharacteristics{
 				SystemIDs:   []SystemID{{ID: o.SystemID}},
@@ -255,12 +249,12 @@ func Build(controls []oscal.Control, o Options) ([]byte, error) {
 				Description: desc,
 				SystemInformation: SystemInformation{
 					InformationTypes: []InformationType{{
-						UUID:        uuidFrom("information-type", o.SystemID),
+						UUID:        oscal.DeriveUUID("information-type", o.SystemID),
 						Title:       fmt.Sprintf("%s information", o.SystemID),
 						Description: fmt.Sprintf("Information processed by %s. This toolchain does not characterise information types; record them here.", o.SystemID),
 					}},
 				},
-				Status:                ComponentStatus{State: "under-development"},
+				Status:                Status{State: StateUnderDevelopment},
 				AuthorizationBoundary: AuthorizationBoundary{Description: fmt.Sprintf("System boundary for %s; components are listed under system-implementation.", o.SystemID)},
 			},
 			SystemImplementation: SystemImplementation{
@@ -278,13 +272,6 @@ func Build(controls []oscal.Control, o Options) ([]byte, error) {
 
 // uuidFrom derives a stable, deterministic v4-format UUID from its parts, so
 // identical plans get identical identifiers across runs.
-func uuidFrom(parts ...string) string {
-	sum := sha256.Sum256([]byte(strings.Join(parts, "|")))
-	b := sum[:16]
-	b[6] = (b[6] & 0x0f) | 0x40 // version 4
-	b[8] = (b[8] & 0x3f) | 0x80 // RFC 4122 variant
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
-}
 
 // Text renders a readable markdown summary of a generated plan JSON document.
 func Text(data []byte) (string, error) {
