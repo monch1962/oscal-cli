@@ -5,38 +5,41 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
 func TestBuildProducesComponentsAndCapabilities(t *testing.T) {
 	m := Manifest{
 		{Name: "aws-kms", Type: "service", Capability: "key-management",
-			Controls: []string{"ism-1405", "ism-1634"}},
+			Controls: []string{"ism-1405", "ism-1634"}, Source: testSource},
 		{Name: "aws-s3", Type: "service", Capability: "object-storage",
-			Controls: []string{"ism-1405", "ism-1984"}},
+			Controls: []string{"ism-1405", "ism-1984"}, Source: testSource},
 	}
-	doc := Build(m)
+	doc, err := Build(m)
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
 	if len(doc.ComponentDefinition.Components) != 2 {
 		t.Fatalf("components = %d, want 2", len(doc.ComponentDefinition.Components))
 	}
 	if len(doc.ComponentDefinition.Capabilities) != 2 {
 		t.Fatalf("capabilities = %d, want 2", len(doc.ComponentDefinition.Capabilities))
 	}
-	if !reflect.DeepEqual(doc.ComponentDefinition.Components[0].SupportedControls,
+	if got := implementedControlIDs(doc.ComponentDefinition.Components[0]); !reflect.DeepEqual(got,
 		[]string{"ism-1405", "ism-1634"}) {
-		t.Errorf("kms supported = %v, want [ism-1405 ism-1634]",
-			doc.ComponentDefinition.Components[0].SupportedControls)
+		t.Errorf("kms implemented control ids = %v, want [ism-1405 ism-1634]", got)
 	}
 }
 
 func TestCapabilityIncorporatesOnlyItsMembers(t *testing.T) {
 	m := Manifest{
 		{Name: "aws-kms", Type: "service", Capability: "key-management",
-			Controls: []string{"ism-1405"}},
+			Controls: []string{"ism-1405"}, Source: testSource},
 		{Name: "aws-s3", Type: "service", Capability: "object-storage",
-			Controls: []string{"ism-1984"}},
+			Controls: []string{"ism-1984"}, Source: testSource},
 	}
-	doc := Build(m)
+	doc := mustBuild(t, m)
 	byName := map[string]Capability{}
 	for _, c := range doc.ComponentDefinition.Capabilities {
 		byName[c.Name] = c
@@ -57,25 +60,132 @@ func TestCapabilityIncorporatesOnlyItsMembers(t *testing.T) {
 
 func TestBuildSortsControlsAndIsDeterministic(t *testing.T) {
 	m := Manifest{{Name: "aws-kms", Type: "service", Capability: "key-management",
-		Controls: []string{"ism-1634", "ism-1405"}}}
-	// Supported controls must be sorted even though supplied unsorted.
-	doc := Build(m)
-	if !reflect.DeepEqual(doc.ComponentDefinition.Components[0].SupportedControls,
-		[]string{"ism-1405", "ism-1634"}) {
-		t.Errorf("controls not sorted: %v", doc.ComponentDefinition.Components[0].SupportedControls)
+		Controls: []string{"ism-1634", "ism-1405"}, Source: testSource}}
+	// Implemented requirements must be sorted even though supplied unsorted.
+	doc, err := Build(m)
+	if err != nil {
+		t.Fatalf("Build: %v", err)
 	}
-	a, _ := json.Marshal(Build(m))
-	b, _ := json.Marshal(Build(m))
+	if got := implementedControlIDs(doc.ComponentDefinition.Components[0]); !reflect.DeepEqual(got,
+		[]string{"ism-1405", "ism-1634"}) {
+		t.Errorf("control ids not sorted: %v", got)
+	}
+	a, _ := json.Marshal(mustBuild(t, m))
+	b, _ := json.Marshal(mustBuild(t, m))
 	if string(a) != string(b) {
 		t.Fatal("component-definition output is not deterministic")
 	}
 }
 
+const testSource = "https://example.gov/ism-catalog.json"
+
+// implementedControlIDs flattens a component's implemented-requirements to their
+// control ids, in emission order.
+func implementedControlIDs(c Component) []string {
+	ids := []string{}
+	for _, ci := range c.ControlImps {
+		for _, r := range ci.ImplementedReqs {
+			ids = append(ids, r.ControlID)
+		}
+	}
+	return ids
+}
+
+func mustBuild(t *testing.T, m Manifest) Document {
+	t.Helper()
+	doc, err := Build(m)
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	return doc
+}
+
+// TestBuildEmitsControlImplementations pins the OSCAL shape the assess verb
+// harvests. The manifest's controls[] used to be copied onto the component as a
+// non-OSCAL `controls` field, so an authored document had nothing for assess to
+// harvest and findings could not read it: the documented
+// "component-def --dir | assess" pipeline produced an empty workbook.
+func TestBuildEmitsControlImplementations(t *testing.T) {
+	m := Manifest{{
+		Name: "aws-kms", Type: "service",
+		Controls: []string{"ism-1634", "ism-1405"},
+		Source:   testSource,
+	}}
+	doc, err := Build(m)
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	c := doc.ComponentDefinition.Components[0]
+	if len(c.ControlImps) != 1 {
+		t.Fatalf("control-implementations = %d, want 1", len(c.ControlImps))
+	}
+	ci := c.ControlImps[0]
+	if ci.Source != testSource {
+		t.Errorf("control-implementation source = %q, want %q", ci.Source, testSource)
+	}
+	if ci.UUID == "" {
+		t.Error("control-implementation has no uuid")
+	}
+	if got := implementedControlIDs(c); !reflect.DeepEqual(got, []string{"ism-1405", "ism-1634"}) {
+		t.Errorf("control ids = %v, want sorted [ism-1405 ism-1634]", got)
+	}
+	for _, r := range ci.ImplementedReqs {
+		if r.UUID == "" {
+			t.Errorf("implemented-requirement %s has no uuid", r.ControlID)
+		}
+		if r.Description == "" {
+			t.Errorf("implemented-requirement %s has no description", r.ControlID)
+		}
+	}
+
+	// The document must not carry the non-OSCAL `controls` field any more.
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `"controls"`) {
+		t.Errorf("emitted document still carries a non-OSCAL controls field:\n%s", raw)
+	}
+}
+
+// TestBuildRequiresSourceForControls keeps provenance honest: OSCAL requires
+// control-implementation.source, and the tool has no basis to invent one, so a
+// component that lists controls without a source is an error rather than a
+// document with an empty href.
+func TestBuildRequiresSourceForControls(t *testing.T) {
+	_, err := Build(Manifest{{Name: "aws-kms", Type: "service", Controls: []string{"ism-1405"}}})
+	if err == nil {
+		t.Fatal("expected an error for controls without a source")
+	}
+	if !strings.Contains(err.Error(), "source") {
+		t.Errorf("error does not point at the missing source: %v", err)
+	}
+
+	// A component with no controls needs no source.
+	if _, err := Build(Manifest{{Name: "notes", Type: "policy"}}); err != nil {
+		t.Errorf("component without controls: %v", err)
+	}
+}
+
+// TestBuildWithSourceSuppliesADefault keeps the common case (one tree, one ISM
+// source) a single flag rather than repeated in every service file.
+func TestBuildWithSourceSuppliesADefault(t *testing.T) {
+	doc, err := BuildWith(Manifest{{Name: "aws-kms", Type: "service", Controls: []string{"ism-1405"}}},
+		BuildOptions{Source: testSource})
+	if err != nil {
+		t.Fatalf("BuildWith: %v", err)
+	}
+	ci := doc.ComponentDefinition.Components[0].ControlImps
+	if len(ci) != 1 || ci[0].Source != testSource {
+		t.Fatalf("control-implementation sources = %+v, want one with %q", ci, testSource)
+	}
+}
+
 func TestBuildTreeGroupsByProvider(t *testing.T) {
 	root := t.TempDir()
-	writeTF(t, root, "aws/aws-kms.json", `{"name":"aws-kms","type":"service","capability":"key-management","controls":["ism-1405"]}`)
-	writeTF(t, root, "aws/aws-s3.json", `{"name":"aws-s3","type":"service","capability":"object-storage","controls":["ism-1984"]}`)
-	writeTF(t, root, "gcp/gcs.json", `{"name":"gcs","type":"service","capability":"object-storage","controls":["ism-1984"]}`)
+	writeTF(t, root, "aws/aws-kms.json", `{"name":"aws-kms","type":"service","capability":"key-management","controls":["ism-1405"],"source":"https://example.gov/ism-catalog.json"}`)
+	writeTF(t, root, "aws/aws-s3.json", `{"name":"aws-s3","type":"service","capability":"object-storage","controls":["ism-1984"],"source":"https://example.gov/ism-catalog.json"}`)
+	writeTF(t, root, "gcp/gcs.json", `{"name":"gcs","type":"service","capability":"object-storage","controls":["ism-1984"],"source":"https://example.gov/ism-catalog.json"}`)
 
 	docs, err := BuildTree(root)
 	if err != nil {
@@ -143,7 +253,7 @@ func TestBuildTreeScopesDocumentUUIDPerProvider(t *testing.T) {
 	// The manifest path keeps its own (historic) uuid and is not equal to a
 	// provider document's, so the compatibility surface does not alias the tree
 	// surface.
-	manifestUUID := Build(Manifest{{Name: "aws-kms", Type: "service"}}).ComponentDefinition.UUID
+	manifestUUID := mustBuild(t, Manifest{{Name: "aws-kms", Type: "service"}}).ComponentDefinition.UUID
 	if manifestUUID == awsUUID {
 		t.Errorf("manifest document aliases the aws provider document at %s", manifestUUID)
 	}
@@ -203,11 +313,11 @@ func TestFlattenForAssessmentAcceptsDocumentArray(t *testing.T) {
 }
 
 func TestParseComponentsFlattensToSSPComponents(t *testing.T) {
-	doc := Build(Manifest{
+	doc := mustBuild(t, Manifest{
 		{Name: "aws-kms", Type: "service", Capability: "key-management",
-			Controls: []string{"ism-1405", "ism-1634"}},
+			Controls: []string{"ism-1405", "ism-1634"}, Source: testSource},
 		{Name: "aws-s3", Type: "service", Capability: "object-storage",
-			Controls: []string{"ism-1984"}},
+			Controls: []string{"ism-1984"}, Source: testSource},
 	})
 	data, err := json.Marshal(doc)
 	if err != nil {

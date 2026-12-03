@@ -121,10 +121,11 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
                        ingest a populated IRAP scaffold workbook -> OSCAL assessment-results
    oscal-cli components --register FILE --state FILE [--format text|json]
                        diff a governed component register against an IaC snapshot
-   oscal-cli component-def --dir TREE [--provider NAME] [--format json|jsonl|text]
+   oscal-cli component-def --dir TREE [--provider NAME] [--source URI] [--format json|jsonl|text]
                        author a component-definition per provider from a service-type tree
                        (json is one array document; jsonl is one record per line)
-   oscal-cli component-def --manifest FILE [--format json|jsonl|text]
+                       --source is the control source URI for services that omit their own
+   oscal-cli component-def --manifest FILE [--source URI] [--format json|jsonl|text]
                        (compatibility) author from a flat manifest array
    oscal-cli fetch   --classification C [--essential-eight ML] [--version TAG]
                       [--out DIR] [--base URL]
@@ -429,6 +430,7 @@ func cmdComponentDef(args []string) {
 	dirP := fs.String("dir", "", "service-type JSON tree (one file per service, grouped by provider dir)")
 	providerP := fs.String("provider", "", "emit only this provider's component-definition (single doc)")
 	manifestP := fs.String("manifest", "", "flat per-service-type manifest JSON array (compatibility fallback)")
+	sourceP := fs.String("source", "", "default control source URI for services that do not set their own")
 	format := fs.String("format", "json", "output format: json | jsonl | text")
 	fs.Parse(args)
 
@@ -445,11 +447,15 @@ func cmdComponentDef(args []string) {
 		if err := json.Unmarshal(data, &m); err != nil {
 			fatal(fmt.Errorf("parse manifest %s: %w", *manifestP, err))
 		}
-		emitComponentDef(componentdef.Build(m), *format)
+		doc, err := componentdef.BuildWith(m, componentdef.BuildOptions{Source: *sourceP})
+		if err != nil {
+			fatal(err)
+		}
+		emitComponentDef(doc, *format)
 		return
 	}
 
-	tree, err := componentdef.BuildTree(*dirP)
+	tree, err := componentdef.BuildTreeWith(*dirP, componentdef.BuildOptions{Source: *sourceP})
 	if err != nil {
 		fatal(err)
 	}
@@ -487,7 +493,17 @@ func emitComponentDef(doc componentdef.Document, format string) {
 	if format == "text" {
 		var b strings.Builder
 		for _, c := range doc.ComponentDefinition.Components {
-			fmt.Fprintf(&b, "component %s (%s) supports: %s\n", c.Title, c.UUID, strings.Join(c.SupportedControls, ","))
+			ids := []string{}
+			for _, ci := range c.ControlImps {
+				for _, r := range ci.ImplementedReqs {
+					ids = append(ids, r.ControlID)
+				}
+			}
+			supports := strings.Join(ids, ",")
+			if supports == "" {
+				supports = "none"
+			}
+			fmt.Fprintf(&b, "component %s (%s) supports: %s\n", c.Title, c.UUID, supports)
 		}
 		fmt.Print(b.String())
 		return

@@ -26,6 +26,11 @@ type ManifestControl struct {
 	Type       string   `json:"type,omitempty"`
 	Capability string   `json:"capability,omitempty"`
 	Controls   []string `json:"controls,omitempty"`
+	// Source is the URI of the control source (catalog, profile or benchmark)
+	// the Controls ids belong to. OSCAL requires it on every
+	// control-implementation; a component that lists controls without one is an
+	// error rather than a document with an empty href.
+	Source string `json:"source,omitempty"`
 }
 
 // Manifest is the flat input array of service types.
@@ -52,14 +57,13 @@ type Metadata struct {
 
 // Component is one service type and the controls it supports.
 type Component struct {
-	UUID              string                  `json:"uuid"`
-	Type              string                  `json:"type"`
-	Title             string                  `json:"title"`
-	Description       string                  `json:"description"`
-	Props             []oscal.Prop            `json:"props,omitempty"`
-	SupportedControls []string                `json:"controls,omitempty"`
-	Capabilities      []string                `json:"capabilities,omitempty"`
-	ControlImps       []ControlImplementation `json:"control-implementations,omitempty"`
+	UUID         string                  `json:"uuid"`
+	Type         string                  `json:"type"`
+	Title        string                  `json:"title"`
+	Description  string                  `json:"description"`
+	Props        []oscal.Prop            `json:"props,omitempty"`
+	Capabilities []string                `json:"capabilities,omitempty"`
+	ControlImps  []ControlImplementation `json:"control-implementations,omitempty"`
 }
 
 // ControlImplementation transports the OSCAL control-implementation block so
@@ -67,7 +71,7 @@ type Component struct {
 type ControlImplementation struct {
 	UUID            string                   `json:"uuid"`
 	Source          string                   `json:"source"`
-	Description     string                   `json:"description"`
+	Description     string                   `json:"description,omitempty"`
 	ImplementedReqs []ImplementedRequirement `json:"implemented-requirements,omitempty"`
 }
 
@@ -135,24 +139,34 @@ func DocumentJSON(doc Document) ([]byte, error) {
 	}, "", "  ")
 }
 
+// BuildOptions scopes an authored document and supplies its default provenance.
+type BuildOptions struct {
+	// Provider scopes the document uuid. The tree surface emits one document
+	// per provider, so document identity must be provider-scoped: a single
+	// constant uuid made every provider's document the same identity, and
+	// anything attached to that uuid (a finding, a reference, an assessment)
+	// then applied to all of them. Empty means the flat-manifest path, which
+	// keeps its historic uuid.
+	Provider string
+	// Source is the control source URI applied to service files that do not
+	// carry their own. A tree of ISM service files shares one source, so the
+	// common case is one flag rather than a URI in every file.
+	Source string
+}
+
 // Build authors a component-definition document from a flat manifest. It is
 // deterministic: components and capabilities are ordered, controls within a
 // component are sorted, and UUIDs derive from the same sha256->v4 scheme the
 // SSP uses, so identical input yields identical bytes.
-func Build(m Manifest) Document {
-	return build(m, "")
+func Build(m Manifest) (Document, error) {
+	return BuildWith(m, BuildOptions{})
 }
 
-// BuildForProvider authors a provider-scoped component-definition. The tree
-// surface emits one document per provider, so document identity must be scoped
-// to the provider: a single constant uuid made every provider's document the
-// same identity, and anything attached to that uuid (a finding, a reference, an
-// assessment) then applied to all of them.
-func BuildForProvider(m Manifest, provider string) Document {
-	return build(m, provider)
-}
-
-func build(m Manifest, provider string) Document {
+// BuildWith authors a component-definition with an explicit scope and default
+// source. It fails when a component lists controls but no source can be
+// resolved for them: OSCAL requires control-implementation.source and the tool
+// has no basis to invent one.
+func BuildWith(m Manifest, opts BuildOptions) (Document, error) {
 	sorted := append(Manifest(nil), m...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Name < sorted[j].Name })
 
@@ -165,13 +179,17 @@ func build(m Manifest, provider string) Document {
 		if mc.Capability != "" {
 			caps = []string{mc.Capability}
 		}
+		cimps, err := controlImplementations(mc, controls, opts.Source)
+		if err != nil {
+			return Document{}, err
+		}
 		components = append(components, Component{
-			UUID:              uuidFrom("component", mc.Name, mc.Type, strings.Join(caps, ",")),
-			Type:              mc.Type,
-			Title:             mc.Name,
-			Description:       "Component service type.",
-			SupportedControls: controls,
-			Capabilities:      caps,
+			UUID:         uuidFrom("component", mc.Name, mc.Type, strings.Join(caps, ",")),
+			Type:         mc.Type,
+			Title:        mc.Name,
+			Description:  "Component service type.",
+			Capabilities: caps,
+			ControlImps:  cimps,
 		})
 		for _, c := range caps {
 			capNames = append(capNames, c)
@@ -199,12 +217,45 @@ func build(m Manifest, provider string) Document {
 
 	return Document{
 		ComponentDefinition: ComponentDefinition{
-			UUID:         documentUUID(provider),
+			UUID:         documentUUID(opts.Provider),
 			Metadata:     Metadata{Title: "Cloud Services Component Definition", Version: "0.1.0"},
 			Components:   components,
 			Capabilities: capabilities,
 		},
+	}, nil
+}
+
+// controlImplementations renders one component's supported controls as the OSCAL
+// block assess harvests. Each implemented-requirement states that this component
+// supports the control — nothing here asserts the assembled solution satisfies
+// it. The description is deliberately mechanical: the manifest carries ids, not
+// implementation prose, and inventing prose would be a claim nobody reviewed.
+func controlImplementations(mc ManifestControl, controls []string, fallbackSource string) ([]ControlImplementation, error) {
+	if len(controls) == 0 {
+		return nil, nil
 	}
+	src := mc.Source
+	if src == "" {
+		src = fallbackSource
+	}
+	if src == "" {
+		return nil, fmt.Errorf(
+			"componentdef: %s lists controls but has no source; set \"source\" on the service file or pass one source for the whole tree",
+			mc.Name)
+	}
+	reqs := make([]ImplementedRequirement, 0, len(controls))
+	for _, id := range controls {
+		reqs = append(reqs, ImplementedRequirement{
+			UUID:        uuidFrom("implemented-requirement", mc.Name, id, src),
+			ControlID:   id,
+			Description: fmt.Sprintf("Supports %s.", id),
+		})
+	}
+	return []ControlImplementation{{
+		UUID:            uuidFrom("control-implementation", mc.Name, src),
+		Source:          src,
+		ImplementedReqs: reqs,
+	}}, nil
 }
 
 // documentUUID seeds the document identity from its scope. Do not add the
