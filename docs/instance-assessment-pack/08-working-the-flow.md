@@ -115,14 +115,21 @@ machine-checkable record of an *assessment boundary* and *your* recorded
 judgement. It did **not**:
 
 - connect to any live system or produce a control score;
-- turn the hardening-catalogue workbook into an OSCAL `assessment-results`
-  document (`findings` fails closed on its `cis-*`/`sh-*` control-ids — see
-  chapter 4);
+- declare the **full** 138-control hardening catalogue into
+  `assessment-results` (its owning catalog — a cloud-services-OSCAL artefact —
+  has not shipped; see chapter 4);
 - assert that any control is satisfied.
+
+What it *did* close, offline, with a committed artifact: the fixture baseline
+now round-trips into `assessment-results` via `findings --catalog
+data/work/kubernetes-hardening.catalog.oscal.json` (chapter 4 proves the full
+command and its output). Write the AR beside the assessed project or into its
+compliance report — never into this repo, which ships the tooling, not anyone's
+assessment results.
 
 If the controls you must report against the ISM, use the ISM-aligned flow
 (`matrix --irap` → fill → `findings`) documented in the
 [assessor pack](../assessor-pack/04-the-feedback-loop.md) for controls whose
-ids match a catalog. The two flows share the same principle: the toolchain
-renders a scaffold and records a view; the human tests and judges. That is the
-boundary this whole pack exists to keep sharp.
+ids match a catalog. The flows share the same principle: the toolchain renders
+a scaffold and records a view; the human tests and judges. That is the boundary
+this whole pack exists to keep sharp.

@@ -21,12 +21,18 @@ Separate the discomfort from what is actually not possible with these tools.
   account. `assess` renders the baseline and records a view; the testing that
   fills the judgement columns is yours, done with your own tools and access.
   Anyone who tells you otherwise is over-claiming the toolchain.
-- **The hardening-catalogue flow does not currently round-trip into
-  `assessment-results`.** As chapter 4 showed, `findings` fails closed on the
-  catalogue's `cis-*` / `sh-*` control-ids because they are not ISM controls.
-  The populated workbook is a commit-ready record, not an OSCAL
-  `assessment-results` document. That is the real state; the mapping and
-  catalog-ingest paths are the natural next steps, not a present capability.
+- **The hardening-catalogue fixture now round-trips into `assessment-results`,
+  but the full 138-control catalogue has not shipped its owning catalog yet.**
+  As chapter 4 showed, `findings` fails closed on a control-id it cannot tie to
+  a catalog — which is why the repo ships
+  `data/work/kubernetes-hardening.catalog.oscal.json`, owning the fixture's
+  `cis-*` / `sh-*` control-ids, so the filled hardening workbook lands in AR the
+  same way the ISM one does. The honest remainder: that catalog covers the
+  fixture slice this pack demonstrates on; the **full** hardening baseline still
+  needs its real-source owning catalog (a cloud-services-OSCAL artefact from the
+  same generation step) before documented commands on the full catalogue close
+  the loop. And an AR is a record of a *specific* assessment — place it with the
+  assessed project or its compliance report, never in this toolchain repo.
 - **A catalogue component is not a verdict on your deployment.** The fact that
   `aws-kms` supports key-management controls says nothing about your KMS estate.
   The catalogue is upstream and authoritative about *itself*; it is silent about

@@ -27,7 +27,7 @@ type Control struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
 	Props []Prop `json:"props"`
-	Parts []Part `json:"parts"`
+	Parts []Part `json:"parts,omitempty"`
 }
 
 // Part is a control sub-section; `name == \"statement\"` holds the prose.

@@ -50,11 +50,10 @@ you are in:
   `assessment-results` document. This is the documented round-trip in the
   assessor pack, and it works because the control-ids correspond to real catalog
   controls.
-- **The hardening-catalogue flow does not close that exact loop today.** The
+- **The hardening-catalogue flow now closes for the fixture baseline too.** The
   workbook `assess` produces carries *catalogue* control-ids (`cis-*`, `sh-*`)
-  — the CIS and NSA/OWASP hardening controls — which are not ISM controls. The
-  `findings` ingest validates control-ids against a supplied catalog and **fails
-  closed** on an unknown control:
+  — the CIS and NSA/OWASP hardening controls — which are not ISM controls, so
+  `findings` raises an error if you hand it an ISM catalog:
 
 ```bash
 oscal-cli findings --catalog testdata/ism-catalog.json --system demo-cluster \
@@ -66,18 +65,67 @@ error: ar: finding references unknown control "cis-1.2.10"
 ```
 
 That is the tool being honest, not broken: it refuses to mint findings for
-control-ids it cannot tie to a catalog. It means a populated hardening-catalogue
-workbook is a **commit-ready record of your assessment**, but turning it into an
-OSCAL `assessment-results` document requires either a mapping from the
-hardening controls to an ISM baseline, or a catalog ingestion path for component
-definitions — both of which are the obvious next steps for this toolchain, not a
-claim that the loop already closes.
+control-ids it cannot tie to a catalog. The way to close the loop is to give it
+a catalog that owns the hardening control-ids. This repo ships exactly that:
+`data/work/kubernetes-hardening.catalog.oscal.json`, generated from the
+component-definition's own implemented-requirements (and deterministically
+regenerable — the CI gate catches a stale copy). With it, the filled hardening
+workbook lands in `assessment-results` the same way the ISM one does:
 
-## How to act on that honestly
+```bash
+oscal-cli findings --catalog data/work/kubernetes-hardening.catalog.oscal.json \
+  --system demo-cluster --input /tmp/kubernetes-scaffold-filled.xlsx --format json
+```
+
+```json
+{"assessment-results": {"uuid": "13bcd8de…", "note": "Records the assessor's recorded view of each control; it does not assert implementation or certification.",
+  "results": [{"findings": [
+    {"control-id": "cis-1.2.10", "assessor-status": "Satisfied", …},
+    {"control-id": "cis-1.2.18", "assessor-status": "Satisfied", …},
+    {"control-id": "sh-admission-001", "assessor-status": "Satisfied", …},
+    {"control-id": "cis-5.4.1", "assessor-status": "Satisfied", …}]}]}}
+```
+
+That catalog owns the four fixture controls with their provenance
+(`source`/`source-id`/`domain` in each control's props). It asserts nothing
+about any live system — it exists so the *findings* that name the controls can
+be validated against a baseline that owns them.
+
+**The honest remainder:** the catalog covers the fixture slice. The **full**
+138-control hardening baseline still needs its real-source owning catalog
+(a cloud-services-OSCAL artefact derivable from the same generation step) before
+documented commands on the full catalogue close the loop. Until then, assess on
+the fixture as this pack teaches, or map hardening controls to ISM controls and
+use the ISM-aligned flow.
+
+## Where the assessment-results document lives
+
+An AR document records a *specific assessment of a specific system* — so it
+belongs **with the project being assessed**, or in a **completely separate
+compliance report**, never parked inside the toolchain repo. This repository
+ships the fixtures and the tooling; it is not the home for anyone's real
+assessment results. When you run `findings`, write the output to the assessed
+project's own location (or its compliance-report store):
+
+```bash
+oscal-cli findings --catalog data/work/kubernetes-hardening.catalog.oscal.json \
+  --system demo-cluster --input /tmp/kubernetes-scaffold-filled.xlsx \
+  --format json > /path/to/the/assessed/project/assessment-results.json
+```
+
+The AR's determinism (identical inputs → identical bytes) is what makes that
+placement safe: committed beside the project, it diffs cleanly against next
+quarter's re-run, and the honesty note travels inside the document so it can
+never be mistaken for a certification no matter where it lands.
+
+## How to act honestly
 
 - Treat the populated hardening workbook as **your auditable record** of the
   instance assessment: it is locked on the baseline, open on your judgement,
   and diffable against a re-run next quarter.
+- Close the fixture loop with `findings --catalog
+  data/work/kubernetes-hardening.catalog.oscal.json` and **place the AR with the
+  assessed project or its compliance report** — not in this repo.
 - Use the **ISM-aligned flow** (`matrix --irap` → fill → `findings`) when the
   assessment must land in OSCAL `assessment-results` for controls that map to
   the ISM.
@@ -86,8 +134,9 @@ claim that the loop already closes.
 
 The two flows share the same principle: the toolchain renders a scaffold and
 records a view. Whether the view lands immediately in `assessment-results` (ISM
-flow) or stays as a commit-ready workbook awaiting a mapping (hardening flow) is
-a matter of catalog alignment — not of whether your judgement happened.
+flow) or via the owning hardening catalog, the judgement is yours, the honesty
+note travels inside the document, and the AR's final home is the assessed
+project's — never the toolchain repo.
 
 ```mermaid
 flowchart LR
@@ -95,12 +144,15 @@ flowchart LR
         A["assess -><br/>scaffold"]
         F1["you fill it"]
         W["commit-ready<br/>workbook"]
+        ARH["findings -><br/>assessment-<br/>results"]
     end
     subgraph I["ISM-aligned<br/>flow"]
         M["matrix --irap<br/>-> scaffold"]
         F2["you fill it"]
         AR["findings -><br/>assessment-<br/>results"]
     end
-    A --> F1 --> W
+    A --> F1 --> W --> ARH
     M --> F2 --> AR
+    style ARH fill:#afc,stroke:#0a0
+    style AR fill:#afc,stroke:#0a0
 ```
