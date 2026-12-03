@@ -327,15 +327,30 @@ oscal-cli findings --catalog demo/docs/ism.catalog.oscal.json \
 with:
 
 ```json
-{"assessment-results": {"uuid": "…", "metadata": {"title": "Assessment results", "version": "1"},
-  "note": "Records the assessor's recorded view of each control; it does not assert implementation or certification.",
-  "results": [{"findings": [
-    {"control-id": "ism-0009", "assessor-status": "Satisfied", …},
-    {"control-id": "ism-0043", "assessor-status": "Not Satisfied", …}]}]}}
+{"assessment-results": {
+  "uuid": "…",
+  "metadata": {"title": "Assessment results", "last-modified": "1970-01-01T00:00:00Z",
+               "version": "1", "oscal-version": "1.2.3"},
+  "import-ap": {"href": "urn:oscal-cli:assessment-instrument", …},
+  "results": [{
+    "uuid": "…", "title": "Assessment results", "start": "1970-01-01T00:00:00Z",
+    "reviewed-controls": {"control-selections": [{"include-controls": [{"control-id": "ism-0009"}, …]}]},
+    "findings": [{
+      "uuid": "…", "title": "Finding for ism-0009", "description": "Satisfied",
+      "target": {"type": "objective-id", "target-id": "ism-0009",
+                 "status": {"state": "satisfied"}},
+      "props": [{"name": "evidence", "value": "Board minutes 2026-Q3"}, …]
+    }],
+    "remarks": "Records the assessor's recorded view of each control; it does not assert implementation or certification. 10 control(s) in scope carried no assessor determination and therefore no finding."
+  }]
+}}
 ```
 
-The honesty note travels **inside the document**, so no matter where it lands it
-can never be mistaken for a certification. The AR is a record of *Meridian's*
+The honesty note travels **inside the document** (as the result's `remarks`), so
+no matter where it lands it can never be mistaken for a certification. A row the
+assessor left blank produces no finding — OSCAL has only `satisfied` and
+`not-satisfied`, and the count of undetermined rows is disclosed in those remarks
+instead of being papered over. The AR is a record of *Meridian's*
 assessment — it belongs with the assessed project or its compliance report, not
 in this toolchain repo.
 

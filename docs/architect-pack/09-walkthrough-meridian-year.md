@@ -572,17 +572,26 @@ stable per-subject identity stays the author's job. The emitted plan's
 `system-implementation` now carries:
 
 ```json
-"system-components": [
+"components": [
+  {
+    "uuid": "…", "type": "this-system", "title": "meridian",
+    "description": "System security plan for meridian.",
+    "status": { "state": "under-development" }
+  },
   {
     "uuid": "00000000-0000-4000-8000-000000000001",
-    "name": "core-banking-app",
+    "type": "component", "title": "core-banking-app",
+    "description": "core-banking-app",
+    "status": { "state": "under-development" },
     "props": [
       { "name": "terraform-address", "value": "aws:ecs:service/core-banking-app" }
     ]
   },
   {
     "uuid": "00000000-0000-4000-8000-000000000002",
-    "name": "core-banking-db",
+    "type": "component", "title": "core-banking-db",
+    "description": "core-banking-db",
+    "status": { "state": "under-development" },
     "props": [
       { "name": "terraform-address", "value": "aws:rds:db/core-banking-db-v2" }
     ]
@@ -590,9 +599,14 @@ stable per-subject identity stays the author's job. The emitted plan's
 ]
 ```
 
+The system itself is always the first component: OSCAL requires every
+implemented-requirement to name at least one `by-component`, and the toolchain
+knows the control list, not which asset carries which control, so each
+requirement is bound to the system rather than to a guess.
+
 Because `props` is `omitempty`, a value with no `@` produces a component with
-just `name` and `uuid`, byte-identical to a plan emitted before this feature —
-so adding components never breaks an existing, already-committed SSP. The same
+just `uuid`, `type`, `title` and `description` — so adding components never
+breaks an already-committed SSP. The same
 stable address is what `components` (below) keys on to keep the register in
 step with infrastructure-as-code, and what a later fully-automated adapter can
 pivot on.

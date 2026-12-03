@@ -99,21 +99,29 @@ oscal-cli ssp --controls data/work/meridian-mutual-controls.json \
   --format json
 ```
 
-Read the emitted `system-implementation`: the boundary carries two named
-components, each with a stable uuid and a `terraform-address` prop:
+Read the emitted `system-implementation`: the system comes first (OSCAL requires
+a component for every implemented-requirement), then the named assets, each with
+a stable uuid and its `terraform-address` prop:
 
 ```json
 "system-implementation": {
-  "uuid": "15abfc8d-6848-430b-ac14-ba252e56dcf0",
-  "system-components": [
+  "remarks": "System security plan for core-banking.",
+  "components": [
     {
-      "uuid": "00000000-0000-4000-8000-000000000001",
-      "name": "core-banking-app",
+      "uuid": "…", "type": "this-system", "title": "core-banking",
+      "description": "System security plan for core-banking.",
+      "status": { "state": "under-development" }
+    },
+    {
+      "uuid": "00000000-0000-4000-8000-000000000001", "type": "component",
+      "title": "core-banking-app", "description": "core-banking-app",
+      "status": { "state": "under-development" },
       "props": [ { "name": "terraform-address", "value": "aws:ecs:service/core-banking-app" } ]
     },
     {
-      "uuid": "00000000-0000-4000-8000-000000000002",
-      "name": "core-banking-db",
+      "uuid": "00000000-0000-4000-8000-000000000002", "type": "component",
+      "title": "core-banking-db", "description": "core-banking-db",
+      "status": { "state": "under-development" },
       "props": [ { "name": "terraform-address", "value": "aws:rds:db/core-banking-db-v2" } ]
     }
   ]
