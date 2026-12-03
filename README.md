@@ -87,7 +87,11 @@ go build -o bin/oscal-cli ./cmd/oscal-cli
 Every verb supports `--format text` (default, human-readable) and `--format json`
 (machine-readable); `matrix` and `map` additionally support `--format csv`
 (RFC-4180 rows), and `matrix --irap` supports `--format xlsx` (a protected,
-assessor-fillable workbook; see IRAP round-trip below). `ssp` renders an
+assessor-fillable workbook; see IRAP round-trip below). `component-def --dir`
+without `--provider` emits one record per provider: `json` is a single array
+document, `jsonl` is one record per line, and both are readable by `assess` and
+`ssp --component-def`. An unrecognised `--format` value is a usage error, not a
+silent fallback. `ssp` renders an
 OSCAL System Security Plan JSON document (or a
 markdown summary in `text` mode), closing the catalog -> profile -> SSP spine:
 it turns an in-scope control list into `implemented-requirements`, carrying each
