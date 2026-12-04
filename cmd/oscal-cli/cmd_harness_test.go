@@ -1277,3 +1277,15 @@ func TestStaleWithoutARecordedBaselineFails(t *testing.T) {
 		t.Errorf("output %q does not explain that no baseline version was recorded", out)
 	}
 }
+
+// Binding beyond loopback without a token is a configuration error, and it is
+// refused before the listener opens rather than warned about after.
+func TestServeRefusesNonLoopbackWithoutAToken(t *testing.T) {
+	_, stderr, code := run(t, []string{"serve", "--addr", "0.0.0.0:0"}, "")
+	if code != 2 {
+		t.Fatalf("exit = %d, want 2 (usage error); stderr: %s", code, stderr)
+	}
+	if !strings.Contains(stderr, "token") {
+		t.Errorf("stderr = %q, want it to say a token is required", stderr)
+	}
+}

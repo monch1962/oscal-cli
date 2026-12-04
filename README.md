@@ -332,12 +332,15 @@ not `au:*`), so `--mirror` lists all its controls.
 
 Every verb is also exposed over HTTP by `oscal-cli serve`, so a pipeline can
 drive the same toolchain without a shell. It binds to `127.0.0.1:8080` by
-default and has no auth — it is a demo-grade API, not a hardened service.
-Inputs are documents, not paths: catalogs, control arrays and policies travel
-as JSON in the request body (workbooks as base64).
+default; binding beyond loopback **requires** `--token`, because the token is
+the only access control it has. Inputs are documents, not paths: catalogs,
+control arrays and policies travel as JSON in the request body (workbooks as
+base64).
 
 ```bash
-./bin/oscal-cli serve -addr 127.0.0.1:8080     # loopback by default; no browser clients
+./bin/oscal-cli serve -addr 127.0.0.1:8080                          # loopback, no token needed
+./bin/oscal-cli serve -addr 0.0.0.0:8080 --token "$SERVE_TOKEN"     # beyond loopback: token required
+curl -s -H "Authorization: Bearer $SERVE_TOKEN" localhost:8080/validate -d '{"document": {...}}
 
 # POST JSON to any endpoint; the document is the body, the format is a field.
 curl -s localhost:8080/validate -d '{"document": {"catalog": {...}}}'
@@ -351,6 +354,14 @@ Endpoints: `/apply` `/diff` `/matrix` `/matrix/irap` `/map` `/ssp` `/findings`
 mirrors the CLI verb of the same name, with a `format` field selecting
 `text|csv|jsonl|xlsx` (default `json`). A request body is capped at 64 MB and
 an unrecognised `format` is a 400, never a silent fallback.
+
+When `--token` is set, every request needs `Authorization: Bearer <token>`
+(compared in constant time); a missing or wrong token is a 401 with
+`WWW-Authenticate`. A 4xx body quotes your own error so you can fix the request;
+a 5xx body is a stable message (`upstream fetch failed`, `internal error`) and the
+detail goes to the server's stderr, so internal paths never reach a client.
+Browser-initiated requests (any `Origin` header) are refused, and while bound to
+loopback a non-loopback `Host` is refused too.
 
 ## Run it in a container
 

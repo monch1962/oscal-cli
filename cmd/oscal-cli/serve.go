@@ -9,6 +9,7 @@
 package main
 
 import (
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -46,13 +47,18 @@ const maxBodyBytes = 64 << 20
 // cmdServe runs the HTTP API. -addr defaults to loopback; there is no auth.
 func cmdServe(args []string) {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
-	addr := fs.String("addr", "127.0.0.1:8080", "listen address (loopback by default; the API has no auth)")
+	addr := fs.String("addr", "127.0.0.1:8080", "listen address (loopback by default; a token is required beyond it)")
+	token := fs.String("token", "", "bearer token required on every request; mandatory when binding beyond loopback")
 	fs.Parse(args)
-	if !loopbackAddr(*addr) {
-		fmt.Fprintf(os.Stderr, "warning: serving on %s with no auth; only bind beyond loopback on a network you trust\n", *addr)
+
+	// Beyond loopback the token is the only access control there is, so a
+	// missing one is a configuration error, not a warning to scroll past.
+	if *token == "" && !loopbackAddr(*addr) {
+		fmt.Fprintln(os.Stderr, "error: serve: binding beyond loopback requires --token (no user accounts; the token is the only access control)")
+		os.Exit(2)
 	}
 	fmt.Fprintf(os.Stderr, "oscal-cli serve: listening on %s\n", *addr)
-	srv := newServeServer(*addr)
+	srv := newServeServer(*addr, *token)
 	if err := srv.ListenAndServe(); err != nil {
 		fatal(err)
 	}
@@ -74,10 +80,10 @@ var serveIdleTimeout = 60 * time.Second
 // newServeServer builds the HTTP server for addr: the mux behind the request
 // gate, with the header timeout that keeps a silent client from holding a
 // connection.
-func newServeServer(addr string) *http.Server {
+func newServeServer(addr, token string) *http.Server {
 	return &http.Server{
 		Addr:              addr,
-		Handler:           serveGate(loopbackAddr(addr), limitConcurrent(serveMaxConcurrent, serveMux())),
+		Handler:           serveGate(loopbackAddr(addr), token, limitConcurrent(serveMaxConcurrent, serveMux())),
 		ReadHeaderTimeout: serveReadHeaderTimeout,
 		ReadTimeout:       serveReadTimeout,
 		IdleTimeout:       serveIdleTimeout,
@@ -123,7 +129,7 @@ func limitConcurrent(n int, next http.Handler) http.Handler {
 // and /fetch writes as a side effect), and, while bound to loopback, a foreign
 // Host header (DNS rebinding). Binding beyond loopback is the operator's
 // documented decision, so the Host rule applies only in loopback mode.
-func serveGate(boundLoopback bool, next http.Handler) http.Handler {
+func serveGate(boundLoopback bool, token string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Origin") != "" {
 			apiError(w, http.StatusForbidden, errors.New("cross-origin request refused: no browser client is expected"))
@@ -133,8 +139,28 @@ func serveGate(boundLoopback bool, next http.Handler) http.Handler {
 			apiError(w, http.StatusForbidden, fmt.Errorf("host %q is not loopback and the API is bound to loopback", r.Host))
 			return
 		}
+		if token != "" {
+			got, ok := bearerToken(r.Header.Get("Authorization"))
+			// Constant time: a comparison that leaks its position to timing is
+			// a comparison worth attacking.
+			if !ok || subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
+				w.Header().Set("WWW-Authenticate", `Bearer realm="oscal-cli"`)
+				apiError(w, http.StatusUnauthorized, errors.New("missing or invalid bearer token"))
+				return
+			}
+		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// bearerToken pulls the credential out of an Authorization header, accepting
+// the scheme case-insensitively as RFC 7235 requires.
+func bearerToken(h string) (string, bool) {
+	const scheme = "bearer "
+	if len(h) <= len(scheme) || !strings.EqualFold(h[:len(scheme)], scheme) {
+		return "", false
+	}
+	return strings.TrimSpace(h[len(scheme):]), true
 }
 
 // loopbackHost reports whether a request Host names a loopback interface.
@@ -206,10 +232,32 @@ func reqFormat(w http.ResponseWriter, got string, allowed ...string) (string, bo
 }
 
 // apiError writes a JSON {"error": "..."} body with the given status.
+//
+// A 4xx is the caller's mistake, so the message is theirs to read. A 5xx is this
+// server's or an upstream's failure, and its text can name cache paths and
+// hosts the caller has no business seeing: the detail goes to our own stderr and
+// the body carries a stable message.
 func apiError(w http.ResponseWriter, code int, err error) {
+	msg := err.Error()
+	if code >= 500 {
+		fmt.Fprintf(os.Stderr, "serve: %d: %v\n", code, err)
+		msg = publicMessage(code)
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
-	fmt.Fprintf(w, `{"error": %q}`, err.Error())
+	fmt.Fprintf(w, `{"error": %q}`, msg)
+}
+
+// publicMessage is what a client is told when the failure is ours.
+func publicMessage(code int) string {
+	switch code {
+	case http.StatusBadGateway:
+		return "upstream fetch failed"
+	case http.StatusServiceUnavailable:
+		return "server busy: too many concurrent requests"
+	default:
+		return "internal error"
+	}
 }
 
 // writeResult writes data with the content type for the requested format.

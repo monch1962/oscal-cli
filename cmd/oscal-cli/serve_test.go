@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -518,7 +519,7 @@ func TestServeGate(t *testing.T) {
 			if c.origin != "" {
 				req.Header.Set("Origin", c.origin)
 			}
-			serveGate(c.boundLoopback, ok).ServeHTTP(rec, req)
+			serveGate(c.boundLoopback, "", ok).ServeHTTP(rec, req)
 			if rec.Code != c.want {
 				t.Errorf("status = %d, want %d", rec.Code, c.want)
 			}
@@ -538,7 +539,7 @@ func TestServeClosesAStalledHeader(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := newServeServer(ln.Addr().String())
+	srv := newServeServer(ln.Addr().String(), "")
 	go func() { _ = srv.Serve(ln) }()
 	defer srv.Close()
 
@@ -567,7 +568,7 @@ func TestServeClosesAStalledBody(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := newServeServer(ln.Addr().String())
+	srv := newServeServer(ln.Addr().String(), "")
 	go func() { _ = srv.Serve(ln) }()
 	defer srv.Close()
 
@@ -655,7 +656,7 @@ func TestServeClosesAnIdleKeepAlive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := newServeServer(ln.Addr().String())
+	srv := newServeServer(ln.Addr().String(), "")
 	go func() { _ = srv.Serve(ln) }()
 	defer srv.Close()
 
@@ -696,4 +697,68 @@ func TestServeClosesAnIdleKeepAlive(t *testing.T) {
 func isTimeout(err error) bool {
 	ne, ok := err.(net.Error)
 	return ok && ne.Timeout()
+}
+
+// serve is becoming an interface, not a demo, so the token is the difference
+// between "anyone on the network can evaluate our overlay policy" and a
+// service. A missing or wrong token is a 401; the browser/rebinding refusals
+// still apply even with a valid one.
+func TestServeGateRequiresTheToken(t *testing.T) {
+	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
+	gate := serveGate(true, "s3cret-token", ok)
+
+	cases := []struct {
+		name   string
+		header string
+		origin string
+		want   int
+	}{
+		{"no token", "", "", http.StatusUnauthorized},
+		{"wrong token", "Bearer nope", "", http.StatusUnauthorized},
+		{"right token", "Bearer s3cret-token", "", http.StatusOK},
+		{"right token, browser origin", "Bearer s3cret-token", "https://evil.example", http.StatusForbidden},
+		{"right token, foreign host", "Bearer s3cret-token", "", http.StatusOK}, // host rule tested separately
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest("GET", "/fetch?classification=PROTECTED", nil)
+			req.Host = "127.0.0.1:8080"
+			if c.header != "" {
+				req.Header.Set("Authorization", c.header)
+			}
+			if c.origin != "" {
+				req.Header.Set("Origin", c.origin)
+			}
+			gate.ServeHTTP(rec, req)
+			if rec.Code != c.want {
+				t.Fatalf("status = %d, want %d", rec.Code, c.want)
+			}
+			if c.want == http.StatusUnauthorized && rec.Header().Get("WWW-Authenticate") == "" {
+				t.Error("401 without a WWW-Authenticate header")
+			}
+		})
+	}
+}
+
+// A 4xx is the caller's own mistake, so the message is theirs to read. A 5xx is
+// ours or an upstream's, and its text can name cache paths and hosts that the
+// caller has no business seeing: the body stays stable, the detail goes to the
+// server's own log.
+func TestErrorBodyDoesNotLeakInternalDetail(t *testing.T) {
+	rec := httptest.NewRecorder()
+	apiError(rec, http.StatusBadGateway, errors.New("fetch https://mirror: open /Users/someone/Library/Caches/oscal-cli/serve/v1/ISM.json.sha256: permission denied"))
+	body := rec.Body.String()
+	if strings.Contains(body, "/Users/") || strings.Contains(body, "sha256") {
+		t.Errorf("502 body leaks internal detail: %s", body)
+	}
+	if !strings.Contains(body, "upstream fetch failed") {
+		t.Errorf("502 body = %s, want a stable message", body)
+	}
+
+	rec = httptest.NewRecorder()
+	apiError(rec, http.StatusBadRequest, errors.New(`invalid format "yaml" (allowed: json, text)`))
+	if !strings.Contains(rec.Body.String(), "invalid format") {
+		t.Errorf("400 body = %s, want the caller's own error to survive", rec.Body.String())
+	}
 }
