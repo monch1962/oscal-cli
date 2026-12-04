@@ -1125,3 +1125,17 @@ func TestBadVersionIsAUsageError(t *testing.T) {
 		})
 	}
 }
+
+// `oscal-cli version` answers the question a pipeline asks before it trusts a
+// document: which build produced this?
+func TestVersionVerbReportsTheBuild(t *testing.T) {
+	out, _, code := run(t, []string{"version"}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0; output: %s", code, out)
+	}
+	for _, want := range []string{"oscal-cli", "oscal 1.2.3"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output = %q, want it to contain %q", out, want)
+		}
+	}
+}

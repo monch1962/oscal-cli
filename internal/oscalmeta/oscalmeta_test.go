@@ -72,3 +72,22 @@ func TestOscalVersionMatchesFixtures(t *testing.T) {
 		t.Errorf("OscalVersion = %q; update fixtures and this test together when the models move", OscalVersion)
 	}
 }
+
+// Every authored document records what produced it, so a consumer can tell a
+// hand-edited file from a generated one and name the build that made it.
+func TestNewMetadataStampsTheGenerator(t *testing.T) {
+	old := ToolVersion
+	ToolVersion = "v9.9.9"
+	defer func() { ToolVersion = old }()
+
+	m := NewMetadata("t", "1", "")
+	var got string
+	for _, p := range m.Props {
+		if p.Name == "generator" {
+			got = p.Value
+		}
+	}
+	if got != "oscal-cli v9.9.9" {
+		t.Fatalf("generator prop = %q, want %q", got, "oscal-cli v9.9.9")
+	}
+}

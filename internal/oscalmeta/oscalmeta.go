@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/monch1962/oscal-cli/internal/oscal"
 )
 
 const (
@@ -27,14 +29,24 @@ const (
 	SentinelLastModified = "1970-01-01T00:00:00Z"
 )
 
+// ToolVersion identifies this toolchain's build. It is a var so a release can
+// set it at link time:
+//
+//	-ldflags "-X github.com/monch1962/oscal-cli/internal/oscalmeta.ToolVersion=v1.2.3"
+//
+// and it is stamped into every authored document's metadata, so a consumer can
+// name the build that produced a file it is reading.
+var ToolVersion = "dev"
+
 // Metadata is the OSCAL metadata block every authored document carries. OSCAL
 // requires all four of these fields, and the three emitters must agree on them,
 // so the type lives here rather than being copied per package.
 type Metadata struct {
-	Title        string `json:"title"`
-	LastModified string `json:"last-modified"`
-	Version      string `json:"version"`
-	OscalVersion string `json:"oscal-version"`
+	Title        string       `json:"title"`
+	LastModified string       `json:"last-modified"`
+	Version      string       `json:"version"`
+	OscalVersion string       `json:"oscal-version"`
+	Props        []oscal.Prop `json:"props,omitempty"`
 }
 
 // NewMetadata builds the metadata block every authored document carries,
@@ -46,6 +58,12 @@ func NewMetadata(title, version, lastModified string) Metadata {
 		LastModified: StampOrSentinel(lastModified),
 		Version:      version,
 		OscalVersion: OscalVersion,
+		// Provenance: a consumer reading the file can name the build that wrote
+		// it, and can tell a generated document from a hand-edited one.
+		Props: []oscal.Prop{{
+			Name:  "generator",
+			Value: "oscal-cli " + ToolVersion,
+		}},
 	}
 }
 

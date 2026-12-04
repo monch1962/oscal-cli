@@ -43,6 +43,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -97,6 +98,8 @@ func main() {
 		cmdFetch(os.Args[2:])
 	case "serve":
 		cmdServe(os.Args[2:])
+	case "version":
+		cmdVersion()
 	case "help", "-h", "--help":
 		usage()
 	default:
@@ -144,6 +147,7 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
    oscal-cli legacy   --connector xlsx|pdf --input FILE [--threshold F]
    oscal-cli serve    [-addr HOST:PORT]
                       serve every verb over HTTP (loopback by default, no auth)
+   oscal-cli version  print the build version and the OSCAL model version
    oscal-cli help
 
 Verbs:
@@ -160,6 +164,7 @@ Verbs:
            assessment-results document
   assess   harvest a component-definition's hardening controls into an assessor scaffold workbook
   serve    expose every verb over HTTP (loopback by default, no auth)
+  version  print the build version and the OSCAL model version it authors to
   legacy     normalize adapter rows -> accepted/review-queue by confidence;
              with --connector xlsx|pdf, extract rows from the file first
              (the connector parses the file's structure; a file laid out
@@ -172,6 +177,12 @@ Formats:
   jsonl    one JSON record per line (component-def --dir without --provider)
   xlsx     protected IRAP scaffold workbook (matrix --irap only; requires --out)
 `)
+}
+
+// cmdVersion prints what a pipeline needs before it trusts an emitted document:
+// the build, the OSCAL model version it authors to, and the Go runtime it ran on.
+func cmdVersion() {
+	fmt.Printf("oscal-cli %s (oscal %s, %s)\n", oscalmeta.ToolVersion, oscalmeta.OscalVersion, runtime.Version())
 }
 
 // defaultRawBase is how mirror.Fetch is called when --base is not supplied.

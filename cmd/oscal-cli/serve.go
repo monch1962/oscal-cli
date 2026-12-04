@@ -248,8 +248,32 @@ func controlDoc(raw json.RawMessage) ([]oscal.Control, error) {
 // reusing the CLI's resolve + cache logic with a throwaway server cache dir.
 // The caller resolves the selector first: an unknown selector is a client
 // error (400), a failed download is an upstream error (502).
+// serveCacheDir returns the API's download cache: under the user's cache
+// directory, created 0700 so another account on the machine cannot read or seed
+// the baselines the API serves.
+func serveCacheDir() (string, error) {
+	base, err := os.UserCacheDir()
+	if err != nil {
+		return "", fmt.Errorf("locate user cache dir: %w", err)
+	}
+	dir := filepath.Join(base, "oscal-cli", "serve")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	// MkdirAll leaves an existing directory's mode alone, and an earlier
+	// version of this tool created it world-readable.
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return "", err
+	}
+	return dir, nil
+}
+
 func fetchArtifact(art mirror.Artifact) ([]byte, error) {
-	path, err := mirror.Fetch(defaultRawBase, art, filepath.Join(os.TempDir(), "oscal-cli-serve-cache"))
+	cache, err := serveCacheDir()
+	if err != nil {
+		return nil, err
+	}
+	path, err := mirror.Fetch(defaultRawBase, art, cache)
 	if err != nil {
 		return nil, err
 	}

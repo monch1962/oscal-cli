@@ -42,10 +42,14 @@ func declaredFlags(src, funcName string) []string {
 		return nil
 	}
 	body := src[i:]
-	// Stop at the first fs.Parse (the wiring tail) — flags after that line
-	// aren't declarations.
-	stop := strings.Index(body, "fs.Parse")
-	if stop >= 0 {
+	// Bound to this function first: a top-level closing brace sits at column 0,
+	// so "\n}\n" ends the body. Without this, a verb that parses no flags
+	// (version, help) would inherit the next function's declarations.
+	if end := strings.Index(body, "\n}\n"); end >= 0 {
+		body = body[:end]
+	}
+	// Then stop at the wiring tail: flags after fs.Parse aren't declarations.
+	if stop := strings.Index(body, "fs.Parse"); stop >= 0 {
 		body = body[:stop]
 	}
 	m := reFlagDecl.FindAllStringSubmatch(body, -1)

@@ -5,7 +5,13 @@
       "title": "Meridian Mutual System Security Plan",
       "last-modified": "1970-01-01T00:00:00Z",
       "version": "1",
-      "oscal-version": "1.2.3"
+      "oscal-version": "1.2.3",
+      "props": [
+        {
+          "name": "generator",
+          "value": "oscal-cli dev"
+        }
+      ]
     },
     "import-profile": {
       "href": "./demo/docs/ism.catalog.oscal.json"

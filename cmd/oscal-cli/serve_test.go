@@ -617,3 +617,27 @@ func TestLimitConcurrentRefusesWhenSaturated(t *testing.T) {
 	}
 	close(release)
 }
+
+// The serve cache holds downloaded baselines, so it belongs with the user's
+// other caches rather than a predictable path in a shared /tmp, and nothing
+// outside the user's account should be able to read it.
+func TestServeCacheDirIsPrivate(t *testing.T) {
+	dir, err := serveCacheDir()
+	if err != nil {
+		t.Fatalf("serveCacheDir: %v", err)
+	}
+	base, err := os.UserCacheDir()
+	if err != nil {
+		t.Skip("no user cache dir on this platform")
+	}
+	if !strings.HasPrefix(dir, base+string(os.PathSeparator)) {
+		t.Errorf("cache dir = %q, want it under %q", dir, base)
+	}
+	fi, err := os.Stat(dir)
+	if err != nil {
+		t.Fatalf("cache dir not created: %v", err)
+	}
+	if perm := fi.Mode().Perm(); perm != 0o700 {
+		t.Errorf("cache dir mode = %o, want 700", perm)
+	}
+}
