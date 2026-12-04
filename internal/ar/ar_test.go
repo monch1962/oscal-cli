@@ -101,3 +101,30 @@ func TestAssembleIsDeterministic(t *testing.T) {
 		t.Fatalf("evidence must update under a stable finding uuid: got %q -> %q", evidence(f1), evidence(fC))
 	}
 }
+
+// The identity of the assessment-results document must be derivable by a caller
+// that wants to refer to it (the plan of action does) without re-implementing
+// the defaulting rules Assemble applies.
+func TestDocumentUUIDMatchesAssemble(t *testing.T) {
+	opts := Options{
+		SystemUUID:   "meridian",
+		ControlUUIDs: map[string]string{"ism-0009": "ism-0009"},
+		ControlIDs:   []string{"ism-0009"},
+		Findings:     []Finding{{ControlID: "ism-0009", AssessorStatus: "Satisfied"}},
+	}
+	out, err := Assemble(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		AR struct {
+			UUID string `json:"uuid"`
+		} `json:"assessment-results"`
+	}
+	if err := json.Unmarshal(out, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if got := UUID(opts); got != doc.AR.UUID {
+		t.Errorf("UUID(opts) = %q, document says %q", got, doc.AR.UUID)
+	}
+}

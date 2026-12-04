@@ -1139,3 +1139,81 @@ func TestVersionVerbReportsTheBuild(t *testing.T) {
 		}
 	}
 }
+
+// `findings --poam` answers the question an assessment-results document leaves
+// open: who fixes what, by when. One item per control the assessor did not find
+// satisfied, traceable back to the assessment that raised it.
+func TestFindingsPoamEmitsRemediationItems(t *testing.T) {
+	so, se, code := run(t, []string{
+		"findings",
+		"--controls", fixture("demo/data/meridian-controls.json"),
+		"--system", "meridian",
+		"--input", fixture("demo/data/meridian-irap-filled.xlsx"),
+		"--poam",
+	}, "")
+	if code != 0 {
+		t.Fatalf("findings --poam exit = %d, want 0: %s", code, se)
+	}
+
+	var doc struct {
+		Plan struct {
+			SystemID  string `json:"system-id"`
+			PoamItems []struct {
+				Title string `json:"title"`
+				Desc  string `json:"description"`
+				Props []struct {
+					Name  string `json:"name"`
+					Value string `json:"value"`
+				} `json:"props"`
+			} `json:"poam-items"`
+		} `json:"plan-of-action-and-milestones"`
+	}
+	if err := json.Unmarshal([]byte(so), &doc); err != nil {
+		t.Fatalf("poam output is not JSON: %v\n%s", err, so)
+	}
+	if doc.Plan.SystemID != "meridian" {
+		t.Errorf("system-id = %q, want meridian", doc.Plan.SystemID)
+	}
+	if len(doc.Plan.PoamItems) == 0 {
+		t.Fatalf("no poam items emitted; an assessment with failures must produce remediation work:\n%s", so)
+	}
+	for _, item := range doc.Plan.PoamItems {
+		if !strings.HasPrefix(item.Title, "Remediate ") {
+			t.Errorf("item title = %q, want it to start with Remediate", item.Title)
+		}
+		if item.Desc == "" {
+			t.Errorf("item %q has no description", item.Title)
+		}
+		var controlID, status string
+		for _, p := range item.Props {
+			switch p.Name {
+			case "control-id":
+				controlID = p.Value
+			case "assessor-status":
+				status = p.Value
+			}
+		}
+		if controlID == "" {
+			t.Errorf("item %q carries no control-id", item.Title)
+		}
+		if status == "" {
+			t.Errorf("item %q carries no assessor-status", item.Title)
+		}
+	}
+	if strings.Contains(so, `"assessment-results"`) {
+		t.Error("--poam emitted an assessment-results document as well")
+	}
+
+	// The description must carry what the assessor wrote about the gap, not just
+	// the status word — a remediation ticket whose body says "Not Satisfied" tells
+	// the owner nothing.
+	var described bool
+	for _, item := range doc.Plan.PoamItems {
+		if strings.Contains(item.Desc, "Incident response plan exercised") {
+			described = true
+		}
+	}
+	if !described {
+		t.Errorf("no poam item carries the assessor's implementation note; descriptions: %+v", doc.Plan.PoamItems)
+	}
+}

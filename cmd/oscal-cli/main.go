@@ -60,6 +60,7 @@ import (
 	"github.com/monch1962/oscal-cli/internal/mirror"
 	"github.com/monch1962/oscal-cli/internal/oscal"
 	"github.com/monch1962/oscal-cli/internal/oscalmeta"
+	"github.com/monch1962/oscal-cli/internal/poam"
 	"github.com/monch1962/oscal-cli/internal/render"
 	"github.com/monch1962/oscal-cli/internal/resolve"
 	"github.com/monch1962/oscal-cli/internal/ssp"
@@ -126,8 +127,9 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
                        [--component-def FILE [--capability NAME]] [--last-modified TS]
                        emit an OSCAL System Security Plan; --component-def composes system-components from an authored component-definition
   oscal-cli findings --controls FILE | --catalog FILE --system NAME --input wb.xlsx
-                       [--title T] [--version V] [--last-modified TS] [--format json|text]
+                       [--title T] [--version V] [--last-modified TS] [--format json|text] [--poam]
                        ingest a populated IRAP scaffold workbook -> OSCAL assessment-results
+                       (--poam instead emits the plan of action and milestones for what failed)
    oscal-cli components --register FILE --state FILE [--format text|json]
                        diff a governed component register against an IaC snapshot
    oscal-cli component-def --dir TREE [--provider NAME] [--source URI] [--last-modified TS]
@@ -594,6 +596,7 @@ func cmdFindings(args []string) {
 	title := fs.String("title", "", "assessment-results title (defaults to 'Assessment results')")
 	version := fs.String("version", "", "assessment-results version (default 1)")
 	lastModified := fs.String("last-modified", "", "metadata.last-modified stamp (RFC 3339); default SOURCE_DATE_EPOCH, else a fixed sentinel")
+	poamOut := fs.Bool("poam", false, "emit an OSCAL plan of action and milestones (who fixes what, by when) instead of assessment-results")
 	fs.Parse(args)
 
 	*format = formatAllowed("findings", *format, "json", "text")
@@ -640,7 +643,7 @@ func cmdFindings(args []string) {
 		scope = append(scope, id)
 	}
 	stamp := resolveStamp(*lastModified, *format == "json")
-	arBytes, err := ar.Assemble(ar.Options{
+	arOpts := ar.Options{
 		SystemUUID:   *system,
 		ControlUUIDs: mu,
 		ControlIDs:   scope,
@@ -652,7 +655,25 @@ func cmdFindings(args []string) {
 		Findings:     findings,
 		LastModified: stamp,
 		Start:        stamp,
-	})
+	}
+
+	if *poamOut {
+		out, err := poam.Build(poam.Options{
+			SystemID:              *system,
+			Title:                 *title,
+			Version:               *version,
+			LastModified:          stamp,
+			AssessmentResultsUUID: ar.UUID(arOpts),
+			Items:                 remediationItems(findings),
+		})
+		if err != nil {
+			fatal(err)
+		}
+		fmt.Println(string(out))
+		return
+	}
+
+	arBytes, err := ar.Assemble(arOpts)
 	if err != nil {
 		fatal(err)
 	}
@@ -661,6 +682,31 @@ func cmdFindings(args []string) {
 		return
 	}
 	emitFindingsText(findings)
+}
+
+// remediationItems selects the findings a plan of action must carry: the ones
+// the assessor recorded as not met. A "Satisfied" control needs no remediation,
+// and a blank one has no finding to remediate — neither is invented into work.
+func remediationItems(findings []ar.Finding) []poam.Item {
+	items := make([]poam.Item, 0, len(findings))
+	for _, f := range findings {
+		if f.AssessorStatus != "Not Satisfied" && f.AssessorStatus != "Partially Satisfied" {
+			continue
+		}
+		items = append(items, poam.Item{
+			ControlID:      f.ControlID,
+			AssessorStatus: f.AssessorStatus,
+			// The assessor's implementation note is what describes the gap. The
+			// raw assessor_finding cell is often just the status word, which tells
+			// the owner nothing; when there is no note, poam.Build says what is
+			// known rather than repeating the status as a description.
+			Finding:  f.Implementation,
+			Evidence: f.Evidence,
+			Owner:    f.Owner,
+			Due:      f.Due,
+		})
+	}
+	return items
 }
 
 // emitFindingsText prints a readable summary of the extracted findings: the

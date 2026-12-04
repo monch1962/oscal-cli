@@ -45,6 +45,11 @@ type Finding struct {
 	Evidence        string `json:"-"`
 	AssessorStatus  string `json:"-"`
 	AssessorFinding string `json:"-"`
+
+	// Remediation fields a plan of action needs. Optional in the workbook, and
+	// never emitted in the assessment-results document.
+	Owner string `json:"-"`
+	Due   string `json:"-"`
 }
 
 // Document is the top-level OSCAL assessment-results envelope.
@@ -136,6 +141,20 @@ type ObjectiveStatus struct {
 
 // Assemble renders an OSCAL Assessment Results document. It is deterministic:
 // identical inputs always produce identical bytes.
+// UUID is the identity Assemble gives the assessment-results document for these
+// options. A caller that needs to refer to the document (the plan of action
+// does) uses this rather than re-implementing the title/version defaults.
+func UUID(o Options) string {
+	title, version := o.Title, o.Version
+	if title == "" {
+		title = "Assessment results"
+	}
+	if version == "" {
+		version = "1"
+	}
+	return oscal.DeriveUUID("AR", o.SystemUUID, title, version)
+}
+
 func Assemble(o Options) ([]byte, error) {
 	title := o.Title
 	if title == "" {
@@ -217,7 +236,7 @@ func Assemble(o Options) ([]byte, error) {
 
 	doc := Document{
 		AssessmentResults: AssessmentResults{
-			UUID:     oscal.DeriveUUID("AR", o.SystemUUID, title, version),
+			UUID:     UUID(o),
 			Metadata: oscalmeta.NewMetadata(title, version, stamp),
 			ImportAP: ImportAP{
 				Href:    importAP,

@@ -192,7 +192,14 @@ The AR document is deterministic (same input always produces the same bytes),
 so it diffs cleanly across revisions; each finding's uuid is derived from the
 system+control+component identity, so editing one cell updates only that
 finding. The record carries an honesty note: it is the assessor's recorded
-view of each control, not a certification. The findings reader fails closed
+view of each control, not a certification.
+
+`--poam` turns the same workbook into the document the finding is only half of:
+an OSCAL plan of action and milestones, one item per control the assessor did
+not find satisfied, each carrying the control id, the assessor's status, their
+evidence, and — when the workbook supplies them — the remediation owner and due
+date (columns `owner` and `due`; both optional, and an item with neither is
+still recorded rather than invented into a complete-looking plan). The findings reader fails closed
 if the workbook is not a recognised scaffold, and maps columns by cell
 reference so an auditor who leaves a cell blank cannot silently shift the
 data.
