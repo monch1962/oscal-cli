@@ -277,6 +277,18 @@ The `inheritance` prop is namespaced because a bare prop name is constrained by
 the model — the lesson that made every authored document invalid until it was
 fixed.
 
+An inherited control is the provider's to evidence, so `findings` can leave those
+rows out — but only the SSP knows which they are, and the exclusion is reported
+rather than silent:
+
+```bash
+./bin/oscal-cli findings --controls … --system meridian --input returned.xlsx \
+  --ssp meridian.ssp.json --exclude-inherited
+# note: excluded 1 inherited control(s): ism-0009
+```
+
+Without `--ssp` the flag is refused: a workbook cannot know what is inherited.
+
 ## Baseline staleness
 
 An SSP built against an ISM release keeps claiming that baseline forever. Record

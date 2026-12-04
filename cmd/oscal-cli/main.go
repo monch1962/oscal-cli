@@ -137,7 +137,7 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
                        emit an OSCAL System Security Plan; --component-def composes system-components from an authored component-definition
   oscal-cli findings --controls FILE | --catalog FILE --system NAME --input wb.xlsx
                        [--title T] [--version V] [--last-modified TS] [--format json|text] [--poam]
-                       [--evidence-dir DIR] [--plan FILE]
+                       [--evidence-dir DIR] [--plan FILE] [--ssp FILE --exclude-inherited]
                        ingest a populated IRAP scaffold workbook -> OSCAL assessment-results
                        (--poam instead emits the plan of action and milestones for what failed)
    oscal-cli components --register FILE --state FILE [--format text|json]
@@ -629,6 +629,8 @@ func cmdFindings(args []string) {
 	poamOut := fs.Bool("poam", false, "emit an OSCAL plan of action and milestones (who fixes what, by when) instead of assessment-results")
 	evidenceDir := fs.String("evidence-dir", "", "directory of evidence artefacts; a file whose name matches an evidence label is hashed and recorded as a verified reference")
 	planPath := fs.String("plan", "", "assessment plan this workbook answers; sets import-ap and rejects rows outside its scope")
+	sspPath := fs.String("ssp", "", "system security plan recording which controls are inherited (used with --exclude-inherited)")
+	excludeInherited := fs.Bool("exclude-inherited", false, "leave out rows for controls the SSP records as inherited; requires --ssp")
 	fs.Parse(args)
 
 	*format = formatAllowed("findings", *format, "json", "text")
@@ -675,6 +677,32 @@ func cmdFindings(args []string) {
 		scope = append(scope, id)
 	}
 	stamp := resolveStamp(*lastModified, *format == "json")
+
+	// An inherited control is the provider's to evidence, so it can be left out —
+	// but only the SSP knows which those are, and the exclusion is reported.
+	if *excludeInherited {
+		if *sspPath == "" {
+			require(false, fs) // needs the document that records inheritance
+		}
+		inherited, err := inheritedControls(*sspPath)
+		if err != nil {
+			fatal(err)
+		}
+		kept := findings[:0]
+		var dropped []string
+		for _, f := range findings {
+			if inherited[f.ControlID] {
+				dropped = append(dropped, f.ControlID)
+				continue
+			}
+			kept = append(kept, f)
+		}
+		findings = kept
+		if len(dropped) > 0 {
+			fmt.Fprintf(os.Stderr, "note: excluded %d inherited control(s): %s\n",
+				len(dropped), strings.Join(dropped, ", "))
+		}
+	}
 
 	// With a plan, the results import it and the workbook must stay inside its
 	// scope: an out-of-scope finding in an assessment-results document is a scope
@@ -883,6 +911,42 @@ func sspBaselineVersion(data []byte) (string, error) {
 		}
 	}
 	return "", nil
+}
+
+// inheritedControls reads the controls an SSP binds to a provider (by-component
+// carrying the inheritance prop). That document is the record of what is
+// inherited; the workbook cannot know.
+func inheritedControls(path string) (map[string]bool, error) {
+	data, err := resolveInput(path)
+	if err != nil {
+		return nil, fmt.Errorf("read ssp: %w", err)
+	}
+	var doc struct {
+		SSP struct {
+			CI struct {
+				ImplementedRequirements []struct {
+					ControlID    string `json:"control-id"`
+					ByComponents []struct {
+						Props []oscal.Prop `json:"props"`
+					} `json:"by-components"`
+				} `json:"implemented-requirements"`
+			} `json:"control-implementation"`
+		} `json:"system-security-plan"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return nil, fmt.Errorf("ssp is not JSON: %w", err)
+	}
+	out := map[string]bool{}
+	for _, r := range doc.SSP.CI.ImplementedRequirements {
+		for _, bc := range r.ByComponents {
+			for _, p := range bc.Props {
+				if p.Name == "au:inheritance" && p.Value != "" {
+					out[r.ControlID] = true
+				}
+			}
+		}
+	}
+	return out, nil
 }
 
 // planScope reads the control ids an assessment plan puts in scope.

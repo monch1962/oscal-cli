@@ -1538,3 +1538,77 @@ func TestSSPBindsCoveredControlsToTheProvider(t *testing.T) {
 		t.Fatal("no requirement for the covered control")
 	}
 }
+
+// An inherited control is the provider's to evidence. With the SSP in hand,
+// findings can leave those rows out of the assessment it records — and say which
+// ones it left out, rather than silently narrowing the scope.
+func TestFindingsExcludesInheritedControls(t *testing.T) {
+	provider := "cccccccc-3333-4333-8333-cccccccccccc"
+	dir := t.TempDir()
+	defPath := filepath.Join(dir, "provider.json")
+	def := `{"component-definition":{"uuid":"dddddddd-4444-4444-8444-dddddddddddd",
+	  "metadata":{"title":"provider","last-modified":"1970-01-01T00:00:00Z","version":"1","oscal-version":"1.2.3"},
+	  "components":[{"uuid":"` + provider + `","type":"service","title":"aws-kms","description":"Key management.",
+	    "control-implementations":[{"uuid":"eeeeeeee-5555-4555-8555-eeeeeeeeeeee","source":"#ISM_PROTECTED","description":"Controls it supports.",
+	      "implemented-requirements":[{"uuid":"ffffffff-6666-4666-8666-ffffffffffff","control-id":"ism-0009","description":"Supports ism-0009."}]}]}]}}`
+	if err := os.WriteFile(defPath, []byte(def), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	sspPath := filepath.Join(dir, "ssp.json")
+	// The SSP must cover the same inventory the workbook does, or there is no
+	// requirement to inherit.
+	sspOut, se, code := run(t, []string{
+		"ssp", "--controls", fixture("demo/data/meridian-controls.json"),
+		"--system", "meridian", "--profile", "#ISM_PROTECTED",
+		"--component-def", defPath, "--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("ssp exit = %d: %s", code, se)
+	}
+	if err := os.WriteFile(sspPath, []byte(sspOut), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	so, se2, code := run(t, []string{
+		"findings", "--controls", fixture("demo/data/meridian-controls.json"),
+		"--system", "meridian", "--input", fixture("demo/data/meridian-irap-filled.xlsx"),
+		"--ssp", sspPath, "--exclude-inherited", "--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("findings exit = %d, want 0: %s", code, se2)
+	}
+	var doc struct {
+		AR struct {
+			Results []struct {
+				Findings []struct {
+					Target struct {
+						ID string `json:"target-id"`
+					} `json:"target"`
+				} `json:"findings"`
+			} `json:"results"`
+		} `json:"assessment-results"`
+	}
+	if err := json.Unmarshal([]byte(so), &doc); err != nil {
+		t.Fatalf("output is not JSON: %v", err)
+	}
+	for _, r := range doc.AR.Results {
+		for _, f := range r.Findings {
+			if f.Target.ID == "ism-0009" {
+				t.Error("an inherited control was recorded as a finding")
+			}
+		}
+	}
+	if !strings.Contains(se2, "inherited") {
+		t.Errorf("stderr does not say what was excluded: %q", se2)
+	}
+
+	// --exclude-inherited without an SSP cannot know what is inherited.
+	if _, _, code := run(t, []string{
+		"findings", "--controls", fixture("demo/data/meridian-controls.json"),
+		"--system", "meridian", "--input", fixture("demo/data/meridian-irap-filled.xlsx"),
+		"--exclude-inherited", "--format", "json",
+	}, ""); code == 0 {
+		t.Error("--exclude-inherited without --ssp was accepted")
+	}
+}
