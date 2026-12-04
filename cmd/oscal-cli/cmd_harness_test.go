@@ -1521,8 +1521,8 @@ func TestSSPBindsCoveredControlsToTheProvider(t *testing.T) {
 		if len(r.ByComponents) != 1 || r.ByComponents[0].ComponentUUID != provider {
 			t.Fatalf("ism-1637 by-components = %+v, want the provider", r.ByComponents)
 		}
-		if r.ByComponents[0].Status.State != "implemented" {
-			t.Errorf("state = %q, want implemented", r.ByComponents[0].Status.State)
+		if r.ByComponents[0].Status.State != "planned" {
+			t.Errorf("state = %q, want planned (records the catalogue's claim, never asserts implementation)", r.ByComponents[0].Status.State)
 		}
 		var marked bool
 		for _, p := range r.ByComponents[0].Props {

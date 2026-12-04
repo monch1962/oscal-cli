@@ -315,8 +315,8 @@ func TestCoveredControlsBindToTheProvider(t *testing.T) {
 		if bc.ComponentUUID != provider {
 			t.Errorf("bound to %q, want the provider %q", bc.ComponentUUID, provider)
 		}
-		if bc.Status.State != "implemented" {
-			t.Errorf("state = %q, want implemented", bc.Status.State)
+		if bc.Status.State != "planned" {
+			t.Errorf("state = %q, want planned (the plan records the catalogue's claim, it does not assert implementation)", bc.Status.State)
 		}
 		if !strings.Contains(bc.Description, "aws-kms") {
 			t.Errorf("description does not name the provider: %q", bc.Description)

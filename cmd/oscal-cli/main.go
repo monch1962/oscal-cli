@@ -170,8 +170,8 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
                        harvest a component-definition's hardening controls into an assessor scaffold workbook (xlsx requires --out)
    oscal-cli legacy   --input FILE [--threshold F] [--format text|json|controls]
    oscal-cli legacy   --connector xlsx|pdf --input FILE [--threshold F]
-   oscal-cli serve    [-addr HOST:PORT]
-                      serve every verb over HTTP (loopback by default, no auth)
+   oscal-cli serve    [-addr HOST:PORT] [-token TOKEN]
+                      serve every verb over HTTP (loopback by default; a token is required beyond loopback)
    oscal-cli version  print the build version and the OSCAL model version
    oscal-cli help
 
@@ -188,6 +188,10 @@ Verbs:
   validate structural conformance check on an OSCAL catalog, SSP, component-definition or
            assessment-results document
   assess   harvest a component-definition's hardening controls into an assessor scaffold workbook
+  plan     issue an assessment plan: the scope and the system security plan it assesses
+  rollup   summarise several assessment-results documents, one row per system
+  stale    compare a plan's recorded baseline with the version now current
+  version  print the toolchain build
   serve    expose every verb over HTTP (loopback by default, no auth)
   version  print the build version and the OSCAL model version it authors to
   stale    report whether a plan's recorded baseline version is still current
@@ -801,36 +805,8 @@ func cmdRollup(args []string) {
 	if err != nil {
 		fatal(err)
 	}
-
-	switch *format {
-	case "json":
-		out, err := json.MarshalIndent(rows, "", "  ")
-		if err != nil {
-			fatal(err)
-		}
-		fmt.Println(string(out))
-	case "csv":
-		w := csv.NewWriter(os.Stdout)
-		_ = w.Write([]string{"system", "scope", "satisfied", "not-satisfied", "undetermined", "last-modified"})
-		for _, r := range rows {
-			_ = w.Write([]string{
-				r.System,
-				strconv.Itoa(r.Scope),
-				strconv.Itoa(r.Satisfied),
-				strconv.Itoa(r.NotSatisfied),
-				strconv.Itoa(r.Undetermined),
-				r.LastModified,
-			})
-		}
-		w.Flush()
-	default:
-		tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(tw, "system\tscope\tsatisfied\tnot-satisfied\tundetermined\tlast-modified")
-		for _, r := range rows {
-			fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\t%s\n",
-				r.System, r.Scope, r.Satisfied, r.NotSatisfied, r.Undetermined, r.LastModified)
-		}
-		_ = tw.Flush()
+	if err := writeRollup(os.Stdout, rows, *format); err != nil {
+		fatal(err)
 	}
 }
 
@@ -921,20 +897,13 @@ func cmdStale(args []string) {
 			Recorded string `json:"recorded-baseline"`
 			Latest   string `json:"latest-baseline"`
 			Stale    bool   `json:"stale"`
-		}{System: *sspPath, Recorded: recorded, Latest: *latest, Stale: behind}, "", "  ")
+		}{System: sspSystemID(data), Recorded: recorded, Latest: *latest, Stale: behind}, "", "  ")
 		if err != nil {
 			fatal(err)
 		}
 		fmt.Println(string(out))
 	} else {
-		switch {
-		case recorded == "":
-			fmt.Printf("no baseline version recorded in %s; rebuild it with --baseline-version so staleness is checkable\n", *sspPath)
-		case behind:
-			fmt.Printf("stale: built for %s, latest is %s\n", recorded, *latest)
-		default:
-			fmt.Printf("fresh: built for %s, latest is %s\n", recorded, *latest)
-		}
+		writeStaleText(os.Stdout, recorded, *latest)
 	}
 	if behind {
 		os.Exit(1)
@@ -1137,7 +1106,11 @@ func hashEvidence(dir string, findings []ar.Finding) (map[string]ar.EvidenceHash
 		}
 		name := e.Name()
 		stem := strings.TrimSuffix(name, filepath.Ext(name))
-		bySlug[evidenceSlug(stem)] = filepath.Join(dir, name)
+		slug := evidenceSlug(stem)
+		if prev, dup := bySlug[slug]; dup {
+			return nil, fmt.Errorf("evidence dir: %s and %s both map to slug %q; rename one so each evidence string matches one file", prev, filepath.Join(dir, name), slug)
+		}
+		bySlug[slug] = filepath.Join(dir, name)
 	}
 
 	out := map[string]ar.EvidenceHash{}
@@ -1700,4 +1673,72 @@ func writeLegacyText(w io.Writer, out legacy.Normalized, threshold float64) {
 		fmt.Fprintln(w, "\nreview queue (decide before any of these become load-bearing):")
 		fmt.Fprint(w, out.ReviewText())
 	}
+}
+
+// writeRollup renders the portfolio roll-up in the requested format. Shared by
+// the CLI and the serve API.
+func writeRollup(w io.Writer, rows []rollup.Row, format string) error {
+	switch format {
+	case "json":
+		out, err := json.MarshalIndent(rows, "", "  ")
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(w, string(out))
+	case "csv":
+		cw := csv.NewWriter(w)
+		_ = cw.Write([]string{"system", "scope", "satisfied", "not-satisfied", "undetermined", "last-modified"})
+		for _, r := range rows {
+			_ = cw.Write([]string{
+				r.System,
+				strconv.Itoa(r.Scope),
+				strconv.Itoa(r.Satisfied),
+				strconv.Itoa(r.NotSatisfied),
+				strconv.Itoa(r.Undetermined),
+				r.LastModified,
+			})
+		}
+		cw.Flush()
+	default:
+		tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+		fmt.Fprintln(tw, "system\tscope\tsatisfied\tnot-satisfied\tundetermined\tlast-modified")
+		for _, r := range rows {
+			fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\t%s\n",
+				r.System, r.Scope, r.Satisfied, r.NotSatisfied, r.Undetermined, r.LastModified)
+		}
+		_ = tw.Flush()
+	}
+	return nil
+}
+
+// writeStaleText renders the staleness verdict. Shared by the CLI and the API.
+func writeStaleText(w io.Writer, recorded, latest string) {
+	switch {
+	case recorded == "":
+		fmt.Fprintf(w, "no baseline version recorded in this plan; rebuild it with --baseline-version so staleness is checkable\n")
+	case recorded != latest:
+		fmt.Fprintf(w, "stale: built for %s, latest is %s\n", recorded, latest)
+	default:
+		fmt.Fprintf(w, "fresh: built for %s, latest is %s\n", recorded, latest)
+	}
+}
+
+// sspSystemID returns the system id a system-security-plan names, or "".
+func sspSystemID(data []byte) string {
+	var probe struct {
+		SSP struct {
+			SystemCharacteristics struct {
+				SystemIDs []struct {
+					ID string `json:"id"`
+				} `json:"system-ids"`
+			} `json:"system-characteristics"`
+		} `json:"system-security-plan"`
+	}
+	if err := json.Unmarshal(data, &probe); err != nil {
+		return ""
+	}
+	if len(probe.SSP.SystemCharacteristics.SystemIDs) > 0 {
+		return probe.SSP.SystemCharacteristics.SystemIDs[0].ID
+	}
+	return ""
 }

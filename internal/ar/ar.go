@@ -63,7 +63,6 @@ type Finding struct {
 // Document is the top-level OSCAL assessment-results envelope.
 type Document struct {
 	AssessmentResults AssessmentResults `json:"assessment-results"`
-	BackMatter        *BackMatter       `json:"back-matter,omitempty"`
 }
 
 // InputDigest is one input document and its sha256, recorded so a reader can

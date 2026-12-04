@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
-	"strings"
 )
 
 // Document is one assessment-results file to summarise.
@@ -94,10 +93,7 @@ func Summarize(docs []Document) ([]Row, error) {
 	}
 
 	sort.SliceStable(rows, func(i, j int) bool {
-		if rows[i].System != rows[j].System {
-			return rows[i].System < rows[j].System
-		}
-		return strings.TrimSpace(rows[i].System) < strings.TrimSpace(rows[j].System)
+		return rows[i].System < rows[j].System
 	})
 	return rows, nil
 }

@@ -20,9 +20,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
+	"github.com/monch1962/oscal-cli/internal/ap"
 	"github.com/monch1962/oscal-cli/internal/ar"
 	"github.com/monch1962/oscal-cli/internal/componentdef"
 	"github.com/monch1962/oscal-cli/internal/components"
@@ -34,8 +36,10 @@ import (
 	"github.com/monch1962/oscal-cli/internal/mirror"
 	"github.com/monch1962/oscal-cli/internal/oscal"
 	"github.com/monch1962/oscal-cli/internal/oscalmeta"
+	"github.com/monch1962/oscal-cli/internal/poam"
 	"github.com/monch1962/oscal-cli/internal/render"
 	"github.com/monch1962/oscal-cli/internal/resolve"
+	"github.com/monch1962/oscal-cli/internal/rollup"
 	"github.com/monch1962/oscal-cli/internal/ssp"
 	"github.com/monch1962/oscal-cli/internal/validate"
 )
@@ -192,6 +196,10 @@ func serveMux() *http.ServeMux {
 	mux.HandleFunc("POST /assess", handleAssess)
 	mux.HandleFunc("POST /legacy", handleLegacy)
 	mux.HandleFunc("POST /validate", handleValidate)
+	mux.HandleFunc("POST /plan", handlePlan)
+	mux.HandleFunc("POST /rollup", handleRollup)
+	mux.HandleFunc("POST /stale", handleStale)
+	mux.HandleFunc("GET /version", handleVersion)
 	mux.HandleFunc("GET /fetch", handleFetch)
 	mux.HandleFunc("GET /{$}", handleIndex)
 	return mux
@@ -340,7 +348,7 @@ func handleIndex(w http.ResponseWriter, r *http.Request) {
 	for _, ep := range []string{
 		"/apply", "/diff", "/matrix", "/matrix/irap", "/map", "/ssp",
 		"/findings", "/components", "/component-def", "/assess", "/legacy",
-		"/validate", "/fetch",
+		"/validate", "/plan", "/rollup", "/stale", "/version", "/fetch",
 	} {
 		fmt.Fprintln(w, "  "+ep)
 	}
@@ -665,6 +673,7 @@ type findingsReq struct {
 	Title        string          `json:"title"`
 	Version      string          `json:"version"`
 	LastModified string          `json:"last_modified"`
+	Poam         bool            `json:"poam"` // emit a plan of action and milestones
 	Format       string          `json:"format"`
 }
 
@@ -725,7 +734,7 @@ func handleFindings(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusBadRequest, err)
 		return
 	}
-	data, err := ar.Assemble(ar.Options{
+	arOpts := ar.Options{
 		SystemUUID:   req.System,
 		ControlUUIDs: mu,
 		ControlIDs:   scope,
@@ -734,7 +743,24 @@ func handleFindings(w http.ResponseWriter, r *http.Request) {
 		Findings:     findings,
 		LastModified: stamp,
 		Start:        stamp,
-	})
+	}
+	if req.Poam {
+		out, err := poam.Build(poam.Options{
+			SystemID:              req.System,
+			Title:                 req.Title,
+			Version:               req.Version,
+			LastModified:          stamp,
+			AssessmentResultsUUID: ar.UUID(arOpts),
+			Items:                 remediationItems(findings),
+		})
+		if err != nil {
+			apiError(w, http.StatusBadRequest, err)
+			return
+		}
+		writeResult(w, "json", out)
+		return
+	}
+	data, err := ar.Assemble(arOpts)
 	if err != nil {
 		apiError(w, http.StatusBadRequest, err)
 		return
@@ -960,6 +986,165 @@ func handleValidate(w http.ResponseWriter, r *http.Request) {
 	}
 	// The verdict travels in the body; there is no exit code to set.
 	writeResult(w, format, data)
+}
+
+// handlePlan issues an assessment plan: the scope an assessor is asked to work
+// to, importing the named system security plan.
+type planReq struct {
+	Catalog      json.RawMessage `json:"catalog"`
+	Controls     json.RawMessage `json:"controls"`
+	System       string          `json:"system"`
+	SSP          string          `json:"ssp"`
+	Title        string          `json:"title"`
+	Version      string          `json:"version"`
+	LastModified string          `json:"last_modified"`
+	Format       string          `json:"format"`
+}
+
+func handlePlan(w http.ResponseWriter, r *http.Request) {
+	var req planReq
+	if err := decodeJSON(w, r, &req); err != nil {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("decode: %w", err))
+		return
+	}
+	format, ok := reqFormat(w, req.Format, "json", "text")
+	if !ok {
+		return
+	}
+	var ids []string
+	switch {
+	case len(req.Catalog) > 0:
+		cat, err := ingest.CatalogFromBytes(req.Catalog)
+		if err != nil {
+			apiError(w, http.StatusBadRequest, err)
+			return
+		}
+		for _, c := range cat.Catalog.Controls {
+			ids = append(ids, c.ID)
+		}
+	case len(req.Controls) > 0:
+		controls, err := controlDoc(req.Controls)
+		if err != nil {
+			apiError(w, http.StatusBadRequest, err)
+			return
+		}
+		for _, c := range controls {
+			ids = append(ids, c.ID)
+		}
+	default:
+		apiError(w, http.StatusBadRequest, errors.New("need catalog or controls"))
+		return
+	}
+	stamp, err := serveStamp(req.LastModified)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	data, err := ap.Build(ap.Options{
+		SystemID:     req.System,
+		SSPHref:      req.SSP,
+		ControlIDs:   ids,
+		Title:        req.Title,
+		Version:      req.Version,
+		LastModified: stamp,
+	})
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	if format == "text" {
+		var b strings.Builder
+		fmt.Fprintf(&b, "assessment plan for %s: %d control(s) in scope, importing %s\n", req.System, len(ids), req.SSP)
+		writeResult(w, format, []byte(b.String()))
+		return
+	}
+	writeResult(w, format, data)
+}
+
+// handleRollup summarises several assessment-results documents into one row per
+// system.
+type rollupReq struct {
+	Ars []struct {
+		Name string          `json:"name"`
+		Data json.RawMessage `json:"data"`
+	} `json:"ars"`
+	Format string `json:"format"`
+}
+
+func handleRollup(w http.ResponseWriter, r *http.Request) {
+	var req rollupReq
+	if err := decodeJSON(w, r, &req); err != nil {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("decode: %w", err))
+		return
+	}
+	format, ok := reqFormat(w, req.Format, "json", "csv", "text")
+	if !ok {
+		return
+	}
+	docs := make([]rollup.Document, 0, len(req.Ars))
+	for _, a := range req.Ars {
+		docs = append(docs, rollup.Document{Name: a.Name, Data: a.Data})
+	}
+	rows, err := rollup.Summarize(docs)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	var b strings.Builder
+	if err := writeRollup(&b, rows, format); err != nil {
+		apiError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeResult(w, format, []byte(b.String()))
+}
+
+// handleStale compares the baseline version a plan recorded with the one now
+// current. The verdict travels in the body (there is no exit code to set).
+type staleReq struct {
+	SSP    json.RawMessage `json:"ssp"`
+	Latest string          `json:"latest"`
+	Format string          `json:"format"`
+}
+
+func handleStale(w http.ResponseWriter, r *http.Request) {
+	var req staleReq
+	if err := decodeJSON(w, r, &req); err != nil {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("decode: %w", err))
+		return
+	}
+	format, ok := reqFormat(w, req.Format, "json", "text")
+	if !ok {
+		return
+	}
+	recorded, err := sspBaselineVersion(req.SSP)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	behind := recorded == "" || recorded != req.Latest
+	if format == "json" {
+		out, err := json.MarshalIndent(struct {
+			System   string `json:"system"`
+			Recorded string `json:"recorded-baseline"`
+			Latest   string `json:"latest-baseline"`
+			Stale    bool   `json:"stale"`
+		}{System: sspSystemID(req.SSP), Recorded: recorded, Latest: req.Latest, Stale: behind}, "", "  ")
+		if err != nil {
+			apiError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeResult(w, format, out)
+		return
+	}
+	var b strings.Builder
+	writeStaleText(&b, recorded, req.Latest)
+	writeResult(w, format, []byte(b.String()))
+}
+
+// handleVersion names the build, mirroring `oscal-cli version`.
+func handleVersion(w http.ResponseWriter, r *http.Request) {
+	writeResult(w, "text", []byte(fmt.Sprintf("oscal-cli %s (oscal %s, %s)\n",
+		oscalmeta.ToolVersion, oscalmeta.OscalVersion, runtime.Version())))
 }
 
 func handleFetch(w http.ResponseWriter, r *http.Request) {

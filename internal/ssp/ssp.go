@@ -215,16 +215,19 @@ func Build(controls []oscal.Control, o Options) ([]byte, error) {
 				return sortedBindings[i].ComponentUUID < sortedBindings[j].ComponentUUID
 			})
 			for _, b := range sortedBindings {
-				desc := "Implemented by " + b.ComponentTitle
+				// The component-definition records the control as supported; this
+				// plan records that claim and does not verify it, so the state is
+				// the same non-assertive one every requirement carries.
+				desc := "Supported by " + b.ComponentTitle
 				if b.Capability != "" {
 					desc += " (" + b.Capability + ")"
 				}
-				desc += " per its component-definition, which records " + c.ID + "."
+				desc += " per its component-definition, which lists " + c.ID + "; this plan records the catalogue's claim and does not verify implementation."
 				byComponents = append(byComponents, ByComponent{
 					ComponentUUID:        b.ComponentUUID,
 					UUID:                 oscal.DeriveUUID("by-component", o.SystemID, c.ID, b.ComponentUUID),
 					Description:          desc,
-					ImplementationStatus: ImplementationStatus{State: "implemented"},
+					ImplementationStatus: ImplementationStatus{State: "planned"},
 					// Namespaced: an un-namespaced prop name is constrained by the
 					// model, as the finding props taught us.
 					Props: []oscal.Prop{{Name: "au:inheritance", Value: "inherited"}},

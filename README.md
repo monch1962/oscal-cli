@@ -325,11 +325,16 @@ definition records is bound to **that component**, not to the system:
   "control-id": "ism-1637",
   "by-components": [{
     "component-uuid": "<aws-kms uuid>",
-    "implementation-status": { "state": "implemented" },
+    "implementation-status": { "state": "planned" },
     "props": [{ "name": "inheritance", "ns": "https://github.com/monch1962/oscal-cli/ns/au", "value": "inherited" }]
   }]
 }]
 ```
+
+The state stays the same non-assertive `planned` every requirement carries:
+the component-definition records the control as *supported*, and this plan
+records that claim without verifying it — the binding and the `inheritance`
+prop carry the coverage signal, not an implementation assertion.
 
 Everything else keeps the honest self-binding (`this-system`, `planned`) with a
 description saying the plan does not characterise the implementation. Several
@@ -495,15 +500,20 @@ curl -s -H "Authorization: Bearer $SERVE_TOKEN" localhost:8080/validate -d '{"do
 # POST JSON to any endpoint; the document is the body, the format is a field.
 curl -s localhost:8080/validate -d '{"document": {"catalog": {...}}}'
 curl -s localhost:8080/ssp -d '{"controls": [...], "system": "core-banking", "profile": "#ISM_PROTECTED"}'
+curl -s localhost:8080/plan -d '{"controls": [...], "system": "core-banking", "ssp": "meridian.ssp.oscal.json"}'
+curl -s localhost:8080/rollup -d '{"ars": [{"name": "a.json", "data": {...}}]}'
+curl -s localhost:8080/stale -d '{"ssp": {...}, "latest": "v2026.09.4"}'
 curl -s localhost:8080/fetch?classification=PROTECTED      # GET, returns the catalog JSON
+curl -s localhost:8080/version                             # GET, names the build
 curl -s localhost:8080/ -o /dev/null                       # GET / lists every endpoint
 ```
 
 Endpoints: `/apply` `/diff` `/matrix` `/matrix/irap` `/map` `/ssp` `/findings`
-`/components` `/component-def` `/assess` `/legacy` `/validate` `/fetch` — each
-mirrors the CLI verb of the same name, with a `format` field selecting
-`text|csv|jsonl|xlsx` (default `json`). A request body is capped at 64 MB and
-an unrecognised `format` is a 400, never a silent fallback.
+`/components` `/component-def` `/assess` `/legacy` `/validate` `/plan` `/rollup`
+`/stale` `/version` `/fetch` — each mirrors the CLI verb of the same name, with
+a `format` field selecting `text|csv|jsonl|xlsx` (default `json`). A request
+body is capped at 64 MB and an unrecognised `format` is a 400, never a silent
+fallback.
 
 When `--token` is set, every request needs `Authorization: Bearer <token>`
 (compared in constant time); a missing or wrong token is a 401 with

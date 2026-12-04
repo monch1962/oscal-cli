@@ -17,7 +17,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/monch1962/oscal-cli/internal/ar"
+	"github.com/monch1962/oscal-cli/internal/oscal"
 	"github.com/monch1962/oscal-cli/internal/render"
+	"github.com/monch1962/oscal-cli/internal/ssp"
 )
 
 // fixture returns the absolute path of a repo fixture file. The test working
@@ -487,6 +490,165 @@ func TestLoopbackAddr(t *testing.T) {
 		if got := loopbackAddr(c.addr); got != c.want {
 			t.Errorf("loopbackAddr(%q) = %v, want %v", c.addr, got, c.want)
 		}
+	}
+}
+
+// TestHashEvidenceSlugCollision pins that two evidence files whose names
+// normalise to the same slug are rejected: silently hashing one file for both
+// evidence strings would point a finding's digest at the wrong artefact.
+func TestHashEvidenceSlugCollision(t *testing.T) {
+	dir := t.TempDir()
+	files := []string{"Board Minutes.pdf", "board-minutes.txt"}
+	for _, f := range files {
+		if err := os.WriteFile(filepath.Join(dir, f), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	findings := []ar.Finding{{Evidence: "Board Minutes", AssessorStatus: "Not Satisfied"}}
+	if _, err := hashEvidence(dir, findings); err == nil {
+		t.Fatal("want error for two evidence files matching the same slug, got nil")
+	}
+}
+
+// TestSSPSystemID pins the helper that names a plan in machine-readable output:
+// it must read the system id from the document, not from the path it arrived on.
+func TestSSPSystemID(t *testing.T) {
+	data, err := ssp.Build([]oscal.Control{{ID: "ism-0001"}}, ssp.Options{
+		SystemID: "core-banking",
+		Profile:  "#ISM_PROTECTED",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := sspSystemID(data); got != "core-banking" {
+		t.Errorf("sspSystemID = %q, want core-banking", got)
+	}
+}
+
+// TestServeNewEndpoints covers the verbs that postdate the original API: plan,
+// rollup, stale and version, plus the poam mode of /findings.
+func TestServePlanJSON(t *testing.T) {
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/plan", map[string]any{
+		"controls": catalog(t, "testdata/controls-protected.json"),
+		"system":   "core-banking",
+		"ssp":      "meridian.ssp.oscal.json",
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, body: %s", resp.StatusCode, body)
+	}
+	var doc struct {
+		Plan json.RawMessage `json:"assessment-plan"`
+	}
+	if err := json.Unmarshal(body, &doc); err != nil || doc.Plan == nil {
+		t.Fatalf("unmarshal: %v\n%s", err, body)
+	}
+}
+
+func TestServeRollupJSON(t *testing.T) {
+	// One AR document, built through the real findings flow, then rolled up.
+	rows := []render.IRAPRow{
+		{ControlID: "ism-0009", Label: "NC", Title: "Control: ism-0009", Statement: "st.",
+			Implementation: "done", AssessorFinding: "Satisfied"},
+	}
+	wb, err := render.IRAPXLSX(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	arResp, arBody := postJSON(t, newServer(t), "/findings", map[string]any{
+		"catalog":  catalog(t, "testdata/ism-catalog-irap.json"),
+		"system":   "core-banking",
+		"workbook": base64.StdEncoding.EncodeToString(wb),
+	})
+	if arResp.StatusCode != 200 {
+		t.Fatalf("findings status = %d: %s", arResp.StatusCode, arBody)
+	}
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/rollup", map[string]any{
+		"ars": []map[string]any{{"name": "a.json", "data": json.RawMessage(arBody)}},
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, body: %s", resp.StatusCode, body)
+	}
+	var rowsOut []struct {
+		System string `json:"System"`
+		Scope  int    `json:"Scope"`
+	}
+	if err := json.Unmarshal(body, &rowsOut); err != nil {
+		t.Fatalf("unmarshal: %v\n%s", err, body)
+	}
+	if len(rowsOut) != 1 || rowsOut[0].System != "core-banking" {
+		t.Errorf("rollup rows = %+v, want one core-banking row", rowsOut)
+	}
+}
+
+func TestServeStaleJSON(t *testing.T) {
+	srv := newServer(t)
+	sspResp, sspBody := postJSON(t, srv, "/ssp", map[string]any{
+		"controls": catalog(t, "testdata/controls-protected.json"),
+		"system":   "core-banking",
+		"profile":  "#ISM_PROTECTED",
+	})
+	if sspResp.StatusCode != 200 {
+		t.Fatalf("ssp status = %d: %s", sspResp.StatusCode, sspBody)
+	}
+	resp, body := postJSON(t, srv, "/stale", map[string]any{
+		"ssp":    json.RawMessage(sspBody),
+		"latest": "v2026.09.4",
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, body: %s", resp.StatusCode, body)
+	}
+	var out struct {
+		System   string `json:"system"`
+		Stale    bool   `json:"stale"`
+		Recorded string `json:"recorded-baseline"`
+	}
+	if err := json.Unmarshal(body, &out); err != nil {
+		t.Fatalf("unmarshal: %v\n%s", err, body)
+	}
+	if out.System != "core-banking" {
+		t.Errorf("system = %q, want core-banking (the plan's id, not a path)", out.System)
+	}
+}
+
+func TestServeVersion(t *testing.T) {
+	srv := newServer(t)
+	resp, err := http.Get(srv.URL + "/version")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != 200 || !strings.HasPrefix(string(body), "oscal-cli ") {
+		t.Errorf("version = %q, status %d", body, resp.StatusCode)
+	}
+}
+
+func TestServeFindingsPoam(t *testing.T) {
+	rows := []render.IRAPRow{
+		{ControlID: "ism-0009", Label: "NC", Title: "Control: ism-0009", Statement: "st.",
+			Implementation: "missing", AssessorFinding: "Not Satisfied"},
+	}
+	wb, err := render.IRAPXLSX(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/findings", map[string]any{
+		"catalog":  catalog(t, "testdata/ism-catalog-irap.json"),
+		"system":   "core-banking",
+		"workbook": base64.StdEncoding.EncodeToString(wb),
+		"poam":     true,
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, body: %s", resp.StatusCode, body)
+	}
+	var doc struct {
+		Poam json.RawMessage `json:"plan-of-action-and-milestones"`
+	}
+	if err := json.Unmarshal(body, &doc); err != nil || doc.Poam == nil {
+		t.Fatalf("unmarshal: %v\n%s", err, body)
 	}
 }
 
