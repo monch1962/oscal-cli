@@ -72,3 +72,29 @@ Open an issue with a minimal repro: the exact verb + flags, the catalog you used
 (fixture or a live `--mirror` fetch + version), the expected vs actual output,
 and the `go test` / `opa check` state. If it is a security issue, see
 SECURITY.md.
+
+## Layout
+
+```
+cmd/oscal-cli/        CLI entry point (apply | diff | matrix | map | ssp | plan | assess |
+                      findings | rollup | stale | components | component-def | legacy |
+                      fetch | validate | serve | version)
+internal/oscal/       minimal OSCAL types (catalog, profile, props, metadata)
+internal/ingest/      load an ISM OSCAL catalog (flat or nested groups)
+internal/resolve/     apply classification / Essential Eight baseline
+internal/diff/        quarterly catalog change set
+internal/render/      traceability matrix + IRAP scaffold (markdown text, JSON, CSV, XLSX)
+internal/mapping/     evaluate a Rego overlay policy over control props
+internal/ssp/         emit an OSCAL System Security Plan (deterministic UUIDs)
+internal/ar/          assemble an OSCAL assessment-results document from findings
+internal/findingsxlsx/ read a populated IRAP scaffold workbook back into findings
+internal/legacy/      normalize adapter rows -> accepted/review-queue by confidence
+internal/legacyxlsx/  reference XLSX connector (legacy --connector xlsx)
+internal/legacypdf/   reference PDF connector (legacy --connector pdf)
+internal/components/  diff a governed component register against an IaC snapshot
+internal/validate/    structural conformance check on catalog / SSP / component-definition / assessment-results
+internal/mirror/      resolve + fetch resolved-profile catalogs from the ASD GitHub mirror
+testdata/             sample ISM catalog + controls for offline tests
+data/work/            committed fixtures for walkthroughs (SSP inventory, components, IRAP scaffold)
+```
+
