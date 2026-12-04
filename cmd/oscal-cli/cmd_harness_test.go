@@ -1804,3 +1804,23 @@ func TestEmittedPropsAreNamespaced(t *testing.T) {
 	}
 	check("poam", poam)
 }
+
+// Every verb that emits an OSCAL document defaults to JSON. ssp used to default
+// to a markdown summary, which is how a documented example ended up piping prose
+// into a .json file.
+func TestSSPDefaultsToJSON(t *testing.T) {
+	so, se, code := run(t, []string{
+		"ssp", "--controls", fixture("demo/data/meridian-controls.json"),
+		"--system", "meridian", "--profile", "#ISM_PROTECTED",
+	}, "")
+	if code != 0 {
+		t.Fatalf("ssp exit = %d: %s", code, se)
+	}
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(so), &doc); err != nil {
+		t.Fatalf("default output is not JSON (%v):\n%s", err, so)
+	}
+	if _, ok := doc["system-security-plan"]; !ok {
+		t.Errorf("default output has no system-security-plan key:\n%s", so)
+	}
+}

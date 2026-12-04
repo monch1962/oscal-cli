@@ -316,3 +316,67 @@ func docFiles(t *testing.T) []string {
 	}
 	return files
 }
+
+// A documented command that writes a .json file must say --format json: ssp and
+// the text-first verbs otherwise write a human summary into a file with a JSON
+// name, and the next documented step dies parsing it. That is not hypothetical —
+// the staleness example did exactly this.
+func TestDocCommandsThatWriteJSONPassAFormat(t *testing.T) {
+	reRedirect := regexp.MustCompile(`>\s*"?([^\s"]+\.json)"?`)
+	// Verbs whose default output is already JSON; anything else that writes a
+	// .json file must say so.
+	jsonDefault := map[string]bool{"findings": true, "plan": true, "component-def": true, "ssp": true}
+	reVerb := regexp.MustCompile(`oscal-cli\s+([\w-]+)`)
+	for _, f := range docFiles(t) {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(string(b), "\n")
+		inFence := false
+		var cmd []string
+		var cmdLine int
+		flush := func() {
+			if len(cmd) == 0 {
+				return
+			}
+			joined := strings.Join(cmd, " ")
+			if strings.Contains(joined, "oscal-cli") && reRedirect.MatchString(joined) {
+				saysJSON := strings.Contains(joined, "--format json") || strings.Contains(joined, "--format=json")
+				verb := ""
+				if m := reVerb.FindStringSubmatch(joined); m != nil {
+					verb = m[1]
+				}
+				if !saysJSON && !jsonDefault[verb] {
+					t.Errorf("%s:%d writes JSON without --format json:\n    %s", f, cmdLine, joined)
+				}
+			}
+			cmd = nil
+		}
+		for i, line := range lines {
+			trimmed := strings.TrimSpace(line)
+			if strings.HasPrefix(trimmed, "```") {
+				flush()
+				inFence = !inFence
+				continue
+			}
+			if !inFence {
+				continue
+			}
+			// A command starts at a prompt or an oscal-cli invocation and
+			// continues while the previous line ends with a backslash.
+			if len(cmd) == 0 {
+				if strings.Contains(trimmed, "oscal-cli") {
+					cmd = []string{strings.TrimPrefix(trimmed, "$ ")}
+					cmdLine = i + 1
+				}
+				continue
+			}
+			cmd = append(cmd, trimmed)
+			if !strings.HasSuffix(strings.TrimSpace(lines[i-1]), "\\") {
+				flush()
+			}
+		}
+		flush()
+	}
+}

@@ -560,10 +560,10 @@ func cmdSSP(args []string) {
 	capability := fs.String("capability", "", "restrict --component-def components to this capability (optional)")
 	lastModified := fs.String("last-modified", "", "metadata.last-modified stamp (RFC 3339); default SOURCE_DATE_EPOCH, else a fixed sentinel")
 	baselineVersion := fs.String("baseline-version", "", "ISM mirror tag this plan is built against (e.g. v2026.09.4), so 'stale' can check it later")
-	format := fs.String("format", "text", "output format: text | json")
+	format := fs.String("format", "json", "output format: json | text")
 	fs.Parse(args)
 
-	*format = formatAllowed("ssp", *format, "text", "json")
+	*format = formatAllowed("ssp", *format, "json", "text")
 
 	require(*in != "" && *system != "", fs)
 	controls, err := readControls(*in)
@@ -651,37 +651,9 @@ func cmdFindings(args []string) {
 	// Map every control id to itself: Assemble only needs the map keys to
 	// validate that each finding's ControlID is in scope, and the map value is
 	// never emitted into the AR output.
-	mu := map[string]string{}
-	// The source inventory is read once, so its bytes can be digested: the AR
-	// records what it was computed from, and a digest is the only form of that
-	// which survives moving the file.
-	var sourceBytes []byte
-	if *catalog != "" {
-		var err error
-		sourceBytes, err = resolveInput(*catalog)
-		if err != nil {
-			fatal(fmt.Errorf("read catalogue: %w", err))
-		}
-		cat, err := ingest.CatalogFromBytes(sourceBytes)
-		if err != nil {
-			fatal(err)
-		}
-		for _, c := range cat.Catalog.Controls {
-			mu[c.ID] = c.ID
-		}
-	} else {
-		var err error
-		sourceBytes, err = resolveInput(*controls)
-		if err != nil {
-			fatal(fmt.Errorf("read controls: %w", err))
-		}
-		var cs []oscal.Control
-		if err := json.Unmarshal(sourceBytes, &cs); err != nil {
-			fatal(fmt.Errorf("controls are not a JSON array: %w", err))
-		}
-		for _, c := range cs {
-			mu[c.ID] = c.ID
-		}
+	sourceBytes, mu, err := readInventory(*catalog, *controls)
+	if err != nil {
+		fatal(err)
 	}
 
 	// --input is the workbook; like every other input flag it takes a path, an
@@ -707,20 +679,8 @@ func cmdFindings(args []string) {
 		if *sspPath == "" {
 			require(false, fs) // needs the document that records inheritance
 		}
-		inherited, err := inheritedControls(*sspPath)
-		if err != nil {
-			fatal(err)
-		}
-		kept := findings[:0]
 		var dropped []string
-		for _, f := range findings {
-			if inherited[f.ControlID] {
-				dropped = append(dropped, f.ControlID)
-				continue
-			}
-			kept = append(kept, f)
-		}
-		findings = kept
+		findings, dropped = dropInherited(findings, *sspPath)
 		if len(dropped) > 0 {
 			fmt.Fprintf(os.Stderr, "note: excluded %d inherited control(s): %s\n",
 				len(dropped), strings.Join(dropped, ", "))
@@ -749,20 +709,9 @@ func cmdFindings(args []string) {
 		importAP = *planPath
 	}
 
-	inputs := []ar.InputDigest{
-		{Label: "workbook", SHA256: sha256Hex(data)},
-	}
-	if *catalog != "" {
-		inputs = append(inputs, ar.InputDigest{Label: "catalogue", SHA256: sha256Hex(sourceBytes)})
-	} else {
-		inputs = append(inputs, ar.InputDigest{Label: "controls", SHA256: sha256Hex(sourceBytes)})
-	}
-	if *planPath != "" {
-		planBytes, err := resolveInput(*planPath)
-		if err != nil {
-			fatal(fmt.Errorf("read plan: %w", err))
-		}
-		inputs = append(inputs, ar.InputDigest{Label: "plan", SHA256: sha256Hex(planBytes)})
+	inputs, err := inputDigests(data, sourceBytes, *catalog != "", *planPath)
+	if err != nil {
+		fatal(err)
 	}
 
 	var evidenceHashes map[string]ar.EvidenceHash
@@ -1055,6 +1004,75 @@ func inheritedControls(path string) (map[string]bool, error) {
 		}
 	}
 	return out, nil
+}
+
+// readInventory reads the control inventory once and returns both its bytes
+// (for the digest the results record) and the id set Assemble validates against.
+func readInventory(catalogPath, controlsPath string) ([]byte, map[string]string, error) {
+	mu := map[string]string{}
+	if catalogPath != "" {
+		data, err := resolveInput(catalogPath)
+		if err != nil {
+			return nil, nil, fmt.Errorf("read catalogue: %w", err)
+		}
+		cat, err := ingest.CatalogFromBytes(data)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, c := range cat.Catalog.Controls {
+			mu[c.ID] = c.ID
+		}
+		return data, mu, nil
+	}
+	data, err := resolveInput(controlsPath)
+	if err != nil {
+		return nil, nil, fmt.Errorf("read controls: %w", err)
+	}
+	var cs []oscal.Control
+	if err := json.Unmarshal(data, &cs); err != nil {
+		return nil, nil, fmt.Errorf("controls are not a JSON array: %w", err)
+	}
+	for _, c := range cs {
+		mu[c.ID] = c.ID
+	}
+	return data, mu, nil
+}
+
+// dropInherited removes the rows the SSP records as implemented by a provider,
+// returning what is left and what was dropped (so the caller can say so).
+func dropInherited(findings []ar.Finding, sspPath string) ([]ar.Finding, []string) {
+	inherited, err := inheritedControls(sspPath)
+	if err != nil {
+		fatal(err)
+	}
+	kept := make([]ar.Finding, 0, len(findings))
+	var dropped []string
+	for _, f := range findings {
+		if inherited[f.ControlID] {
+			dropped = append(dropped, f.ControlID)
+			continue
+		}
+		kept = append(kept, f)
+	}
+	return kept, dropped
+}
+
+// inputDigests records what the document was computed from, by digest.
+func inputDigests(workbook, source []byte, fromCatalog bool, planPath string) ([]ar.InputDigest, error) {
+	inputs := []ar.InputDigest{{Label: "workbook", SHA256: sha256Hex(workbook)}}
+	label := "controls"
+	if fromCatalog {
+		label = "catalogue"
+	}
+	inputs = append(inputs, ar.InputDigest{Label: label, SHA256: sha256Hex(source)})
+	if planPath != "" {
+		planBytes, err := resolveInput(planPath)
+		if err != nil {
+			return nil, fmt.Errorf("read plan: %w", err)
+		}
+		inputs = append(inputs, ar.InputDigest{Label: "plan", SHA256: sha256Hex(planBytes)})
+	}
+	return inputs, nil
 }
 
 // sha256Hex is the digest form the input record carries.

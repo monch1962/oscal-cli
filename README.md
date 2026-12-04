@@ -86,7 +86,9 @@ go build -o bin/oscal-cli ./cmd/oscal-cli
 ```
 
 Every verb except `fetch` (a one-line download summary) takes `--format`.
-`text` is the default for most verbs, `component-def` and `findings` default to
+`text` is the default for the summary verbs (`apply`, `diff`, `matrix`, `map`,
+`components`, `legacy`, `validate`, `stale`, `rollup`). Every verb that emits an
+OSCAL **document** — `ssp`, `plan`, `findings`, `component-def` — defaults to
 `json`, and `assess` defaults to its `xlsx` workbook. `--format json` is
 machine-readable; `matrix` and `map` additionally support `--format csv`
 (RFC-4180 rows), and `matrix --irap` supports `--format xlsx` (a protected,
@@ -355,7 +357,8 @@ the version when you build, then check it in CI:
 
 ```bash
 ./bin/oscal-cli ssp --controls data/work/meridian-mutual-controls.json \
-  --system meridian --profile '#ISM_PROTECTED' --baseline-version v2026.09.4 > meridian.ssp.json
+  --system meridian --profile '#ISM_PROTECTED' --baseline-version v2026.09.4 \
+  --format json > meridian.ssp.json
 
 ./bin/oscal-cli stale --ssp meridian.ssp.json --latest v2026.12.1
 # stale: built for v2026.09.4, latest is v2026.12.1   (exit 1)
