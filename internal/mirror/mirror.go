@@ -125,13 +125,20 @@ func Fetch(baseURL string, a Artifact, cacheDir string) (string, error) {
 	return dst, nil
 }
 
-// EnsureDownloaded writes data to dst, creating parent dirs as needed.
+// EnsureDownloaded writes data to dst, creating parent dirs as needed. The
+// write goes to a sibling temp file first and is renamed into place, so a
+// parallel process reading the cache never sees a half-written artifact.
 func EnsureDownloaded(data []byte, dst string) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return "", fmt.Errorf("mkdir %s: %w", filepath.Dir(dst), err)
 	}
-	if err := os.WriteFile(dst, data, 0o644); err != nil {
-		return "", fmt.Errorf("write %s: %w", dst, err)
+	tmp := dst + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+		return "", fmt.Errorf("write %s: %w", tmp, err)
+	}
+	if err := os.Rename(tmp, dst); err != nil {
+		os.Remove(tmp)
+		return "", fmt.Errorf("rename %s: %w", dst, err)
 	}
 	return dst, nil
 }

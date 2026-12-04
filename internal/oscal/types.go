@@ -64,20 +64,3 @@ func (c Control) PropsValues(name string) []string {
 	}
 	return out
 }
-
-// Profile is an OSCAL profile that imports a baseline and selects controls.
-type Profile struct {
-	Profile ProfileField `json:"profile"`
-}
-
-// ProfileField holds the imports (which baseline + include selector).
-type ProfileField struct {
-	UUID    string   `json:"uuid"`
-	Imports []Import `json:"imports"`
-}
-
-// Import references a baseline catalog/profile and an include-all selector.
-type Import struct {
-	Href    string `json:"href"`
-	Include string `json:"-"`
-}

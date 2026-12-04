@@ -60,7 +60,7 @@ $BIN matrix --controls "$DEMO/data/meridian-controls.json" --format text
 
 step "5 · OVERLAY (architect / GRC) — every framework as rules over ONE catalogue"
 $BIN map --controls "$DEMO/data/meridian-controls.json" \
-       --policy "$DEMO/data/au_mapping.rego" --format text
+       --policy "$REPO_ROOT/data/au_mapping.rego" --format text
 
 step "6 · SYSTEM SECURITY PLAN (assessor / baseline owner) — the boundary, described"
 $BIN ssp --controls "$DEMO/data/meridian-controls.json" --system meridian \

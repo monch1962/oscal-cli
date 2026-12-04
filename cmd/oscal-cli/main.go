@@ -920,20 +920,13 @@ func cmdLegacy(args []string) {
 	if len(out.Accepted) > 0 {
 		fmt.Println("\naccepted:")
 		for _, r := range out.Accepted {
-			fmt.Printf("  acc  %s  %s  %s\n", r.System, r.ControlID, orFull(r.Status))
+			fmt.Printf("  acc  %s  %s  %s\n", r.System, r.ControlID, legacy.OrDash(r.Status))
 		}
 	}
 	if len(out.ReviewQueue) > 0 {
 		fmt.Println("\nreview queue (decide before any of these become load-bearing):")
 		fmt.Print(out.ReviewText())
 	}
-}
-
-func orFull(s string) string {
-	if s == "" {
-		return "-"
-	}
-	return s
 }
 
 // runConnector extracts RawRow claims from a legacy file via the reference

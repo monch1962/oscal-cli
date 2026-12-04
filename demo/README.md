@@ -61,8 +61,12 @@ demo/
     meridian-iac-state.json          the IaC snapshot
     meridian-irap-filled.xlsx        the populated IRAP workbook
     kubernetes-scaffold.xlsx         the assessor scaffold (blank)
-    au_mapping.rego                  the framework-overlay Rego policy
     adapter-rows.json                an extractor's raw rows for legacy
+
+The Rego overlay policy is not copied into `demo/data/` — it is the shared
+repo policy at `data/au_mapping.rego` (owner-reviewed; see the top-level
+README), so the demo always evaluates the current cross-walk instead of a
+pinned copy.
 ```
 
 Every command reads from `demo/docs/` or `demo/data/` and writes transient
@@ -168,13 +172,13 @@ oscal-cli matrix --controls demo/data/meridian-controls.json --format text
 
 ## Ch. 5 · Every framework as rules over ONE catalogue (architect, GRC)
 
-The core idea of the spine, shown. One Rego policy (`demo/data/au_mapping.rego`)
+The core idea of the spine, shown. One Rego policy (`data/au_mapping.rego`)
 overlays APRA CPS 234, PSPF, SOCI and Essential Eight onto the *same* ISM
 controls — no second catalogue:
 
 ```bash
 oscal-cli map --controls demo/data/meridian-controls.json \
-  --policy demo/data/au_mapping.rego --format text
+  --policy data/au_mapping.rego --format text
 ```
 
 ```text

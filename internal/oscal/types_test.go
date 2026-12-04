@@ -65,12 +65,3 @@ func TestPropsValuesEmptyForMissing(t *testing.T) {
 		t.Errorf("want empty for missing prop, got %v", got)
 	}
 }
-
-func TestProfilesApplyCollection(t *testing.T) {
-	p := Profile{Profile: ProfileField{
-		Imports: []Import{{Href: "https://asd.gov.au/ism/protected", Include: "PROTECTED"}},
-	}}
-	if len(p.Profile.Imports) != 1 {
-		t.Fatalf("want 1 import, got %d", len(p.Profile.Imports))
-	}
-}

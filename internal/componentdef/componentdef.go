@@ -463,17 +463,7 @@ func filterComponents(comps []ssp.Component, member []string) []ssp.Component {
 	return out
 }
 
-// ParseComponents flattens a component-definition document into the
-// ssp.Component shape so ssp --component-def can compose a plan's components.
-func ParseComponents(data []byte) ([]ssp.Component, error) {
-	d, err := decodeDocument(data)
-	if err != nil {
-		return nil, err
-	}
-	return parseComponentsDoc(d), nil
-}
-
-// parseComponentsDoc is the document-level half of ParseComponents.
+// parseComponentsDoc is the document-level half of ParseComponentsForCapability.
 func parseComponentsDoc(d Document) []ssp.Component {
 	out := make([]ssp.Component, 0, len(d.ComponentDefinition.Components))
 	// Capability membership is expressed once, at the document level, so the

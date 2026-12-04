@@ -3,6 +3,7 @@ package render
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/monch1962/oscal-cli/internal/oscal"
 )
@@ -122,11 +123,15 @@ func TestEllipsisWords(t *testing.T) {
 		{"longer cuts at word boundary", "one two three four five six", 12, "one two…"},
 		{"no space in window cuts whole window", "abcdefghijklmnopqrstuvwxyz", 10, "abcdefghij…"},
 		{"empty string stays empty", "", 5, ""},
+		{"multi-byte rune never split", "ab€cd", 4, "ab€c…"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := ellipsisWords(tc.in, tc.n); got != tc.want {
 				t.Errorf("ellipsisWords(%q,%d) = %q, want %q", tc.in, tc.n, got, tc.want)
+			}
+			if got := ellipsisWords(tc.in, tc.n); !utf8.ValidString(got) {
+				t.Errorf("ellipsisWords(%q,%d) = %q, invalid UTF-8", tc.in, tc.n, got)
 			}
 		})
 	}

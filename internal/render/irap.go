@@ -119,12 +119,13 @@ func IRAPText(controls []oscal.Control) string {
 	return b.String()
 }
 
-// ellipsisWords truncates s to roughly n chars at a word boundary.
+// ellipsisWords truncates s to roughly n characters at a word boundary.
 func ellipsisWords(s string, n int) string {
-	if len(s) <= n {
+	r := []rune(s)
+	if len(r) <= n {
 		return s
 	}
-	cut := s[:n]
+	cut := string(r[:n]) // rune-based, so a multi-byte character is never split
 	if i := strings.LastIndex(cut, " "); i > 0 {
 		cut = cut[:i]
 	}

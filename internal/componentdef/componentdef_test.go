@@ -367,40 +367,6 @@ func TestFlattenForAssessmentAcceptsDocumentArray(t *testing.T) {
 	}
 }
 
-func TestParseComponentsFlattensToSSPComponents(t *testing.T) {
-	doc := mustBuild(t, Manifest{
-		{Name: "aws-kms", Type: "service", Capability: "key-management",
-			Controls: []string{"ism-1405", "ism-1634"}, Source: testSource},
-		{Name: "aws-s3", Type: "service", Capability: "object-storage",
-			Controls: []string{"ism-1984"}, Source: testSource},
-	})
-	data, err := json.Marshal(doc)
-	if err != nil {
-		t.Fatal(err)
-	}
-	comps, err := ParseComponents(data)
-	if err != nil {
-		t.Fatalf("ParseComponents error: %v", err)
-	}
-	if len(comps) != 2 {
-		t.Fatalf("components = %d, want 2", len(comps))
-	}
-	// each ssp.Component carries the uuid and the display name, plus a
-	// capability prop recording the group provenance.
-	if comps[0].UUID == "" || comps[0].Title != "aws-kms" {
-		t.Errorf("component[0] = uuid %q title %q, want kms with title aws-kms", comps[0].UUID, comps[0].Title)
-	}
-	capProp := ""
-	for _, p := range comps[0].Props {
-		if p.Name == "capability" {
-			capProp = p.Value
-		}
-	}
-	if capProp != "key-management" {
-		t.Errorf("capability prop = %q, want key-management", capProp)
-	}
-}
-
 func TestFlattenForAssessmentHarvestsDomainsAndControls(t *testing.T) {
 	// A real Kubernetes-shaped component-definition: components (security
 	// domains) each carrying a control-implementation of implemented-requirements
@@ -482,13 +448,6 @@ func TestFlattenForAssessmentEmptyControlsOk(t *testing.T) {
 	}
 	if len(reqs) != 0 {
 		t.Fatalf("want 0 controls, got %d", len(reqs))
-	}
-}
-
-func TestParseComponentsRejectsNonComponentDefinition(t *testing.T) {
-	_, err := ParseComponents([]byte(`{"catalog": {}}`))
-	if err == nil {
-		t.Fatal("expected error for a non component-definition root")
 	}
 }
 

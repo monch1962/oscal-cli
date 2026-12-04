@@ -24,6 +24,11 @@ import (
 // Sheet is one worksheet's cell grid (rows of cells, columns by reference).
 type Sheet [][]string
 
+// maxEntryBytes caps how much one zip part may decompress to, so a crafted
+// workbook (a small zip that expands to gigabytes) cannot exhaust memory.
+// var, not const, so an internal test can lower it.
+var maxEntryBytes uint64 = 64 << 20
+
 // Sheets returns one sheet per worksheet, in ZIP order. A worksheet is
 // included even when empty; finding the one with the required header is the
 // caller's job (see LocateHeader).
@@ -40,6 +45,9 @@ func Sheets(data []byte) ([]Sheet, error) {
 	for _, f := range zr.File {
 		if !strings.HasPrefix(f.Name, "xl/worksheets/") || !strings.HasSuffix(f.Name, ".xml") {
 			continue
+		}
+		if f.UncompressedSize64 > maxEntryBytes {
+			return nil, fmt.Errorf("worksheet %s decompresses to %d bytes, exceeds %d-byte cap", f.Name, f.UncompressedSize64, maxEntryBytes)
 		}
 		grid, err := worksheetGrid(f, shared)
 		if err != nil {
@@ -112,6 +120,9 @@ func readSharedStrings(zr *zip.Reader) ([]string, error) {
 	if f == nil {
 		// A shared string table is optional (inline-only workbooks are valid).
 		return nil, nil
+	}
+	if f.UncompressedSize64 > maxEntryBytes {
+		return nil, fmt.Errorf("sharedStrings decompresses to %d bytes, exceeds %d-byte cap", f.UncompressedSize64, maxEntryBytes)
 	}
 	rc, err := f.Open()
 	if err != nil {
@@ -236,7 +247,7 @@ func cellString(c cell, shared []string) string {
 		if err == nil && idx >= 0 && idx < len(shared) {
 			return shared[idx]
 		}
-		return c.Value
+		return "" // out-of-range index is corruption, not an empty claim
 	case c.InlineStr != nil:
 		return c.InlineStr.Text
 	default:
