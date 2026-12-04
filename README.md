@@ -249,6 +249,27 @@ portfolio that refuses to load because of one old file helps nobody; a file that
 is not assessment-results is an error, named, because silently skipping it would
 make the view look complete.
 
+## Namespaced props
+
+Every prop this toolchain invents is namespaced. That is not decoration: a bare
+`props[].name` is constrained by the model it sits in, and a name outside the
+allowed set invalidates the whole document. Measured against OSCAL 1.2.3, the
+constraints we have hit are:
+
+| Where | Allowed bare names | Our props |
+|---|---|---|
+| `metadata.props` | `keywords`, `marking` | `generator`, `system-id`, `baseline-version`, `input-*` |
+| finding `props` | `marking` | `implementation`, `evidence`, `assessor-status`, `assessor-finding` |
+| component `props` | a fixed asset list (`inherited-uuid`, `label`, `asset-id`, …) | `capability` |
+| catalog control `props` | `alt-identifier`, `label`, `marking`, `sort-id`, `status` | (none — provenance lives on the component-definition) |
+| `poam-item.props` | `marking` | `control-id`, `owner`, `due`, `assessor-status`, `evidence`, `assessment-results-uuid` |
+| `by-component.props` | `marking` | `inheritance` |
+
+All of those are emitted as `{"name": "<local>", "ns": "https://github.com/monch1962/oscal-cli/ns/au"}`
+and read back as `au:<local>` internally, because OSCAL prop names are tokens and
+a colon is not allowed in one. Six separate defects came from getting this wrong;
+treat the rule as a load-bearing invariant, not a style choice.
+
 ## What a document was computed from
 
 Every `findings` run records its inputs by **digest**, not by path:

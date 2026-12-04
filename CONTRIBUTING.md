@@ -39,6 +39,19 @@ open a PR, read this: it will save both of us a round-trip.
   go test ./... -count=1           # must be green
   opa check data/au_mapping.rego   # if you touched the overlay
   ```
+- **Namespace every prop you invent.** A bare `props[].name` is constrained by
+  the OSCAL models — `metadata` allows only `keywords`/`marking`, a finding only
+  `marking`, a component a fixed list, a catalog control
+  `alt-identifier`/`label`/`marking`/`sort-id`/`status` — and a name outside that
+  set makes the whole document invalid. A namespaced prop is unconstrained. So:
+  set `Name: "au:<thing>"` on `oscal.Prop` and let the boundary conversion emit
+  `{"name":"<thing>","ns":"…/ns/au"}`. Six places have already learned this the
+  hard way; see the "Namespaced props" section in README for the list.
+- **Validate against the reference implementation, not just our `validate`.**
+  `oscal-cli validate` is structural and misses the Metaschema constraint tier,
+  which is where every real defect here has surfaced. Run
+  `demo/scripts/reference-validate.sh <path-to-reference-oscal-cli>` before
+  claiming a document is conformant.
 - **Humanised prose.** README, docs, and architect-pack copy are run through the
   humanizer style gate (dash cadence, sentence-length variation) before they are
   shipped. If you add or edit prose, keep sentences varied in length and keep
