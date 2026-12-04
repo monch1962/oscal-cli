@@ -264,11 +264,13 @@ func Assemble(o Options) ([]byte, error) {
 			continue
 		}
 		props := []oscal.Prop{}
+		// Namespaced: a finding's props are constrained to 'marking' unless they
+		// carry a namespace, and these are ours.
 		for _, p := range []struct{ name, value string }{
-			{"implementation", f.Implementation},
-			{"evidence", f.Evidence},
-			{"assessor-status", f.AssessorStatus},
-			{"assessor-finding", f.AssessorFinding},
+			{"au:implementation", f.Implementation},
+			{"au:evidence", f.Evidence},
+			{"au:assessor-status", f.AssessorStatus},
+			{"au:assessor-finding", f.AssessorFinding},
 		} {
 			if p.value != "" {
 				props = append(props, oscal.Prop{Name: p.name, Value: p.value})

@@ -1323,3 +1323,147 @@ func TestFindingsHashesEvidenceFromADirectory(t *testing.T) {
 		t.Error("unexpected marker in output")
 	}
 }
+
+// The plan verb issues the scope before a workbook goes out, so the results
+// document later has something real to import.
+func TestPlanEmitsAnAssessmentPlan(t *testing.T) {
+	so, se, code := run(t, []string{
+		"plan",
+		"--controls", fixture("testdata/controls-protected.json"),
+		"--system", "core-banking",
+		"--ssp", "./core-banking.ssp.json",
+		"--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("plan exit = %d, want 0: %s", code, se)
+	}
+	var doc struct {
+		Plan struct {
+			UUID      string `json:"uuid"`
+			ImportSSP struct {
+				Href string `json:"href"`
+			} `json:"import-ssp"`
+			ReviewedControls struct {
+				ControlSelections []struct {
+					IncludeControls []any `json:"include-controls"`
+				} `json:"control-selections"`
+			} `json:"reviewed-controls"`
+		} `json:"assessment-plan"`
+	}
+	if err := json.Unmarshal([]byte(so), &doc); err != nil {
+		t.Fatalf("plan output is not JSON: %v\n%s", err, so)
+	}
+	if doc.Plan.UUID == "" || doc.Plan.ImportSSP.Href != "./core-banking.ssp.json" {
+		t.Errorf("plan head = %+v, want a uuid and the SSP href", doc.Plan)
+	}
+	if got := len(doc.Plan.ReviewedControls.ControlSelections[0].IncludeControls); got == 0 {
+		t.Error("plan carries no controls in scope")
+	}
+}
+
+// The plan is an authored document type, so the structural check has to know it.
+func TestValidateAcceptsAnAssessmentPlan(t *testing.T) {
+	plan, se, code := run(t, []string{
+		"plan", "--controls", fixture("testdata/controls-protected.json"),
+		"--system", "core-banking", "--ssp", "./core-banking.ssp.json", "--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("plan exit = %d: %s", code, se)
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "plan.json")
+	if err := os.WriteFile(path, []byte(plan), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, se2, code := run(t, []string{"validate", "--file", path}, "")
+	if code != 0 {
+		t.Fatalf("validate exit = %d, want 0: %s\n%s", code, se2, out)
+	}
+	if !strings.Contains(out, "assessment-plan") {
+		t.Errorf("validate output does not name the kind: %q", out)
+	}
+}
+
+// With a plan, the results document imports it — a reference a validator and a
+// reader can follow, instead of a URN nobody serves.
+func TestFindingsImportsThePlan(t *testing.T) {
+	dir := t.TempDir()
+	planPath := filepath.Join(dir, "plan.json")
+	// The plan and the workbook are issued against the same control inventory.
+	plan, se, code := run(t, []string{
+		"plan", "--controls", fixture("demo/data/meridian-controls.json"),
+		"--system", "meridian", "--ssp", "./meridian.ssp.json", "--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("plan exit = %d: %s", code, se)
+	}
+	if err := os.WriteFile(planPath, []byte(plan), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	so, se2, code := run(t, []string{
+		"findings", "--controls", fixture("demo/data/meridian-controls.json"),
+		"--system", "meridian", "--input", fixture("demo/data/meridian-irap-filled.xlsx"),
+		"--plan", planPath, "--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("findings exit = %d, want 0: %s", code, se2)
+	}
+	var doc struct {
+		AR struct {
+			ImportAP struct {
+				Href string `json:"href"`
+			} `json:"import-ap"`
+		} `json:"assessment-results"`
+	}
+	if err := json.Unmarshal([]byte(so), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.AR.ImportAP.Href != planPath {
+		t.Errorf("import-ap href = %q, want the plan path %q", doc.AR.ImportAP.Href, planPath)
+	}
+}
+
+// A workbook row outside the plan's scope is a scope breach, not a style
+// question: it fails and names the controls.
+func TestFindingsRejectsRowsOutsideThePlanScope(t *testing.T) {
+	dir := t.TempDir()
+	scopePath := filepath.Join(dir, "scope.json")
+	// A scope of one control, while the workbook covers several.
+	scope := `[{"id":"ism-0009","title":"Only this one"}]`
+	if err := os.WriteFile(scopePath, []byte(scope), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	planPath := filepath.Join(dir, "plan.json")
+	plan, se, code := run(t, []string{
+		"plan", "--controls", scopePath, "--system", "meridian",
+		"--ssp", "./meridian.ssp.json", "--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("plan exit = %d: %s", code, se)
+	}
+	if err := os.WriteFile(planPath, []byte(plan), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	_, stderr, code := run(t, []string{
+		"findings", "--controls", fixture("demo/data/meridian-controls.json"),
+		"--system", "meridian", "--input", fixture("demo/data/meridian-irap-filled.xlsx"),
+		"--plan", planPath, "--format", "json",
+	}, "")
+	if code == 0 {
+		t.Fatal("findings accepted a workbook with rows outside the plan's scope")
+	}
+	if !strings.Contains(stderr, "ism-0043") {
+		t.Errorf("error does not name the out-of-scope control: %s", stderr)
+	}
+
+	// The same input without a plan still succeeds: the check is the plan's.
+	if _, _, code := run(t, []string{
+		"findings", "--controls", fixture("demo/data/meridian-controls.json"),
+		"--system", "meridian", "--input", fixture("demo/data/meridian-irap-filled.xlsx"),
+		"--format", "json",
+	}, ""); code != 0 {
+		t.Fatalf("findings without --plan exit = %d, want 0", code)
+	}
+}

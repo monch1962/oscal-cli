@@ -91,7 +91,7 @@ func TestAssembleIsDeterministic(t *testing.T) {
 	}
 	evidence := func(f DocumentFinding) string {
 		for _, p := range f.Props {
-			if p.Name == "evidence" {
+			if p.Name == "au:evidence" { // namespaced prop, canonical form
 				return p.Value
 			}
 		}

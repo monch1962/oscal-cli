@@ -232,6 +232,28 @@ if the workbook is not a recognised scaffold, and maps columns by cell
 reference so an auditor who leaves a cell blank cannot silently shift the
 data.
 
+## The assessment plan (`plan`)
+
+An assessment-results document has to name the plan it responds to. `plan` issues
+that plan — the system security plan being assessed and the controls in scope —
+before the workbook goes out:
+
+```bash
+./bin/oscal-cli plan --controls data/work/meridian-mutual-controls.json \
+  --system meridian --ssp ./meridian.ssp.json > meridian.assessment-plan.json
+
+./bin/oscal-cli findings --controls data/work/meridian-mutual-controls.json \
+  --system meridian --input returned.xlsx --plan meridian.assessment-plan.json
+```
+
+`findings --plan` sets `import-ap` to the plan (a reference that resolves, not a
+URN nobody serves) and refuses a workbook whose rows fall outside the plan's
+scope — it fails, naming the control ids. Without `--plan` nothing changes.
+
+The plan deliberately carries scope and nothing else: no tasks, assessment
+platforms or evidence expectations, because this toolchain does not hold those
+facts. Its remarks say so.
+
 ## Baseline staleness
 
 An SSP built against an ISM release keeps claiming that baseline forever. Record

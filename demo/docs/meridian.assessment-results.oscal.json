@@ -9,6 +9,7 @@
       "props": [
         {
           "name": "generator",
+          "ns": "https://github.com/monch1962/oscal-cli/ns/au",
           "value": "oscal-cli dev"
         }
       ]
@@ -79,18 +80,22 @@
             "props": [
               {
                 "name": "implementation",
+                "ns": "https://github.com/monch1962/oscal-cli/ns/au",
                 "value": "Board confirms supplementary controls for each system's PII interfaces."
               },
               {
                 "name": "evidence",
+                "ns": "https://github.com/monch1962/oscal-cli/ns/au",
                 "value": "Board minutes 2026-Q3"
               },
               {
                 "name": "assessor-status",
+                "ns": "https://github.com/monch1962/oscal-cli/ns/au",
                 "value": "Satisfied"
               },
               {
                 "name": "assessor-finding",
+                "ns": "https://github.com/monch1962/oscal-cli/ns/au",
                 "value": "Satisfied"
               }
             ],
@@ -115,18 +120,22 @@
             "props": [
               {
                 "name": "implementation",
+                "ns": "https://github.com/monch1962/oscal-cli/ns/au",
                 "value": "Incident response plan exercised; gap on cloud provider reporting timings."
               },
               {
                 "name": "evidence",
+                "ns": "https://github.com/monch1962/oscal-cli/ns/au",
                 "value": "Exercise report, plan v3"
               },
               {
                 "name": "assessor-status",
+                "ns": "https://github.com/monch1962/oscal-cli/ns/au",
                 "value": "Not Satisfied"
               },
               {
                 "name": "assessor-finding",
+                "ns": "https://github.com/monch1962/oscal-cli/ns/au",
                 "value": "Not Satisfied"
               }
             ],
@@ -151,18 +160,22 @@
             "props": [
               {
                 "name": "implementation",
+                "ns": "https://github.com/monch1962/oscal-cli/ns/au",
                 "value": "Centralised logging to the SOC SIEM covers all ADI event sources."
               },
               {
                 "name": "evidence",
+                "ns": "https://github.com/monch1962/oscal-cli/ns/au",
                 "value": "SIEM coverage attestation (LE-05)"
               },
               {
                 "name": "assessor-status",
+                "ns": "https://github.com/monch1962/oscal-cli/ns/au",
                 "value": "Partially Satisfied"
               },
               {
                 "name": "assessor-finding",
+                "ns": "https://github.com/monch1962/oscal-cli/ns/au",
                 "value": "Partially Satisfied"
               }
             ],

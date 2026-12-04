@@ -86,12 +86,14 @@ func Build(o Options) ([]byte, error) {
 				props = append(props, oscal.Prop{Name: name, Value: value})
 			}
 		}
-		add("control-id", it.ControlID)
-		add("assessor-status", it.AssessorStatus)
-		add("owner", it.Owner)
-		add("due", it.Due)
-		add("evidence", it.Evidence)
-		add("assessment-results-uuid", o.AssessmentResultsUUID)
+		// Namespaced for the same reason as the finding props: these are ours, and
+		// an un-namespaced prop name is constrained by the model.
+		add("au:control-id", it.ControlID)
+		add("au:assessor-status", it.AssessorStatus)
+		add("au:owner", it.Owner)
+		add("au:due", it.Due)
+		add("au:evidence", it.Evidence)
+		add("au:assessment-results-uuid", o.AssessmentResultsUUID)
 
 		p.PoamItems = append(p.PoamItems, poamItem{
 			UUID:        oscal.DeriveUUID("poam-item", o.SystemID, it.ControlID),

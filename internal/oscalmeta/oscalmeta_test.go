@@ -83,7 +83,7 @@ func TestNewMetadataStampsTheGenerator(t *testing.T) {
 	m := NewMetadata("t", "1", "")
 	var got string
 	for _, p := range m.Props {
-		if p.Name == "generator" {
+		if p.Name == "au:generator" {
 			got = p.Value
 		}
 	}

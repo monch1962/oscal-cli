@@ -9,6 +9,7 @@
       "props": [
         {
           "name": "generator",
+          "ns": "https://github.com/monch1962/oscal-cli/ns/au",
           "value": "oscal-cli dev"
         }
       ]

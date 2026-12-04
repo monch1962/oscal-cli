@@ -63,10 +63,13 @@ func Validate(data []byte) Result {
 	case raw["assessment-results"] != nil:
 		res.Kind = "assessment-results"
 		validateAssessmentResults(raw["assessment-results"], &res)
+	case raw["assessment-plan"] != nil:
+		res.Kind = "assessment-plan"
+		validateAssessmentPlan(raw["assessment-plan"], &res)
 	default:
 		res.Kind = "unknown"
 		res.OK = false
-		res.Problems = append(res.Problems, "top-level object is not a known OSCAL document (need catalog, system-security-plan, component-definition, or assessment-results)")
+		res.Problems = append(res.Problems, "top-level object is not a known OSCAL document (need catalog, system-security-plan, component-definition, assessment-plan, or assessment-results)")
 	}
 	return res
 }
@@ -271,6 +274,42 @@ func validateComponentDefinition(raw json.RawMessage, res *Result) {
 		path := fmt.Sprintf("components[%d]", i)
 		requireString(c, "uuid", "component-definition."+path+".uuid", res)
 		requireString(c, "title", "component-definition."+path+".title", res)
+	}
+}
+
+// validateAssessmentPlan checks the authored plan: identity, complete metadata
+// (it is an authored type, so the strict rule applies), the system plan it
+// imports, and a non-empty scope.
+func validateAssessmentPlan(raw json.RawMessage, res *Result) {
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		fail(res, "assessment-plan is not an object")
+		return
+	}
+	requireString(obj, "uuid", "assessment-plan.uuid", res)
+	requireMetadataAuthored(obj, "metadata", "assessment-plan.metadata", res, true)
+	if imp, ok := obj["import-ssp"]; !ok {
+		fail(res, "assessment-plan.import-ssp is missing")
+	} else {
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(imp, &m); err != nil {
+			fail(res, "assessment-plan.import-ssp is not an object")
+		} else if len(m["href"]) == 0 {
+			fail(res, "assessment-plan.import-ssp.href is missing")
+		}
+	}
+	rc, ok := obj["reviewed-controls"]
+	if !ok {
+		fail(res, "assessment-plan.reviewed-controls is missing")
+		return
+	}
+	var rcm map[string]json.RawMessage
+	if err := json.Unmarshal(rc, &rcm); err != nil {
+		fail(res, "assessment-plan.reviewed-controls is not an object")
+		return
+	}
+	if len(rcm["control-selections"]) == 0 {
+		fail(res, "assessment-plan.reviewed-controls.control-selections is missing")
 	}
 }
 

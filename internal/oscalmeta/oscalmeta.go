@@ -61,7 +61,10 @@ func NewMetadata(title, version, lastModified string) Metadata {
 		// Provenance: a consumer reading the file can name the build that wrote
 		// it, and can tell a generated document from a hand-edited one.
 		Props: []oscal.Prop{{
-			Name:  "generator",
+			// Namespaced: metadata props are constrained to keywords/marking
+			// unless they carry a namespace, and a bare 'generator' made every
+			// authored document invalid.
+			Name:  "au:generator",
 			Value: "oscal-cli " + ToolVersion,
 		}},
 	}

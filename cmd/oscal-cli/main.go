@@ -46,9 +46,11 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"time"
 
+	"github.com/monch1962/oscal-cli/internal/ap"
 	"github.com/monch1962/oscal-cli/internal/ar"
 	"github.com/monch1962/oscal-cli/internal/componentdef"
 	"github.com/monch1962/oscal-cli/internal/components"
@@ -105,6 +107,8 @@ func main() {
 		cmdVersion()
 	case "stale":
 		cmdStale(os.Args[2:])
+	case "plan":
+		cmdPlan(os.Args[2:])
 	case "help", "-h", "--help":
 		usage()
 	default:
@@ -133,7 +137,7 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
                        emit an OSCAL System Security Plan; --component-def composes system-components from an authored component-definition
   oscal-cli findings --controls FILE | --catalog FILE --system NAME --input wb.xlsx
                        [--title T] [--version V] [--last-modified TS] [--format json|text] [--poam]
-                       [--evidence-dir DIR]
+                       [--evidence-dir DIR] [--plan FILE]
                        ingest a populated IRAP scaffold workbook -> OSCAL assessment-results
                        (--poam instead emits the plan of action and milestones for what failed)
    oscal-cli components --register FILE --state FILE [--format text|json]
@@ -148,7 +152,10 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
                        (compatibility) author from a flat manifest array
    oscal-cli fetch   --classification C [--essential-eight ML] [--version TAG]
                       [--out DIR] [--base URL]
-    oscal-cli stale    --ssp FILE --latest VERSION [--format text|json]
+    oscal-cli plan     --controls FILE | --catalog FILE --system NAME --ssp HREF
+                      [--title T] [--version V] [--last-modified TS] [--format json|text]
+                      issue the assessment scope (an OSCAL assessment-plan) before the workbook goes out
+   oscal-cli stale    --ssp FILE --latest VERSION [--format text|json]
                       report whether the plan's recorded baseline version is still current
                       (exits 1 when the plan is behind, or records no version at all)
    oscal-cli validate --file FILE [--format text|json]
@@ -177,6 +184,7 @@ Verbs:
   serve    expose every verb over HTTP (loopback by default, no auth)
   version  print the build version and the OSCAL model version it authors to
   stale    report whether a plan's recorded baseline version is still current
+  plan     issue an assessment plan (the scope) that the results document can import
   legacy     normalize adapter rows -> accepted/review-queue by confidence;
              with --connector xlsx|pdf, extract rows from the file first
              (the connector parses the file's structure; a file laid out
@@ -610,6 +618,7 @@ func cmdFindings(args []string) {
 	lastModified := fs.String("last-modified", "", "metadata.last-modified stamp (RFC 3339); default SOURCE_DATE_EPOCH, else a fixed sentinel")
 	poamOut := fs.Bool("poam", false, "emit an OSCAL plan of action and milestones (who fixes what, by when) instead of assessment-results")
 	evidenceDir := fs.String("evidence-dir", "", "directory of evidence artefacts; a file whose name matches an evidence label is hashed and recorded as a verified reference")
+	planPath := fs.String("plan", "", "assessment plan this workbook answers; sets import-ap and rejects rows outside its scope")
 	fs.Parse(args)
 
 	*format = formatAllowed("findings", *format, "json", "text")
@@ -657,6 +666,28 @@ func cmdFindings(args []string) {
 	}
 	stamp := resolveStamp(*lastModified, *format == "json")
 
+	// With a plan, the results import it and the workbook must stay inside its
+	// scope: an out-of-scope finding in an assessment-results document is a scope
+	// breach, not a formatting choice.
+	importAP := ""
+	if *planPath != "" {
+		scope, err := planScope(*planPath)
+		if err != nil {
+			fatal(err)
+		}
+		var outside []string
+		for _, f := range findings {
+			if !scope[f.ControlID] {
+				outside = append(outside, f.ControlID)
+			}
+		}
+		if len(outside) > 0 {
+			sort.Strings(outside)
+			fatal(fmt.Errorf("workbook rows outside the plan's scope: %s", strings.Join(outside, ", ")))
+		}
+		importAP = *planPath
+	}
+
 	var evidenceHashes map[string]ar.EvidenceHash
 	if *evidenceDir != "" {
 		var err error
@@ -675,6 +706,7 @@ func cmdFindings(args []string) {
 		// workbook arrived over (path vs stdin vs URL).
 		Title:          *title,
 		Version:        *version,
+		ImportAP:       importAP,
 		Findings:       findings,
 		LastModified:   stamp,
 		Start:          stamp,
@@ -706,6 +738,64 @@ func cmdFindings(args []string) {
 		return
 	}
 	emitFindingsText(findings)
+}
+
+// cmdPlan issues the assessment scope: the controls an assessor is asked to work
+// to, against a named system security plan. It is authored before the workbook,
+// which is what makes the results document's import-ap a reference rather than a
+// dead URN.
+func cmdPlan(args []string) {
+	fs := flag.NewFlagSet("plan", flag.ExitOnError)
+	controls := fs.String("controls", "", "path to controls JSON (a control array)")
+	catalog := fs.String("catalog", "", "path to an OSCAL catalog; mutually exclusive with --controls")
+	system := fs.String("system", "", "system being assessed (required)")
+	ssp := fs.String("ssp", "", "path or URI of the system security plan this plan assesses (required)")
+	title := fs.String("title", "", "assessment plan title (defaults to 'Assessment plan')")
+	version := fs.String("version", "", "assessment plan version (default 1)")
+	lastModified := fs.String("last-modified", "", "metadata.last-modified stamp (RFC 3339); default SOURCE_DATE_EPOCH, else a fixed sentinel")
+	format := fs.String("format", "json", "output format: json | text")
+	fs.Parse(args)
+
+	*format = formatAllowed("plan", *format, "json", "text")
+	both := *controls != "" && *catalog != ""
+	require((*controls != "" || *catalog != "") && !both && *system != "" && *ssp != "", fs)
+
+	var ids []string
+	if *catalog != "" {
+		cat, err := readCatalog(*catalog)
+		if err != nil {
+			fatal(err)
+		}
+		for _, c := range cat.Catalog.Controls {
+			ids = append(ids, c.ID)
+		}
+	} else {
+		cs, err := readControls(*controls)
+		if err != nil {
+			fatal(err)
+		}
+		for _, c := range cs {
+			ids = append(ids, c.ID)
+		}
+	}
+
+	stamp := resolveStamp(*lastModified, *format == "json")
+	data, err := ap.Build(ap.Options{
+		SystemID:     *system,
+		SSPHref:      *ssp,
+		ControlIDs:   ids,
+		Title:        *title,
+		Version:      *version,
+		LastModified: stamp,
+	})
+	if err != nil {
+		fatal(err)
+	}
+	if *format == "json" {
+		fmt.Println(string(data))
+		return
+	}
+	fmt.Printf("assessment plan for %s: %d control(s) in scope, importing %s\n", *system, len(ids), *ssp)
 }
 
 // cmdStale compares the baseline version a plan recorded with the version now
@@ -783,6 +873,40 @@ func sspBaselineVersion(data []byte) (string, error) {
 		}
 	}
 	return "", nil
+}
+
+// planScope reads the control ids an assessment plan puts in scope.
+func planScope(path string) (map[string]bool, error) {
+	data, err := resolveInput(path)
+	if err != nil {
+		return nil, fmt.Errorf("read plan: %w", err)
+	}
+	var doc struct {
+		Plan struct {
+			ReviewedControls struct {
+				ControlSelections []struct {
+					IncludeControls []struct {
+						ControlID string `json:"control-id"`
+					} `json:"include-controls"`
+				} `json:"control-selections"`
+			} `json:"reviewed-controls"`
+		} `json:"assessment-plan"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return nil, fmt.Errorf("plan is not JSON: %w", err)
+	}
+	scope := map[string]bool{}
+	for _, sel := range doc.Plan.ReviewedControls.ControlSelections {
+		for _, c := range sel.IncludeControls {
+			if c.ControlID != "" {
+				scope[c.ControlID] = true
+			}
+		}
+	}
+	if len(scope) == 0 {
+		return nil, fmt.Errorf("plan %s carries no controls in scope", path)
+	}
+	return scope, nil
 }
 
 // evidenceSlug renders an evidence label as a filename stem: lower-case
