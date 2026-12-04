@@ -217,7 +217,10 @@ view of each control, not a certification.
 Evidence is a label in the workbook. Point `--evidence-dir` at the artefacts and
 each label becomes a machine-followable reference: the file whose name matches the
 label (lower-cased, non-alphanumerics to dashes) is hashed, and the finding links
-to it in `back-matter` with `sha256` and the file's date. A label with no matching
+to it in `back-matter` with `sha256` and the file's date. The digest is stable
+across machines; the date is the file's own modification time, so an evidence
+run is reproducible in every field except `recorded-at` — which is a fact about
+the file, not about the run. A label with no matching
 file stays an *unverified reference* — the document says `assessor-recorded`
 rather than inventing proof.
 

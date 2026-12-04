@@ -36,12 +36,11 @@
 package main
 
 import (
-	"crypto/sha256"
 	"encoding/csv"
-	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/monch1962/oscal-cli/internal/digest"
 	"io"
 	"net/http"
 	"os"
@@ -962,12 +961,7 @@ func sspBaselineVersion(data []byte) (string, error) {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return "", fmt.Errorf("system-security-plan: %w", err)
 	}
-	for _, p := range doc.Metadata.Props {
-		if p.Name == "au:baseline-version" {
-			return p.Value, nil
-		}
-	}
-	return "", nil
+	return oscal.PropValue(doc.Metadata.Props, "au:baseline-version"), nil
 }
 
 // inheritedControls reads the controls an SSP binds to a provider (by-component
@@ -996,10 +990,8 @@ func inheritedControls(path string) (map[string]bool, error) {
 	out := map[string]bool{}
 	for _, r := range doc.SSP.CI.ImplementedRequirements {
 		for _, bc := range r.ByComponents {
-			for _, p := range bc.Props {
-				if p.Name == "au:inheritance" && p.Value != "" {
-					out[r.ControlID] = true
-				}
+			if oscal.HasProp(bc.Props, "au:inheritance") {
+				out[r.ControlID] = true
 			}
 		}
 	}
@@ -1059,26 +1051,20 @@ func dropInherited(findings []ar.Finding, sspPath string) ([]ar.Finding, []strin
 
 // inputDigests records what the document was computed from, by digest.
 func inputDigests(workbook, source []byte, fromCatalog bool, planPath string) ([]ar.InputDigest, error) {
-	inputs := []ar.InputDigest{{Label: "workbook", SHA256: sha256Hex(workbook)}}
+	inputs := []ar.InputDigest{{Label: "workbook", SHA256: digest.Bytes(workbook)}}
 	label := "controls"
 	if fromCatalog {
 		label = "catalogue"
 	}
-	inputs = append(inputs, ar.InputDigest{Label: label, SHA256: sha256Hex(source)})
+	inputs = append(inputs, ar.InputDigest{Label: label, SHA256: digest.Bytes(source)})
 	if planPath != "" {
 		planBytes, err := resolveInput(planPath)
 		if err != nil {
 			return nil, fmt.Errorf("read plan: %w", err)
 		}
-		inputs = append(inputs, ar.InputDigest{Label: "plan", SHA256: sha256Hex(planBytes)})
+		inputs = append(inputs, ar.InputDigest{Label: "plan", SHA256: digest.Bytes(planBytes)})
 	}
 	return inputs, nil
-}
-
-// sha256Hex is the digest form the input record carries.
-func sha256Hex(b []byte) string {
-	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:])
 }
 
 // planScope reads the control ids an assessment plan puts in scope.
@@ -1169,13 +1155,13 @@ func hashEvidence(dir string, findings []ar.Finding) (map[string]ar.EvidenceHash
 		if err != nil {
 			return nil, fmt.Errorf("read evidence %s: %w", path, err)
 		}
-		sum := sha256.Sum256(data)
+		sumHex := digest.Bytes(data)
 		info, err := os.Stat(path)
 		if err != nil {
 			return nil, err
 		}
 		out[f.Evidence] = ar.EvidenceHash{
-			SHA256:     hex.EncodeToString(sum[:]),
+			SHA256:     sumHex,
 			RecordedAt: info.ModTime().UTC().Format(time.RFC3339),
 		}
 	}

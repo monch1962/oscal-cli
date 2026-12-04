@@ -82,3 +82,43 @@ func TestSheetsAcceptsWorkbookAtCap(t *testing.T) {
 		t.Fatalf("got %d sheets, want 1", len(sheets))
 	}
 }
+
+// The readers fail closed on a header they do not recognise; that decision lives
+// in these two functions, so they are tested directly rather than only through
+// the two workbook readers above them.
+func TestAliasForIsCaseAndSpaceInsensitive(t *testing.T) {
+	aliases := map[string][]string{"control": {"control_id", "control id", "control"}}
+	for _, h := range []string{"control_id", "  Control ID ", "CONTROL"} {
+		if got := AliasFor(h, aliases); got != "control" {
+			t.Errorf("AliasFor(%q) = %q, want control", h, got)
+		}
+	}
+	if got := AliasFor("auditor_notes", aliases); got != "" {
+		t.Errorf("AliasFor(unknown) = %q, want empty", got)
+	}
+}
+
+func TestLocateHeaderRequiresEveryColumn(t *testing.T) {
+	aliases := map[string][]string{
+		"control":  {"control_id"},
+		"assessor": {"assessor_finding"},
+	}
+	grid := [][]string{
+		{"title", "some preamble"},
+		{"control_id", "assessor_finding"},
+		{"ism-0009", "Satisfied"},
+	}
+	row, cols := LocateHeader(grid, aliases, "control", "assessor")
+	if row != 1 {
+		t.Fatalf("header row = %d, want 1", row)
+	}
+	if cols["control"] != 0 || cols["assessor"] != 1 {
+		t.Errorf("column map = %v", cols)
+	}
+
+	// A header missing a required column must not be accepted, or a workbook with
+	// the wrong shape would be read as if it had the right one.
+	if row, _ := LocateHeader([][]string{{"control_id"}}, aliases, "control", "assessor"); row != -1 {
+		t.Errorf("LocateHeader accepted a header missing a required column (row %d)", row)
+	}
+}

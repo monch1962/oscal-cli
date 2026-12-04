@@ -320,22 +320,37 @@ The closing loop: a *filled* IRAP workbook lands back in OSCAL as
 `assessment-results` — validated against the catalogue that owns its control
 ids, carrying the assessor's recorded statuses and the honesty note:
 
+Two documents, in the order an assessment actually happens. First the **plan**,
+issued before anyone fills a workbook:
+
+```bash
+oscal-cli plan --controls demo/data/meridian-controls.json \
+  --system meridian --ssp ./meridian.ssp.oscal.json \
+  --format json > demo/output/meridian.assessment-plan.json
+```
+
+Then the **results**, importing that plan:
+
 ```bash
 oscal-cli findings --catalog demo/docs/ism.catalog.oscal.json \
   --system meridian --input demo/data/meridian-irap-filled.xlsx \
+  --plan ./meridian.assessment-plan.json \
   --format json > demo/output/meridian.assessment-results.oscal.json
 ```
 
-(Redirected to the file; the committed sample is
-`demo/docs/meridian.assessment-results.oscal.json`.) The emitted document opens
+(Redirected to the files; the committed samples are
+`demo/docs/meridian.assessment-plan.json` and
+`demo/docs/meridian.assessment-results.oscal.json`.) The results document opens
 with:
 
 ```json
 {"assessment-results": {
   "uuid": "…",
   "metadata": {"title": "Assessment results", "last-modified": "1970-01-01T00:00:00Z",
-               "version": "1", "oscal-version": "1.2.3"},
-  "import-ap": {"href": "urn:oscal-cli:assessment-instrument", …},
+               "version": "1", "oscal-version": "1.2.3",
+               "props": [{"name": "system-id", "ns": "…/ns/au", "value": "meridian"},
+                         {"name": "input-workbook", "ns": "…/ns/au", "value": "9f2c…"}]},
+  "import-ap": {"href": "./meridian.assessment-plan.json"},
   "results": [{
     "uuid": "…", "title": "Assessment results", "start": "1970-01-01T00:00:00Z",
     "reviewed-controls": {"control-selections": [{"include-controls": [{"control-id": "ism-0009"}, …]}]},
@@ -388,8 +403,9 @@ The committed samples are byte-identical to what this run produces:
 
 ```text
 meridian.ssp.oscal.json                    reproduce->commit: OK
+meridian.assessment-plan.json              reproduce->commit: OK
 meridian.assessment-results.oscal.json     reproduce->commit: OK
-2/2 committed sample documents verified byte-identical.
+3/3 committed sample documents verified byte-identical.
 ```
 
 If these ever diverge, the script fails — so the demo cannot teach a phantom

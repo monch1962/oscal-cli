@@ -8,11 +8,10 @@
 package mirror
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/monch1962/oscal-cli/internal/digest"
 	"io"
 	"io/fs"
 	"net/http"
@@ -180,25 +179,11 @@ func Fetch(baseURL string, a Artifact, cacheDir string) (string, error) {
 // verified, so it is not reused.
 var errNoDigest = errors.New("cached artifact has no digest sidecar")
 
-// fileDigest is the hex sha256 of a file.
-func fileDigest(path string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
-}
-
 // writeDigest records the digest of a downloaded artifact beside it. This is
 // integrity at rest — it proves the cached file is the one that was downloaded,
 // not that the mirror served the right thing.
 func writeDigest(path string) error {
-	sum, err := fileDigest(path)
+	sum, err := digest.File(path)
 	if err != nil {
 		return fmt.Errorf("digest %s: %w", path, err)
 	}
@@ -217,7 +202,7 @@ func verifyDigest(path string) error {
 		return err
 	}
 	want := strings.TrimSpace(string(raw))
-	got, err := fileDigest(path)
+	got, err := digest.File(path)
 	if err != nil {
 		return err
 	}

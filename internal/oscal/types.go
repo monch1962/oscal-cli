@@ -65,3 +65,20 @@ func (c Control) PropsValues(name string) []string {
 	}
 	return out
 }
+
+// PropValue returns the value of the first prop with the given name. Props are
+// compared by their internal name ("au:classification"), which is what the
+// boundary conversion canonicalises both wire forms to.
+func PropValue(props []Prop, name string) string {
+	for _, p := range props {
+		if p.Name == name {
+			return p.Value
+		}
+	}
+	return ""
+}
+
+// HasProp reports whether a prop with the given name carries a value.
+func HasProp(props []Prop, name string) bool {
+	return PropValue(props, name) != ""
+}

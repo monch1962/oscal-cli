@@ -162,3 +162,27 @@ the mapped frameworks acceptable — with what conditions?** That is the same
 judgement you have always made; the difference is that the material you weigh it
 against is deterministic, paired, and traceable to the baseline and the
 regulator obligations it serves.
+
+## The portfolio view
+
+One assessment-results document answers for one system. When you are deciding
+across several, `rollup` puts them side by side:
+
+```bash
+oscal-cli rollup --ar meridian.assessment-results.json \
+  --ar core-banking.assessment-results.json --format text
+```
+
+```text
+system        scope  satisfied  not-satisfied  undetermined  last-modified
+core-banking  12     10         1              1             1970-01-01T00:00:00Z
+meridian      13     9          2              2             1970-01-01T00:00:00Z
+```
+
+Read the last two columns together. `undetermined` is scope minus the findings
+the assessor actually recorded, so it is the one that says how much nobody
+looked at — and an assessment with a clean `not-satisfied` count but a large
+`undetermined` count is not a clean assessment. A document with no `system-id`
+appears as `(unidentified)` rather than disappearing: a portfolio that quietly
+drops a system is worse than one that shows a gap.
+

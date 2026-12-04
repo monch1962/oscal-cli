@@ -296,12 +296,7 @@ func contains(xs []string, v string) bool {
 
 // Prop returns the value of the named prop, or "".
 func Prop(ps []oscal.Prop, name string) string {
-	for _, p := range ps {
-		if p.Name == name {
-			return p.Value
-		}
-	}
-	return ""
+	return oscal.PropValue(ps, name)
 }
 
 // ControlReq is one hardening control harvested from a component-definition's
