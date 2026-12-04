@@ -190,6 +190,7 @@ func cmdApply(args []string) {
 	fs.Parse(args)
 
 	*format = formatAllowed("apply", *format, "text", "json")
+	*version = versionAllowed("apply", *version)
 
 	require(*class != "" || *ee != "", fs)
 	var cat oscal.Catalog
@@ -286,6 +287,7 @@ func cmdFetch(args []string) {
 	ee := fs.String("essential-eight", "", "target Essential Eight level (e.g. ML2)")
 	fs.Parse(args)
 
+	*version = versionAllowed("fetch", *version)
 	require(*class != "" || *ee != "", fs)
 	if err := cmdFetchImpl(*base, *out, *class, *ee, *version); err != nil {
 		fatal(err)
@@ -1001,6 +1003,18 @@ func readControls(path string) ([]oscal.Control, error) {
 // emitted text (or JSON, for component-def) and exited 0: the caller got the
 // wrong artifact with no error. An unknown value is now a usage error (exit 2)
 // that names the legal set.
+// versionAllowed rejects an unusable --version at the usage layer, so a typo in
+// a tag exits 2 like an unknown --format, not 1 like an invalid document. The
+// value gets interpolated into a request path and a cache path, which is why
+// mirror.ValidateVersion exists at all.
+func versionAllowed(verb, v string) string {
+	if err := mirror.ValidateVersion(v); err != nil {
+		fmt.Fprintf(os.Stderr, "error: %s: %v\n", verb, err)
+		os.Exit(2)
+	}
+	return v
+}
+
 func formatAllowed(verb, got string, allowed ...string) string {
 	v := strings.ToLower(strings.TrimSpace(got))
 	for _, a := range allowed {

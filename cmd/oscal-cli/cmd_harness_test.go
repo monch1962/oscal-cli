@@ -1102,3 +1102,26 @@ func TestComponentDefAndFindingsStampMetadata(t *testing.T) {
 		t.Errorf("assessment-results metadata missing required keys: %+v", arDoc.AssessmentResults.Metadata)
 	}
 }
+
+// A bad --version is a usage error: the value cannot be acted on at all, so it
+// must exit 2 like an unknown --format, not 1 like an invalid document. A
+// scheduled job uses that difference to tell a typo in its own config from a
+// bad input file.
+func TestBadVersionIsAUsageError(t *testing.T) {
+	// Both verbs that accept --version: fetch downloads, apply resolves a mirror.
+	cases := [][]string{
+		{"fetch", "--version", "../x", "--classification", "PROTECTED"},
+		{"apply", "--mirror", "--classification", "PROTECTED", "--version", "../x"},
+	}
+	for _, args := range cases {
+		t.Run(args[0], func(t *testing.T) {
+			_, stderr, code := run(t, args, "")
+			if code != 2 {
+				t.Fatalf("exit = %d, want 2 (usage error); stderr: %s", code, stderr)
+			}
+			if !strings.Contains(stderr, "invalid version") {
+				t.Errorf("stderr = %q, want it to name the invalid version", stderr)
+			}
+		})
+	}
+}
