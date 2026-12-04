@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -51,5 +52,46 @@ func TestResolveRejectsUnsafeVersion(t *testing.T) {
 		if _, err := Resolve(Selector{Classification: "PROTECTED", Version: v}); err != nil {
 			t.Errorf("Resolve rejected the valid version %q: %v", v, err)
 		}
+	}
+}
+
+// A mirror response is parsed as a catalogue, so an unbounded read is the
+// "unbounded resource use on malformed input" failure SECURITY.md calls a
+// vulnerability. Both framings must be capped: a declared Content-Length and a
+// chunked body that declares nothing.
+func TestFetchRejectsOversizeBody(t *testing.T) {
+	old := maxArtifactBytes
+	maxArtifactBytes = 1 << 10 // 1 KB, so the test stays small
+	defer func() { maxArtifactBytes = old }()
+
+	// Valid JSON, so only a size cap can reject it: 8 KB of title padding is
+	// four times the 1 KB cap, and a non-JSON body would fail the wrong check.
+	big := []byte(`{"catalog":{"uuid":"x","metadata":{"title":"` + strings.Repeat("a", 8<<10) + `"},"controls":[]}}`)
+	for _, tc := range []struct {
+		name    string
+		chunked bool
+	}{
+		{"declared-length", false},
+		{"chunked", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.chunked {
+					w.(http.Flusher).Flush() // commit headers with no Content-Length
+				}
+				_, _ = w.Write(big)
+			}))
+			defer srv.Close()
+
+			cache := filepath.Join(t.TempDir(), "cache")
+			art := Artifact{Name: "PROTECTED", File: "ISM_PROTECTED-baseline-resolved-profile_catalog.json"}
+
+			if _, err := Fetch(srv.URL, art, cache); err == nil {
+				t.Fatal("Fetch accepted a body larger than the cap")
+			}
+			if _, err := os.Stat(filepath.Join(cache, art.File)); err == nil {
+				t.Fatal("Fetch wrote an oversize body to the cache")
+			}
+		})
 	}
 }

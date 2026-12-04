@@ -109,6 +109,11 @@ func (a Artifact) rawURLPath() string {
 	return ref + "/" + a.File
 }
 
+// maxArtifactBytes caps one mirror response. A catalogue is parsed after the
+// read, so an unbounded body is an unbounded allocation on inputs the mirror
+// controls.
+var maxArtifactBytes int64 = 64 << 20
+
 // client bounds every mirror download, so a hung mirror cannot stall the CLI
 // (the same 30s limit resolveInput applies to URL ingestion).
 var client = &http.Client{Timeout: 30 * time.Second}
@@ -137,9 +142,14 @@ func Fetch(baseURL string, a Artifact, cacheDir string) (string, error) {
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("fetch %s: HTTP %d", raw, resp.StatusCode)
 	}
-	data, err := io.ReadAll(resp.Body)
+	// Read one byte past the cap so an oversize body is detected rather than
+	// silently truncated, and never buffer more than the cap.
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxArtifactBytes+1))
 	if err != nil {
 		return "", fmt.Errorf("read %s: %w", raw, err)
+	}
+	if int64(len(data)) > maxArtifactBytes {
+		return "", fmt.Errorf("fetch %s: response exceeds the %d-byte limit", raw, maxArtifactBytes)
 	}
 	if !json.Valid(data) {
 		return "", fmt.Errorf("fetch %s: response is not valid JSON", raw)
