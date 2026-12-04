@@ -229,6 +229,26 @@ if the workbook is not a recognised scaffold, and maps columns by cell
 reference so an auditor who leaves a cell blank cannot silently shift the
 data.
 
+## Portfolio view (`rollup`)
+
+One assessment-results document answers for one system. `rollup` puts several
+side by side:
+
+```bash
+./bin/oscal-cli rollup --ar meridian.json --ar core-banking.json --format text
+
+system        scope  satisfied  not-satisfied  undetermined  last-modified
+core-banking  12     10         1              1             1970-01-01T00:00:00Z
+meridian      13     9          2              2             1970-01-01T00:00:00Z
+```
+
+`undetermined` is scope minus the findings the assessor actually recorded, so the
+column an officer reads last is the one that says how much nobody looked at. A
+document with no `system-id` still appears — as `(unidentified)` — because a
+portfolio that refuses to load because of one old file helps nobody; a file that
+is not assessment-results is an error, named, because silently skipping it would
+make the view look complete.
+
 ## What a document was computed from
 
 Every `findings` run records its inputs by **digest**, not by path:

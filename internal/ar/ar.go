@@ -323,6 +323,14 @@ func Assemble(o Options) ([]byte, error) {
 	}
 
 	metadata := oscalmeta.NewMetadata(title, version, stamp)
+	// The system as a key, not just as prose in the result description: a
+	// portfolio view needs ten documents it can tell apart.
+	if o.SystemUUID != "" {
+		metadata.Props = append(metadata.Props, oscal.Prop{
+			Name:  "au:system-id",
+			Value: o.SystemUUID,
+		})
+	}
 	for _, in := range o.Inputs {
 		if in.Label == "" || in.SHA256 == "" {
 			continue

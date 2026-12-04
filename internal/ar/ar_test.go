@@ -321,3 +321,36 @@ func TestAssembleRecordsItsInputs(t *testing.T) {
 		t.Error("the document carries a filesystem path")
 	}
 }
+
+// A results document has to name the system it is about, as a key rather than
+// prose: a portfolio view is only possible if ten documents can be told apart.
+func TestAssembleNamesTheSystem(t *testing.T) {
+	out, err := Assemble(Options{
+		SystemUUID:   "meridian",
+		ControlUUIDs: map[string]string{"ism-0009": "ism-0009"},
+		ControlIDs:   []string{"ism-0009"},
+		Findings:     []Finding{{ControlID: "ism-0009", AssessorStatus: "Satisfied"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		AR struct {
+			Metadata struct {
+				Props []struct{ Name, Value string } `json:"props"`
+			} `json:"metadata"`
+		} `json:"assessment-results"`
+	}
+	if err := json.Unmarshal(out, &doc); err != nil {
+		t.Fatal(err)
+	}
+	var system string
+	for _, p := range doc.AR.Metadata.Props {
+		if p.Name == "system-id" {
+			system = p.Value
+		}
+	}
+	if system != "meridian" {
+		t.Errorf("system-id prop = %q, want meridian", system)
+	}
+}

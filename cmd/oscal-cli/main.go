@@ -37,6 +37,7 @@ package main
 
 import (
 	"crypto/sha256"
+	"encoding/csv"
 	"encoding/hex"
 	"encoding/json"
 	"flag"
@@ -47,7 +48,9 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
+	"text/tabwriter"
 	"time"
 
 	"github.com/monch1962/oscal-cli/internal/ap"
@@ -67,6 +70,7 @@ import (
 	"github.com/monch1962/oscal-cli/internal/poam"
 	"github.com/monch1962/oscal-cli/internal/render"
 	"github.com/monch1962/oscal-cli/internal/resolve"
+	"github.com/monch1962/oscal-cli/internal/rollup"
 	"github.com/monch1962/oscal-cli/internal/ssp"
 	"github.com/monch1962/oscal-cli/internal/validate"
 )
@@ -109,6 +113,8 @@ func main() {
 		cmdStale(os.Args[2:])
 	case "plan":
 		cmdPlan(os.Args[2:])
+	case "rollup":
+		cmdRollup(os.Args[2:])
 	case "help", "-h", "--help":
 		usage()
 	default:
@@ -152,7 +158,9 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
                        (compatibility) author from a flat manifest array
    oscal-cli fetch   --classification C [--essential-eight ML] [--version TAG]
                       [--out DIR] [--base URL]
-    oscal-cli plan     --controls FILE | --catalog FILE --system NAME --ssp HREF
+    oscal-cli rollup   --ar FILE [--ar FILE ...] [--format text|csv|json]
+                      one row per system: scope, satisfied, not-satisfied, undetermined
+   oscal-cli plan     --controls FILE | --catalog FILE --system NAME --ssp HREF
                       [--title T] [--version V] [--last-modified TS] [--format json|text]
                       issue the assessment scope (an OSCAL assessment-plan) before the workbook goes out
    oscal-cli stale    --ssp FILE --latest VERSION [--format text|json]
@@ -185,6 +193,7 @@ Verbs:
   version  print the build version and the OSCAL model version it authors to
   stale    report whether a plan's recorded baseline version is still current
   plan     issue an assessment plan (the scope) that the results document can import
+  rollup   one row per system across several assessment-results documents
   legacy     normalize adapter rows -> accepted/review-queue by confidence;
              with --connector xlsx|pdf, extract rows from the file first
              (the connector parses the file's structure; a file laid out
@@ -807,6 +816,74 @@ func cmdFindings(args []string) {
 		return
 	}
 	emitFindingsText(findings)
+}
+
+// stringList is a repeatable string flag (--ar a.json --ar b.json).
+type stringList []string
+
+func (s *stringList) String() string { return strings.Join(*s, ",") }
+
+func (s *stringList) Set(v string) error {
+	*s = append(*s, v)
+	return nil
+}
+
+// cmdRollup reads several assessment-results documents and prints one row per
+// system. It reports what the documents say; it does not judge a system it has
+// no document for, and it says so rather than showing a zero.
+func cmdRollup(args []string) {
+	fs := flag.NewFlagSet("rollup", flag.ExitOnError)
+	var ars stringList
+	fs.Var(&ars, "ar", "assessment-results document to include (repeatable)")
+	format := fs.String("format", "text", "output format: text | csv | json")
+	fs.Parse(args)
+
+	*format = formatAllowed("rollup", *format, "text", "csv", "json")
+	require(len(ars) > 0, fs)
+
+	docs := make([]rollup.Document, 0, len(ars))
+	for _, path := range ars {
+		data, err := resolveInput(path)
+		if err != nil {
+			fatal(fmt.Errorf("read %s: %w", path, err))
+		}
+		docs = append(docs, rollup.Document{Name: path, Data: data})
+	}
+	rows, err := rollup.Summarize(docs)
+	if err != nil {
+		fatal(err)
+	}
+
+	switch *format {
+	case "json":
+		out, err := json.MarshalIndent(rows, "", "  ")
+		if err != nil {
+			fatal(err)
+		}
+		fmt.Println(string(out))
+	case "csv":
+		w := csv.NewWriter(os.Stdout)
+		_ = w.Write([]string{"system", "scope", "satisfied", "not-satisfied", "undetermined", "last-modified"})
+		for _, r := range rows {
+			_ = w.Write([]string{
+				r.System,
+				strconv.Itoa(r.Scope),
+				strconv.Itoa(r.Satisfied),
+				strconv.Itoa(r.NotSatisfied),
+				strconv.Itoa(r.Undetermined),
+				r.LastModified,
+			})
+		}
+		w.Flush()
+	default:
+		tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+		fmt.Fprintln(tw, "system\tscope\tsatisfied\tnot-satisfied\tundetermined\tlast-modified")
+		for _, r := range rows {
+			fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\t%s\n",
+				r.System, r.Scope, r.Satisfied, r.NotSatisfied, r.Undetermined, r.LastModified)
+		}
+		_ = tw.Flush()
+	}
 }
 
 // cmdPlan issues the assessment scope: the controls an assessor is asked to work

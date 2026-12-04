@@ -1651,3 +1651,44 @@ func TestFindingsRecordsInputDigests(t *testing.T) {
 		t.Error("no digest for the control inventory")
 	}
 }
+
+// An authorising officer reads systems, not documents: one row per system, with
+// the counts that drive a conversation.
+func TestRollupSummarisesSystems(t *testing.T) {
+	dir := t.TempDir()
+	mk := func(name, system string, scope, satisfied, notSatisfied int) string {
+		var includes, findings []string
+		for i := 0; i < scope; i++ {
+			includes = append(includes, `{"control-id":"c`+string(rune('a'+i))+`"}`)
+		}
+		for i := 0; i < satisfied; i++ {
+			findings = append(findings, `{"target":{"status":{"state":"satisfied"}}}`)
+		}
+		for i := 0; i < notSatisfied; i++ {
+			findings = append(findings, `{"target":{"status":{"state":"not-satisfied"}}}`)
+		}
+		body := `{"assessment-results":{"metadata":{"last-modified":"1970-01-01T00:00:00Z","props":[{"name":"system-id","value":"` + system + `"}]},"results":[{"reviewed-controls":{"control-selections":[{"include-controls":[` + strings.Join(includes, ",") + `]}]},"findings":[` + strings.Join(findings, ",") + `]}]}}`
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	a := mk("a.json", "alpha", 3, 2, 1)
+	b := mk("b.json", "beta", 2, 2, 0)
+
+	so, se, code := run(t, []string{"rollup", "--ar", a, "--ar", b, "--format", "csv"}, "")
+	if code != 0 {
+		t.Fatalf("rollup exit = %d: %s", code, se)
+	}
+	lines := strings.Split(strings.TrimSpace(so), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("csv lines = %d, want a header and two rows:\n%s", len(lines), so)
+	}
+	if !strings.Contains(lines[1], "alpha") || !strings.Contains(lines[2], "beta") {
+		t.Errorf("rows not in system order:\n%s", so)
+	}
+	if !strings.Contains(lines[1], "3") || !strings.Contains(lines[1], "2") {
+		t.Errorf("alpha row lacks its counts: %q", lines[1])
+	}
+}

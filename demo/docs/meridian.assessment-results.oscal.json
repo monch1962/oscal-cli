@@ -13,6 +13,11 @@
           "value": "oscal-cli dev"
         },
         {
+          "name": "system-id",
+          "ns": "https://github.com/monch1962/oscal-cli/ns/au",
+          "value": "meridian"
+        },
+        {
           "name": "input-workbook",
           "ns": "https://github.com/monch1962/oscal-cli/ns/au",
           "value": "cdc5b8f2367f2dcfd959cba2ff788266175a57fe7288cd72c81b58f44fda10a6"
