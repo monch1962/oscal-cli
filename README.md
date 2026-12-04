@@ -204,6 +204,25 @@ if the workbook is not a recognised scaffold, and maps columns by cell
 reference so an auditor who leaves a cell blank cannot silently shift the
 data.
 
+## Baseline staleness
+
+An SSP built against an ISM release keeps claiming that baseline forever. Record
+the version when you build, then check it in CI:
+
+```bash
+./bin/oscal-cli ssp --controls data/work/meridian-mutual-controls.json \
+  --system meridian --profile '#ISM_PROTECTED' --baseline-version v2026.09.4 > meridian.ssp.json
+
+./bin/oscal-cli stale --ssp meridian.ssp.json --latest v2026.12.1
+# stale: built for v2026.09.4, latest is v2026.12.1   (exit 1)
+```
+
+The version is a namespaced metadata prop, so it survives any tool that round-trips
+OSCAL props. `stale` exits 1 when the plan is behind **and** when the plan records
+no version at all: "cannot tell" is not "fresh", and a CI gate must not read it
+that way. `--format json` gives `{recorded-baseline, latest-baseline, stale}` for
+a dashboard.
+
 ## System components change signal
 
 `components` diffs a governed component register against an IaC state

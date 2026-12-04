@@ -101,6 +101,8 @@ func main() {
 		cmdServe(os.Args[2:])
 	case "version":
 		cmdVersion()
+	case "stale":
+		cmdStale(os.Args[2:])
 	case "help", "-h", "--help":
 		usage()
 	default:
@@ -125,6 +127,7 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
    oscal-cli ssp      --controls FILE --system NAME --profile HREF [--title T] [--version V]
                        [--components name=uuid,...] [--format text|json]
                        [--component-def FILE [--capability NAME]] [--last-modified TS]
+                       [--baseline-version V]
                        emit an OSCAL System Security Plan; --component-def composes system-components from an authored component-definition
   oscal-cli findings --controls FILE | --catalog FILE --system NAME --input wb.xlsx
                        [--title T] [--version V] [--last-modified TS] [--format json|text] [--poam]
@@ -142,7 +145,10 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
                        (compatibility) author from a flat manifest array
    oscal-cli fetch   --classification C [--essential-eight ML] [--version TAG]
                       [--out DIR] [--base URL]
-    oscal-cli validate --file FILE [--format text|json]
+    oscal-cli stale    --ssp FILE --latest VERSION [--format text|json]
+                      report whether the plan's recorded baseline version is still current
+                      (exits 1 when the plan is behind, or records no version at all)
+   oscal-cli validate --file FILE [--format text|json]
     oscal-cli assess   --component-def FILE [--format xlsx|json|text] [--out PATH]
                        harvest a component-definition's hardening controls into an assessor scaffold workbook (xlsx requires --out)
    oscal-cli legacy   --input FILE [--threshold F] [--format text|json|controls]
@@ -167,6 +173,7 @@ Verbs:
   assess   harvest a component-definition's hardening controls into an assessor scaffold workbook
   serve    expose every verb over HTTP (loopback by default, no auth)
   version  print the build version and the OSCAL model version it authors to
+  stale    report whether a plan's recorded baseline version is still current
   legacy     normalize adapter rows -> accepted/review-queue by confidence;
              with --connector xlsx|pdf, extract rows from the file first
              (the connector parses the file's structure; a file laid out
@@ -532,6 +539,7 @@ func cmdSSP(args []string) {
 	componentDef := fs.String("component-def", "", "path to a component-definition to compose system-components from")
 	capability := fs.String("capability", "", "restrict --component-def components to this capability (optional)")
 	lastModified := fs.String("last-modified", "", "metadata.last-modified stamp (RFC 3339); default SOURCE_DATE_EPOCH, else a fixed sentinel")
+	baselineVersion := fs.String("baseline-version", "", "ISM mirror tag this plan is built against (e.g. v2026.09.4), so 'stale' can check it later")
 	format := fs.String("format", "text", "output format: text | json")
 	fs.Parse(args)
 
@@ -561,12 +569,13 @@ func cmdSSP(args []string) {
 		}
 	}
 	data, err := ssp.Build(controls, ssp.Options{
-		SystemID:     *system,
-		Title:        *title,
-		Version:      *version,
-		Profile:      *profile,
-		Components:   comps,
-		LastModified: resolveStamp(*lastModified, *format == "json"),
+		SystemID:        *system,
+		Title:           *title,
+		Version:         *version,
+		Profile:         *profile,
+		Components:      comps,
+		LastModified:    resolveStamp(*lastModified, *format == "json"),
+		BaselineVersion: *baselineVersion,
 	})
 	if *format == "json" {
 		printJSON(data, err)
@@ -682,6 +691,83 @@ func cmdFindings(args []string) {
 		return
 	}
 	emitFindingsText(findings)
+}
+
+// cmdStale compares the baseline version a plan recorded with the version now
+// current. It is a check, so an out-of-date plan exits 1: CI needs a non-zero
+// status for "fell behind", not a line of prose someone has to read.
+func cmdStale(args []string) {
+	fs := flag.NewFlagSet("stale", flag.ExitOnError)
+	sspPath := fs.String("ssp", "", "path/URL/stdin (-) to the system security plan")
+	latest := fs.String("latest", "", "the baseline version now current (e.g. the tag you just fetched)")
+	format := fs.String("format", "text", "output format: text | json")
+	fs.Parse(args)
+
+	*format = formatAllowed("stale", *format, "text", "json")
+	require(*sspPath != "" && *latest != "", fs)
+
+	data, err := resolveInput(*sspPath)
+	if err != nil {
+		fatal(fmt.Errorf("read ssp: %w", err))
+	}
+	recorded, err := sspBaselineVersion(data)
+	if err != nil {
+		fatal(err)
+	}
+
+	behind := recorded == "" || recorded != *latest
+	if *format == "json" {
+		out, err := json.MarshalIndent(struct {
+			System   string `json:"system"`
+			Recorded string `json:"recorded-baseline"`
+			Latest   string `json:"latest-baseline"`
+			Stale    bool   `json:"stale"`
+		}{System: *sspPath, Recorded: recorded, Latest: *latest, Stale: behind}, "", "  ")
+		if err != nil {
+			fatal(err)
+		}
+		fmt.Println(string(out))
+	} else {
+		switch {
+		case recorded == "":
+			fmt.Printf("no baseline version recorded in %s; rebuild it with --baseline-version so staleness is checkable\n", *sspPath)
+		case behind:
+			fmt.Printf("stale: built for %s, latest is %s\n", recorded, *latest)
+		default:
+			fmt.Printf("fresh: built for %s, latest is %s\n", recorded, *latest)
+		}
+	}
+	if behind {
+		os.Exit(1)
+	}
+}
+
+// sspBaselineVersion reads the au:baseline-version prop from a plan's metadata.
+// A document that is not a plan is an error, not a plan with no stamp: the two
+// failures need different fixes.
+func sspBaselineVersion(data []byte) (string, error) {
+	var probe map[string]json.RawMessage
+	if err := json.Unmarshal(data, &probe); err != nil {
+		return "", fmt.Errorf("not an OSCAL document: %w", err)
+	}
+	raw, ok := probe["system-security-plan"]
+	if !ok {
+		return "", fmt.Errorf("not a system-security-plan document")
+	}
+	var doc struct {
+		Metadata struct {
+			Props []oscal.Prop `json:"props"`
+		} `json:"metadata"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return "", fmt.Errorf("system-security-plan: %w", err)
+	}
+	for _, p := range doc.Metadata.Props {
+		if p.Name == "au:baseline-version" {
+			return p.Value, nil
+		}
+	}
+	return "", nil
 }
 
 // remediationItems selects the findings a plan of action must carry: the ones

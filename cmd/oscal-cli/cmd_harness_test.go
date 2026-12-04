@@ -1217,3 +1217,63 @@ func TestFindingsPoamEmitsRemediationItems(t *testing.T) {
 		t.Errorf("no poam item carries the assessor's implementation note; descriptions: %+v", doc.Plan.PoamItems)
 	}
 }
+
+// A plan built against an older ISM baseline is not wrong, it is out of date —
+// and until now nothing said so. `stale` compares the version the plan recorded
+// with the one that is current, so CI can fail on a plan that has fallen behind.
+func TestStaleComparesTheRecordedBaseline(t *testing.T) {
+	dir := t.TempDir()
+	sspPath := filepath.Join(dir, "ssp.json")
+
+	so, se, code := run(t, []string{
+		"ssp", "--controls", fixture("testdata/controls-protected.json"),
+		"--system", "core-banking", "--profile", "#ISM_PROTECTED",
+		"--baseline-version", "v2026.09.4", "--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("ssp exit = %d, want 0: %s", code, se)
+	}
+	if err := os.WriteFile(sspPath, []byte(so), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Current: the plan matches the baseline in force.
+	if _, se, code := run(t, []string{"stale", "--ssp", sspPath, "--latest", "v2026.09.4"}, ""); code != 0 {
+		t.Fatalf("stale exit = %d, want 0 for a current plan: %s", code, se)
+	}
+
+	// Behind: the baseline moved.
+	out, _, code := run(t, []string{"stale", "--ssp", sspPath, "--latest", "v2026.12.1"}, "")
+	if code != 1 {
+		t.Fatalf("stale exit = %d, want 1 for an out-of-date plan; output: %s", code, out)
+	}
+	for _, want := range []string{"v2026.09.4", "v2026.12.1"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output %q does not name %s", out, want)
+		}
+	}
+}
+
+// A plan that records no baseline cannot be compared, and saying "fresh" would
+// be a lie: it is unknown, and CI must treat it as a failure to establish.
+func TestStaleWithoutARecordedBaselineFails(t *testing.T) {
+	dir := t.TempDir()
+	sspPath := filepath.Join(dir, "ssp.json")
+	so, se, code := run(t, []string{
+		"ssp", "--controls", fixture("testdata/controls-protected.json"),
+		"--system", "core-banking", "--profile", "#ISM_PROTECTED", "--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("ssp exit = %d, want 0: %s", code, se)
+	}
+	if err := os.WriteFile(sspPath, []byte(so), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, _, code := run(t, []string{"stale", "--ssp", sspPath, "--latest", "v2026.12.1"}, "")
+	if code != 1 {
+		t.Fatalf("stale exit = %d, want 1 when no baseline version is recorded; output: %s", code, out)
+	}
+	if !strings.Contains(out, "baseline") {
+		t.Errorf("output %q does not explain that no baseline version was recorded", out)
+	}
+}

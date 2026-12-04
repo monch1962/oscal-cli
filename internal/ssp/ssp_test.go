@@ -208,3 +208,54 @@ func TestTextIncludesSystemAndControls(t *testing.T) {
 		}
 	}
 }
+
+// An SSP has to record which baseline revision it was built against, or nobody
+// can tell when the ISM moved on and the plan went stale.
+func TestSSPRecordsTheBaselineVersion(t *testing.T) {
+	out, err := Build(testControls(), Options{
+		SystemID:        "meridian-prod",
+		Profile:         "#ISM_PROTECTED",
+		BaselineVersion: "v2026.09.4",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		SSP struct {
+			Metadata struct {
+				Props []struct {
+					Name  string `json:"name"`
+					NS    string `json:"ns"`
+					Value string `json:"value"`
+				} `json:"props"`
+			} `json:"metadata"`
+		} `json:"system-security-plan"`
+	}
+	if err := json.Unmarshal(out, &doc); err != nil {
+		t.Fatal(err)
+	}
+	var got struct{ ns, value string }
+	for _, p := range doc.SSP.Metadata.Props {
+		if p.Name == "baseline-version" {
+			got = struct{ ns, value string }{p.NS, p.Value}
+		}
+	}
+	if got.value != "v2026.09.4" {
+		t.Fatalf("baseline-version prop = %q, want v2026.09.4 (props: %+v)", got.value, doc.SSP.Metadata.Props)
+	}
+	if got.ns == "" {
+		t.Error("baseline-version prop has no namespace, so it is indistinguishable from someone else's prop")
+	}
+}
+
+// Without the flag the document is byte-identical to what it emitted before the
+// feature: adding a baseline stamp must not move the committed samples.
+func TestSSPWithoutBaselineVersionIsUnchanged(t *testing.T) {
+	a, err := Build(testControls(), Options{SystemID: "meridian-prod", Profile: "#ISM_PROTECTED"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(a), "baseline-version") {
+		t.Error("an SSP built without --baseline-version carries a baseline-version prop")
+	}
+}

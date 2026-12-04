@@ -154,6 +154,9 @@ type Options struct {
 	Profile      string
 	Description  string
 	Components   []Component
+	// BaselineVersion is the ISM mirror tag this plan was built against. Empty
+	// means the plan records none, and nothing can later detect staleness.
+	BaselineVersion string
 }
 
 // Build renders an OSCAL System Security Plan for the given controls. It is
@@ -238,10 +241,20 @@ func Build(controls []oscal.Control, o Options) ([]byte, error) {
 		}
 	}
 
+	md := oscalmeta.NewMetadata(title, version, o.LastModified)
+	if o.BaselineVersion != "" {
+		// Namespaced, so a consumer can tell our stamp from someone else's prop
+		// with the same local name.
+		md.Props = append(md.Props, oscal.Prop{
+			Name:  "au:baseline-version",
+			Value: o.BaselineVersion,
+		})
+	}
+
 	doc := Document{
 		SystemSecurityPlan: SSP{
 			UUID:          oscal.DeriveUUID(o.SystemID, o.Profile, version),
-			Metadata:      oscalmeta.NewMetadata(title, version, o.LastModified),
+			Metadata:      md,
 			ImportProfile: ImportProfile{Href: o.Profile},
 			SystemCharacteristics: SystemCharacteristics{
 				SystemIDs:   []SystemID{{ID: o.SystemID}},
