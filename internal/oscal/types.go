@@ -26,14 +26,15 @@ type Metadata struct {
 type Control struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
-	Props []Prop `json:"props"`
+	Props []Prop `json:"props,omitempty"`
 	Parts []Part `json:"parts,omitempty"`
 }
 
 // Part is a control sub-section; `name == \"statement\"` holds the prose.
 type Part struct {
+	ID    string `json:"id,omitempty"`
 	Name  string `json:"name"`
-	Prose string `json:"prose"`
+	Prose string `json:"prose,omitempty"`
 }
 
 // Prop is a name/value attribute (with optional ns) carrying AU-specific tags.

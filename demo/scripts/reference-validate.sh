@@ -56,36 +56,14 @@ check() { # usage: check [--shape] FILE
   fi
 }
 
-# check_known reports a failure without failing the run: a recorded gap, not a
-# hidden one.
-check_known() {
-  local f="$1"
-  local out
-  if out=$("$REF" validate "$f" 2>&1); then
-    echo "ok   $f"
-    return
-  fi
-  echo "KNOWN-GAP $f"
-  echo "$out" | sed 's/\x1b\[[0-9;]*m//g' | grep -E "FATAL|ERROR" | grep -vE "subschemas matched|schema violations found|is not permitted \[|required key \[[a-z-]+\] not found \[" | head -3 | sed 's/^/       /'
-}
-
 # Fully conformant: the ISM slices are hand-authored and now meet the model.
 check demo/docs/ism.catalog.oscal.json
 check demo/docs/ism.catalog-old.oscal.json
 
-# Known gaps: the generated hardening artefacts do not pass yet. They are
-# reported every run but do not fail the job, so the gap stays visible without
-# turning the weekly check into noise everyone learns to ignore. Fixing them
-# means changing the generator:
-#   - catalogue control props 'source', 'source-id' and 'domain' are not in the
-#     catalog model's allowed set (alt-identifier, label, marking, sort-id,
-#     status); the provenance belongs on the component-definition, which has it.
-#   - catalogue controls carry no 'statement' part, which the model requires on
-#     a control that is not withdrawn.
-#   - the component-definition's metadata.remarks is an array; the model wants a
-#     string, and each control-implementation needs a description.
-check_known demo/docs/kubernetes-hardening.catalog.oscal.json
-check_known demo/docs/kubernetes-hardening.component-definition.json
+# Generated hardening artefacts: the catalogue and the component-definition the
+# assessor flow reads. These were the repo's last non-conformant documents.
+check demo/docs/kubernetes-hardening.catalog.oscal.json
+check demo/docs/kubernetes-hardening.component-definition.json
 
 # Shape only: these import something that does not resolve inside the repo.
 check --shape demo/docs/meridian.ssp.oscal.json
@@ -102,4 +80,3 @@ if [ "$failed" -ne 0 ]; then
 fi
 echo
 echo "all checked documents are valid against the reference implementation"
-echo "(known gaps are reported above and do not fail this run; see the script header)"

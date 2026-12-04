@@ -59,11 +59,16 @@ func CatalogFromControlReqs(rows []ControlReq) ([]byte, error) {
 		controls = append(controls, oscal.Control{
 			ID:    id,
 			Title: r.Description,
-			Props: []oscal.Prop{
-				{Name: "source", Value: r.Source},
-				{Name: "source-id", Value: r.SourceID},
-				{Name: "domain", Value: r.Domain},
-			},
+			// No provenance props: the catalog model allows only alt-identifier,
+			// label, marking, sort-id and status on a control, and the
+			// component-definition already carries source/source-id/domain. The
+			// statement part is what the model requires of a control that has not
+			// been withdrawn.
+			Parts: []oscal.Part{{
+				ID:    id + "-statement",
+				Name:  "statement",
+				Prose: r.Description,
+			}},
 		})
 	}
 

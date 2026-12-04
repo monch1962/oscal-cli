@@ -1,104 +1,112 @@
 {
- "component-definition": {
-  "uuid": "5b3ec2fc-3f20-4bb2-8a3e-d6a2d26d47a1",
-  "metadata": {
-   "title": "Kubernetes Hardening Component Definition (fixture slice)",
-   "version": "0.1.0",
-   "remarks": [
-    "Committed fixture for the instance-assessment pack; a truncated copy of the cloud-services-OSCAL Kubernetes catalogue shape. Lists what each security domain supports; it asserts nothing about any running cluster."
-   ],
-   "last-modified": "2026-11-01T00:00:00Z",
-   "oscal-version": "1.2.3"
-  },
-  "components": [
-   {
-    "uuid": "a99a31ed-de21-4f0b-8c2e-111111111111",
-    "type": "policy",
-    "title": "Admission Controller",
-    "description": "Controls admission of pods to the control plane",
-    "control-implementations": [
-     {
-      "uuid": "a99a31ed-de21-4f0b-8c2e-222222222222",
-      "source": "https://www.cisecurity.org/benchmark/kubernetes/",
-      "implemented-requirements": [
-       {
-        "uuid": "a99a31ed-de21-4f0b-8c2e-333333333333",
-        "control-id": "cis-1.2.10",
-        "description": "Ensure that the --enable-admission-plugins parameter is set to a value that does not include AlwaysAdmit",
-        "props": [
-         {
-          "name": "source",
-          "value": "CIS Kubernetes Benchmark v2.0"
-         },
-         {
-          "name": "source-id",
-          "value": "1.2.10"
-         }
+  "component-definition": {
+    "uuid": "5b3ec2fc-3f20-4bb2-8a3e-d6a2d26d47a1",
+    "metadata": {
+      "title": "Kubernetes Hardening Component Definition (fixture slice)",
+      "version": "0.1.0",
+      "remarks": "Committed fixture for the instance-assessment pack; a truncated copy of the cloud-services-OSCAL Kubernetes catalogue shape. Lists what each security domain supports; it asserts nothing about any running cluster.",
+      "last-modified": "2026-11-01T00:00:00Z",
+      "oscal-version": "1.2.3"
+    },
+    "components": [
+      {
+        "uuid": "a99a31ed-de21-4f0b-8c2e-111111111111",
+        "type": "policy",
+        "title": "Admission Controller",
+        "description": "Controls admission of pods to the control plane",
+        "control-implementations": [
+          {
+            "uuid": "a99a31ed-de21-4f0b-8c2e-222222222222",
+            "source": "https://www.cisecurity.org/benchmark/kubernetes/",
+            "implemented-requirements": [
+              {
+                "uuid": "a99a31ed-de21-4f0b-8c2e-333333333333",
+                "control-id": "cis-1.2.10",
+                "description": "Ensure that the --enable-admission-plugins parameter is set to a value that does not include AlwaysAdmit",
+                "props": [
+                  {
+                    "name": "source",
+                    "value": "CIS Kubernetes Benchmark v2.0",
+                    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+                  },
+                  {
+                    "name": "source-id",
+                    "value": "1.2.10",
+                    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+                  }
+                ]
+              },
+              {
+                "uuid": "a99a31ed-de21-4f0b-8c2e-444444444444",
+                "control-id": "cis-1.2.18",
+                "description": "Ensure that the --insecure-port parameter is not set",
+                "props": [
+                  {
+                    "name": "source",
+                    "value": "CIS Kubernetes Benchmark v2.0",
+                    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+                  },
+                  {
+                    "name": "source-id",
+                    "value": "1.2.18",
+                    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+                  }
+                ]
+              },
+              {
+                "uuid": "a99a31ed-de21-4f0b-8c2e-555555555555",
+                "control-id": "sh-admission-001",
+                "description": "Lightweight directory access protocol for admission rule review",
+                "props": [
+                  {
+                    "name": "source",
+                    "value": "NSA/CISA Kubernetes Hardening Guidance v1.2",
+                    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+                  },
+                  {
+                    "name": "source-id",
+                    "value": "sh-admission-001",
+                    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+                  }
+                ]
+              }
+            ],
+            "description": "Controls recorded from https://www.cisecurity.org/benchmark/kubernetes/ that Admission Controller supports."
+          }
         ]
-       },
-       {
-        "uuid": "a99a31ed-de21-4f0b-8c2e-444444444444",
-        "control-id": "cis-1.2.18",
-        "description": "Ensure that the --insecure-port parameter is not set",
-        "props": [
-         {
-          "name": "source",
-          "value": "CIS Kubernetes Benchmark v2.0"
-         },
-         {
-          "name": "source-id",
-          "value": "1.2.18"
-         }
+      },
+      {
+        "uuid": "b65d83c2-1111-4f0b-8c2e-111111111111",
+        "type": "policy",
+        "title": "Secrets",
+        "description": "Secrets management for running workloads",
+        "control-implementations": [
+          {
+            "uuid": "b65d83c2-2222-4f0b-8c2e-111111111111",
+            "source": "https://www.cisecurity.org/benchmark/kubernetes/",
+            "implemented-requirements": [
+              {
+                "uuid": "b65d83c2-3333-4f0b-8c2e-111111111111",
+                "control-id": "cis-5.4.1",
+                "description": "Prefer using Secrets as files over Secrets as environment variables",
+                "props": [
+                  {
+                    "name": "source",
+                    "value": "CIS Kubernetes Benchmark v2.0",
+                    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+                  },
+                  {
+                    "name": "source-id",
+                    "value": "5.4.1",
+                    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+                  }
+                ]
+              }
+            ],
+            "description": "Controls recorded from https://www.cisecurity.org/benchmark/kubernetes/ that Secrets supports."
+          }
         ]
-       },
-       {
-        "uuid": "a99a31ed-de21-4f0b-8c2e-555555555555",
-        "control-id": "sh-admission-001",
-        "description": "Lightweight directory access protocol for admission rule review",
-        "props": [
-         {
-          "name": "source",
-          "value": "NSA/CISA Kubernetes Hardening Guidance v1.2"
-         },
-         {
-          "name": "source-id",
-          "value": "sh-admission-001"
-         }
-        ]
-       }
-      ]
-     }
+      }
     ]
-   },
-   {
-    "uuid": "b65d83c2-1111-4f0b-8c2e-111111111111",
-    "type": "policy",
-    "title": "Secrets",
-    "description": "Secrets management for running workloads",
-    "control-implementations": [
-     {
-      "uuid": "b65d83c2-2222-4f0b-8c2e-111111111111",
-      "source": "https://www.cisecurity.org/benchmark/kubernetes/",
-      "implemented-requirements": [
-       {
-        "uuid": "b65d83c2-3333-4f0b-8c2e-111111111111",
-        "control-id": "cis-5.4.1",
-        "description": "Prefer using Secrets as files over Secrets as environment variables",
-        "props": [
-         {
-          "name": "source",
-          "value": "CIS Kubernetes Benchmark v2.0"
-         },
-         {
-          "name": "source-id",
-          "value": "5.4.1"
-         }
-        ]
-       }
-      ]
-     }
-    ]
-   }
-  ]
- }
+  }
 }
