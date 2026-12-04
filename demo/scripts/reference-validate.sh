@@ -66,7 +66,7 @@ check_known() {
     return
   fi
   echo "KNOWN-GAP $f"
-  echo "$out" | grep -E "FATAL|ERROR" | grep -vE "subschemas matched|schema violations found|is not permitted \[|required key \[[a-z-]+\] not found \[" | head -3 | sed 's/^/       /'
+  echo "$out" | sed 's/\x1b\[[0-9;]*m//g' | grep -E "FATAL|ERROR" | grep -vE "subschemas matched|schema violations found|is not permitted \[|required key \[[a-z-]+\] not found \[" | head -3 | sed 's/^/       /'
 }
 
 # Fully conformant: the ISM slices are hand-authored and now meet the model.
@@ -101,6 +101,5 @@ if [ "$failed" -ne 0 ]; then
   exit 1
 fi
 echo
-if [ "$KNOWN_GAPS" -ne 0 ] 2>/dev/null; then :; fi
 echo "all checked documents are valid against the reference implementation"
 echo "(known gaps are reported above and do not fail this run; see the script header)"
