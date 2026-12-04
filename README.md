@@ -166,14 +166,11 @@ implementation instead:
 demo/scripts/reference-validate.sh /path/to/reference/bin/oscal-cli
 ```
 
-It pins the reference build by version *and* digest, validates the ISM slices and
-the authored documents fully (the SSP and assessment-results at schema level —
-their imports point at a profile fragment and a URN this repository does not
-ship), and reports the two generated hardening artefacts as **known gaps** rather
-than failing the run: their control props (`source`, `source-id`, `domain`) are
-not in the catalog model's allowed set, their controls carry no `statement` part,
-and the component-definition's `metadata.remarks` is an array where the model
-wants a string. Those are generator fixes, listed in the script's header.
+It pins the reference build by version *and* digest and validates every
+committed document **with constraints on**. The SSP, the assessment plan and the
+assessment results form a chain of relative imports (catalogue ← SSP ← plan ←
+results) that resolve from where they are committed, so the weekly job checks
+the chain end to end rather than one file at a time.
 
 ## IRAP round-trip
 

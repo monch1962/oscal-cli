@@ -1,6 +1,6 @@
 {
   "system-security-plan": {
-    "uuid": "484190d7-6658-4bb6-bc25-a161f4786b19",
+    "uuid": "1f13a11b-30e1-43ed-afad-8ad14f795e8c",
     "metadata": {
       "title": "Meridian Mutual System Security Plan",
       "last-modified": "1970-01-01T00:00:00Z",
@@ -15,7 +15,7 @@
       ]
     },
     "import-profile": {
-      "href": "./demo/docs/ism.catalog.oscal.json"
+      "href": "./ism.catalog.oscal.json"
     },
     "system-characteristics": {
       "system-ids": [

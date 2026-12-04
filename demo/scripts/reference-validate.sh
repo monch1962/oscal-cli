@@ -10,10 +10,9 @@
 # does. It is deliberately not part of the per-push CI: it needs a JVM and a
 # 18 MB download, so it runs weekly (.github/workflows/reference.yml).
 #
-# Two documents import something this validator insists on resolving: the SSP's
-# profile is a fragment ('#ISM_PROTECTED') and the assessment-results' import-ap
-# is a URN. Neither is a file the repository ships, so those two are checked at
-# schema level only. Everything else is checked with constraints on.
+# Every document is checked with constraints on. The SSP, plan and results form
+# a chain of relative imports (catalogue <- SSP <- plan <- results) that resolve
+# from where they are committed, which is why they can be checked fully.
 #
 # Extra paths given on the command line are checked with the same schema-level
 # settings, which is how the script is proved to have teeth.
@@ -65,9 +64,12 @@ check demo/docs/ism.catalog-old.oscal.json
 check demo/docs/kubernetes-hardening.catalog.oscal.json
 check demo/docs/kubernetes-hardening.component-definition.json
 
-# Shape only: these import something that does not resolve inside the repo.
-check --shape demo/docs/meridian.ssp.oscal.json
-check --shape demo/docs/meridian.assessment-results.oscal.json
+# The committed chain: the SSP imports the catalogue, the plan imports the SSP,
+# and the results import the plan — all by relative path, so they resolve from
+# where they are committed and validate with constraints on.
+check demo/docs/meridian.ssp.oscal.json
+check demo/docs/meridian.assessment-plan.json
+check demo/docs/meridian.assessment-results.oscal.json
 
 for f in "$@"; do
   check --shape "$f"

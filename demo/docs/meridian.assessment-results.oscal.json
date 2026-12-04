@@ -15,7 +15,7 @@
       ]
     },
     "import-ap": {
-      "href": "urn:oscal-cli:assessment-instrument",
+      "href": "./meridian.assessment-plan.json",
       "remarks": "The assessment instrument the findings were recorded from; this toolchain does not author OSCAL assessment plans."
     },
     "results": [
