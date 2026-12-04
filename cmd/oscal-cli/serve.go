@@ -1,0 +1,837 @@
+// The REST API front end: `oscal-cli serve` exposes every verb over HTTP.
+//
+// The CLI verbs are thin wiring over the internal/* packages (pure functions
+// taking data, returning bytes), so this is a second thin front end over the
+// same library. It binds to the loopback interface by default and has no auth
+// — it is a demo-grade API, matching the repo's "not a network service"
+// posture. Inputs are documents, not paths: catalogs, control arrays, policies
+// and workbooks travel as JSON in the request body (workbooks as base64).
+package main
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/monch1962/oscal-cli/internal/ar"
+	"github.com/monch1962/oscal-cli/internal/componentdef"
+	"github.com/monch1962/oscal-cli/internal/components"
+	"github.com/monch1962/oscal-cli/internal/diff"
+	"github.com/monch1962/oscal-cli/internal/findingsxlsx"
+	"github.com/monch1962/oscal-cli/internal/ingest"
+	"github.com/monch1962/oscal-cli/internal/legacy"
+	"github.com/monch1962/oscal-cli/internal/mapping"
+	"github.com/monch1962/oscal-cli/internal/mirror"
+	"github.com/monch1962/oscal-cli/internal/oscal"
+	"github.com/monch1962/oscal-cli/internal/oscalmeta"
+	"github.com/monch1962/oscal-cli/internal/render"
+	"github.com/monch1962/oscal-cli/internal/resolve"
+	"github.com/monch1962/oscal-cli/internal/ssp"
+	"github.com/monch1962/oscal-cli/internal/validate"
+)
+
+// maxBodyBytes bounds one request body (catalogs are a few MB; workbooks are
+// base64 xlsx), matching the 64MB decompression cap on the readers.
+const maxBodyBytes = 64 << 20
+
+// cmdServe runs the HTTP API. -addr defaults to loopback; there is no auth.
+func cmdServe(args []string) {
+	fs := flag.NewFlagSet("serve", flag.ExitOnError)
+	addr := fs.String("addr", "127.0.0.1:8080", "listen address (loopback by default; the API has no auth)")
+	fs.Parse(args)
+	if !loopbackAddr(*addr) {
+		fmt.Fprintf(os.Stderr, "warning: serving on %s with no auth; only bind beyond loopback on a network you trust\n", *addr)
+	}
+	fmt.Fprintf(os.Stderr, "oscal-cli serve: listening on %s\n", *addr)
+	srv := &http.Server{
+		Addr:              *addr,
+		Handler:           serveMux(),
+		ReadHeaderTimeout: 5 * time.Second, // slow headers cannot hold the connection open
+	}
+	if err := srv.ListenAndServe(); err != nil {
+		fatal(err)
+	}
+}
+
+// loopbackAddr reports whether addr (host:port) binds a loopback interface. An
+// empty host binds every interface, so it is not loopback.
+func loopbackAddr(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil || host == "" {
+		return false
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+// serveMux routes every verb. Method patterns (Go 1.22+) make a wrong method a
+// 405 and an unknown path a 404.
+func serveMux() *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /apply", handleApply)
+	mux.HandleFunc("POST /diff", handleDiff)
+	mux.HandleFunc("POST /matrix", handleMatrix)
+	mux.HandleFunc("POST /matrix/irap", handleIRAP)
+	mux.HandleFunc("POST /map", handleMap)
+	mux.HandleFunc("POST /ssp", handleSSP)
+	mux.HandleFunc("POST /findings", handleFindings)
+	mux.HandleFunc("POST /components", handleComponents)
+	mux.HandleFunc("POST /component-def", handleComponentDef)
+	mux.HandleFunc("POST /assess", handleAssess)
+	mux.HandleFunc("POST /legacy", handleLegacy)
+	mux.HandleFunc("POST /validate", handleValidate)
+	mux.HandleFunc("GET /fetch", handleFetch)
+	mux.HandleFunc("GET /{$}", handleIndex)
+	return mux
+}
+
+// ---- shared helpers ----
+
+// decodeJSON reads exactly one JSON value from the body, bounded so a huge
+// body cannot exhaust memory and a double-document body is rejected rather
+// than silently truncated to the first value.
+func decodeJSON(w http.ResponseWriter, r *http.Request, v any) error {
+	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+	dec := json.NewDecoder(r.Body)
+	if err := dec.Decode(v); err != nil {
+		return err
+	}
+	var extra any
+	if err := dec.Decode(&extra); err != io.EOF {
+		return errors.New("request body must be a single JSON value")
+	}
+	return nil
+}
+
+// reqFormat normalises a request's format field, defaulting to json. It writes
+// a 400 and returns ok=false for an unrecognised value.
+func reqFormat(w http.ResponseWriter, got string, allowed ...string) (string, bool) {
+	v := strings.ToLower(strings.TrimSpace(got))
+	if v == "" {
+		v = "json"
+	}
+	for _, a := range allowed {
+		if v == a {
+			return v, true
+		}
+	}
+	apiError(w, http.StatusBadRequest, fmt.Errorf("invalid format %q (allowed: %s)", got, strings.Join(allowed, ", ")))
+	return "", false
+}
+
+// apiError writes a JSON {"error": "..."} body with the given status.
+func apiError(w http.ResponseWriter, code int, err error) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	fmt.Fprintf(w, `{"error": %q}`, err.Error())
+}
+
+// writeResult writes data with the content type for the requested format.
+func writeResult(w http.ResponseWriter, format string, data []byte) {
+	switch format {
+	case "text":
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	case "csv":
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	case "jsonl":
+		w.Header().Set("Content-Type", "application/x-ndjson")
+	case "xlsx":
+		w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+	default:
+		w.Header().Set("Content-Type", "application/json")
+	}
+	w.Write(data)
+}
+
+// serveStamp resolves the metadata.last-modified precedence (flag,
+// SOURCE_DATE_EPOCH, then the deterministic sentinel) without the CLI's
+// stderr note.
+func serveStamp(explicit string) (string, error) {
+	stamp, err := oscalmeta.Resolve(explicit)
+	if err != nil {
+		return "", err
+	}
+	return stamp.LastModified, nil
+}
+
+// controlDoc decodes a raw controls array.
+func controlDoc(raw json.RawMessage) ([]oscal.Control, error) {
+	var controls []oscal.Control
+	if err := json.Unmarshal(raw, &controls); err != nil {
+		return nil, fmt.Errorf("controls: %w", err)
+	}
+	return controls, nil
+}
+
+// fetchArtifact downloads a resolved mirror artifact and returns its bytes,
+// reusing the CLI's resolve + cache logic with a throwaway server cache dir.
+// The caller resolves the selector first: an unknown selector is a client
+// error (400), a failed download is an upstream error (502).
+func fetchArtifact(art mirror.Artifact) ([]byte, error) {
+	path, err := mirror.Fetch(defaultRawBase, art, filepath.Join(os.TempDir(), "oscal-cli-serve-cache"))
+	if err != nil {
+		return nil, err
+	}
+	return os.ReadFile(path)
+}
+
+// ---- handlers ----
+
+func handleIndex(w http.ResponseWriter, r *http.Request) {
+	fmt.Fprintln(w, "oscal-cli serve — the CLI verbs over HTTP. POST JSON documents; a 'format' field selects text|csv|jsonl|xlsx (default json).")
+	for _, ep := range []string{
+		"/apply", "/diff", "/matrix", "/matrix/irap", "/map", "/ssp",
+		"/findings", "/components", "/component-def", "/assess", "/legacy",
+		"/validate", "/fetch",
+	} {
+		fmt.Fprintln(w, "  "+ep)
+	}
+}
+
+type applyReq struct {
+	Catalog        json.RawMessage  `json:"catalog"`
+	Mirror         *mirror.Selector `json:"mirror"`
+	Classification string           `json:"classification"`
+	EssentialEight string           `json:"essential_eight"`
+	Format         string           `json:"format"`
+}
+
+func handleApply(w http.ResponseWriter, r *http.Request) {
+	var req applyReq
+	if err := decodeJSON(w, r, &req); err != nil {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("decode: %w", err))
+		return
+	}
+	format, ok := reqFormat(w, req.Format, "json", "text")
+	if !ok {
+		return
+	}
+
+	var cat oscal.Catalog
+	mirrorResolved := false
+	switch {
+	case len(req.Catalog) > 0:
+		var err error
+		cat, err = ingest.CatalogFromBytes(req.Catalog)
+		if err != nil {
+			apiError(w, http.StatusBadRequest, err)
+			return
+		}
+	case req.Mirror != nil:
+		art, err := mirror.Resolve(*req.Mirror)
+		if err != nil {
+			apiError(w, http.StatusBadRequest, err)
+			return
+		}
+		data, err := fetchArtifact(art)
+		if err != nil {
+			apiError(w, http.StatusBadGateway, err)
+			return
+		}
+		cat, err = ingest.CatalogFromBytes(data)
+		if err != nil {
+			apiError(w, http.StatusBadGateway, err)
+			return
+		}
+		// A resolved-profile catalog already IS the selected baseline.
+		mirrorResolved = true
+	default:
+		apiError(w, http.StatusBadRequest, errors.New("need catalog or mirror"))
+		return
+	}
+
+	var controls []oscal.Control
+	if mirrorResolved {
+		controls = cat.Catalog.Controls
+	} else {
+		controls = resolve.Apply(cat, resolve.Selector{Classification: req.Classification, EssentialEight: req.EssentialEight})
+	}
+	if format == "json" {
+		data, err := render.ControlsJSON(controls)
+		if err != nil {
+			apiError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeResult(w, format, data)
+		return
+	}
+	var b strings.Builder
+	writeApplyText(&b, controls)
+	writeResult(w, format, []byte(b.String()))
+}
+
+type diffReq struct {
+	Old    json.RawMessage `json:"old"`
+	New    json.RawMessage `json:"new"`
+	Format string          `json:"format"`
+}
+
+func handleDiff(w http.ResponseWriter, r *http.Request) {
+	var req diffReq
+	if err := decodeJSON(w, r, &req); err != nil {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("decode: %w", err))
+		return
+	}
+	format, ok := reqFormat(w, req.Format, "json", "text")
+	if !ok {
+		return
+	}
+	oldC, err := ingest.CatalogFromBytes(req.Old)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("old: %w", err))
+		return
+	}
+	newC, err := ingest.CatalogFromBytes(req.New)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("new: %w", err))
+		return
+	}
+	res := diff.Catalog(oldC, newC)
+	if format == "json" {
+		data, err := diff.ResultJSON(res)
+		if err != nil {
+			apiError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeResult(w, format, data)
+		return
+	}
+	var b strings.Builder
+	writeDiffText(&b, res)
+	writeResult(w, format, []byte(b.String()))
+}
+
+type controlsReq struct {
+	Controls json.RawMessage `json:"controls"`
+	Format   string          `json:"format"`
+}
+
+func handleMatrix(w http.ResponseWriter, r *http.Request) {
+	var req controlsReq
+	if err := decodeJSON(w, r, &req); err != nil {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("decode: %w", err))
+		return
+	}
+	format, ok := reqFormat(w, req.Format, "json", "csv", "text")
+	if !ok {
+		return
+	}
+	controls, err := controlDoc(req.Controls)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	switch format {
+	case "json":
+		data, err := render.MatrixJSON(controls, nil)
+		if err != nil {
+			apiError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeResult(w, format, data)
+	case "csv":
+		writeResult(w, format, []byte(render.MatrixCSV(controls, nil)))
+	default:
+		writeResult(w, format, []byte(render.TraceabilityMatrix(controls)))
+	}
+}
+
+type irapReq struct {
+	Catalog  json.RawMessage `json:"catalog"`
+	Controls json.RawMessage `json:"controls"`
+	Format   string          `json:"format"`
+}
+
+func handleIRAP(w http.ResponseWriter, r *http.Request) {
+	var req irapReq
+	if err := decodeJSON(w, r, &req); err != nil {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("decode: %w", err))
+		return
+	}
+	format, ok := reqFormat(w, req.Format, "json", "csv", "xlsx", "text")
+	if !ok {
+		return
+	}
+	var controls []oscal.Control
+	switch {
+	case len(req.Catalog) > 0:
+		cat, err := ingest.CatalogFromBytes(req.Catalog)
+		if err != nil {
+			apiError(w, http.StatusBadRequest, err)
+			return
+		}
+		controls = cat.Catalog.Controls
+	case len(req.Controls) > 0:
+		var err error
+		controls, err = controlDoc(req.Controls)
+		if err != nil {
+			apiError(w, http.StatusBadRequest, err)
+			return
+		}
+	default:
+		apiError(w, http.StatusBadRequest, errors.New("need catalog or controls"))
+		return
+	}
+	switch format {
+	case "xlsx":
+		data, err := render.IRAPXLSX(render.IRAPRows(controls))
+		if err != nil {
+			apiError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeResult(w, format, data)
+	case "json":
+		data, err := render.IRAPJSON(controls)
+		if err != nil {
+			apiError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeResult(w, format, data)
+	case "csv":
+		writeResult(w, format, []byte(render.IRAPCSV(controls)))
+	default:
+		writeResult(w, format, []byte(render.IRAPText(controls)))
+	}
+}
+
+type mapReq struct {
+	Controls json.RawMessage `json:"controls"`
+	Policy   string          `json:"policy"`
+	Format   string          `json:"format"`
+}
+
+func handleMap(w http.ResponseWriter, r *http.Request) {
+	var req mapReq
+	if err := decodeJSON(w, r, &req); err != nil {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("decode: %w", err))
+		return
+	}
+	format, ok := reqFormat(w, req.Format, "json", "csv", "text")
+	if !ok {
+		return
+	}
+	controls, err := controlDoc(req.Controls)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	if strings.TrimSpace(req.Policy) == "" {
+		apiError(w, http.StatusBadRequest, errors.New("policy is required"))
+		return
+	}
+	m, err := mapping.New(req.Policy)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	frameworks, err := m.All(controls)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	switch format {
+	case "json":
+		data, err := render.MatrixJSON(controls, frameworks)
+		if err != nil {
+			apiError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeResult(w, format, data)
+	case "csv":
+		writeResult(w, format, []byte(render.MatrixCSV(controls, frameworks)))
+	default:
+		writeResult(w, format, []byte(render.MappedTraceabilityMatrix(controls, frameworks)))
+	}
+}
+
+type sspReq struct {
+	Controls     json.RawMessage `json:"controls"`
+	System       string          `json:"system"`
+	Title        string          `json:"title"`
+	Version      string          `json:"version"`
+	Profile      string          `json:"profile"`
+	Components   []ssp.Component `json:"components"`
+	LastModified string          `json:"last_modified"`
+	Format       string          `json:"format"`
+}
+
+func handleSSP(w http.ResponseWriter, r *http.Request) {
+	var req sspReq
+	if err := decodeJSON(w, r, &req); err != nil {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("decode: %w", err))
+		return
+	}
+	format, ok := reqFormat(w, req.Format, "json", "text")
+	if !ok {
+		return
+	}
+	controls, err := controlDoc(req.Controls)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	stamp, err := serveStamp(req.LastModified)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	data, err := ssp.Build(controls, ssp.Options{
+		SystemID:     req.System,
+		Title:        req.Title,
+		Version:      req.Version,
+		Profile:      req.Profile,
+		Components:   req.Components,
+		LastModified: stamp,
+	})
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	if format == "text" {
+		text, err := ssp.Text(data)
+		if err != nil {
+			apiError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeResult(w, format, []byte(text))
+		return
+	}
+	writeResult(w, format, data)
+}
+
+type findingsReq struct {
+	Catalog      json.RawMessage `json:"catalog"`
+	Controls     json.RawMessage `json:"controls"`
+	System       string          `json:"system"`
+	Workbook     string          `json:"workbook"` // base64 .xlsx
+	Title        string          `json:"title"`
+	Version      string          `json:"version"`
+	LastModified string          `json:"last_modified"`
+	Format       string          `json:"format"`
+}
+
+func handleFindings(w http.ResponseWriter, r *http.Request) {
+	var req findingsReq
+	if err := decodeJSON(w, r, &req); err != nil {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("decode: %w", err))
+		return
+	}
+	format, ok := reqFormat(w, req.Format, "json", "text")
+	if !ok {
+		return
+	}
+
+	// Map every control id to itself: Assemble only needs the keys to validate
+	// scope, and the values are never emitted.
+	mu := map[string]string{}
+	switch {
+	case len(req.Catalog) > 0:
+		cat, err := ingest.CatalogFromBytes(req.Catalog)
+		if err != nil {
+			apiError(w, http.StatusBadRequest, err)
+			return
+		}
+		for _, c := range cat.Catalog.Controls {
+			mu[c.ID] = c.ID
+		}
+	case len(req.Controls) > 0:
+		controls, err := controlDoc(req.Controls)
+		if err != nil {
+			apiError(w, http.StatusBadRequest, err)
+			return
+		}
+		for _, c := range controls {
+			mu[c.ID] = c.ID
+		}
+	default:
+		apiError(w, http.StatusBadRequest, errors.New("need catalog or controls"))
+		return
+	}
+
+	wb, err := base64.StdEncoding.DecodeString(req.Workbook)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("workbook is not base64: %w", err))
+		return
+	}
+	findings, err := findingsxlsx.Extract(wb, "api")
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	scope := make([]string, 0, len(mu))
+	for id := range mu {
+		scope = append(scope, id)
+	}
+	stamp, err := serveStamp(req.LastModified)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	data, err := ar.Assemble(ar.Options{
+		SystemUUID:   req.System,
+		ControlUUIDs: mu,
+		ControlIDs:   scope,
+		Title:        req.Title,
+		Version:      req.Version,
+		Findings:     findings,
+		LastModified: stamp,
+		Start:        stamp,
+	})
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	if format == "text" {
+		var b strings.Builder
+		writeFindingsText(&b, findings)
+		writeResult(w, format, []byte(b.String()))
+		return
+	}
+	writeResult(w, format, data)
+}
+
+type componentsReq struct {
+	Register []components.RegisterComponent `json:"register"`
+	State    []components.IacComponent      `json:"state"`
+	Format   string                         `json:"format"`
+}
+
+func handleComponents(w http.ResponseWriter, r *http.Request) {
+	var req componentsReq
+	if err := decodeJSON(w, r, &req); err != nil {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("decode: %w", err))
+		return
+	}
+	format, ok := reqFormat(w, req.Format, "json", "text")
+	if !ok {
+		return
+	}
+	res := components.Diff(req.Register, req.State)
+	if format == "json" {
+		data, err := components.ResultJSON(res)
+		if err != nil {
+			apiError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeResult(w, format, data)
+		return
+	}
+	var b strings.Builder
+	writeComponentsText(&b, res)
+	writeResult(w, format, []byte(b.String()))
+}
+
+type componentDefReq struct {
+	Manifest     []componentdef.ManifestControl `json:"manifest"`
+	Source       string                         `json:"source"`
+	LastModified string                         `json:"last_modified"`
+	Format       string                         `json:"format"`
+}
+
+func handleComponentDef(w http.ResponseWriter, r *http.Request) {
+	var req componentDefReq
+	if err := decodeJSON(w, r, &req); err != nil {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("decode: %w", err))
+		return
+	}
+	format, ok := reqFormat(w, req.Format, "json", "jsonl", "text")
+	if !ok {
+		return
+	}
+	stamp, err := serveStamp(req.LastModified)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	doc, err := componentdef.BuildWith(req.Manifest, componentdef.BuildOptions{Source: req.Source, LastModified: stamp})
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	switch format {
+	case "json":
+		data, err := componentdef.DocumentJSON(doc)
+		if err != nil {
+			apiError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeResult(w, format, data)
+	case "jsonl":
+		data, err := json.Marshal(doc)
+		if err != nil {
+			apiError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeResult(w, format, data)
+	default:
+		var b strings.Builder
+		writeComponentDefText(&b, doc)
+		writeResult(w, format, []byte(b.String()))
+	}
+}
+
+type assessReq struct {
+	ComponentDefinition json.RawMessage `json:"component_definition"`
+	Format              string          `json:"format"`
+}
+
+func handleAssess(w http.ResponseWriter, r *http.Request) {
+	var req assessReq
+	if err := decodeJSON(w, r, &req); err != nil {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("decode: %w", err))
+		return
+	}
+	format, ok := reqFormat(w, req.Format, "xlsx", "json", "text")
+	if !ok {
+		return
+	}
+	reqs, err := componentdef.FlattenForAssessment(req.ComponentDefinition)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	switch format {
+	case "xlsx":
+		data, err := render.AssessorXLSX(reqs)
+		if err != nil {
+			apiError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeResult(w, format, data)
+	case "json":
+		type row struct {
+			Domain      string
+			ControlID   string
+			SourceID    string
+			Source      string
+			Description string
+		}
+		rows := []row{}
+		for _, r := range reqs {
+			rows = append(rows, row{r.Domain, r.ControlID, r.SourceID, r.Source, r.Description})
+		}
+		data, err := json.MarshalIndent(map[string]any{"rows": rows}, "", "  ")
+		if err != nil {
+			apiError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeResult(w, format, data)
+	default:
+		var b strings.Builder
+		writeAssessText(&b, reqs)
+		writeResult(w, format, []byte(b.String()))
+	}
+}
+
+type legacyReq struct {
+	Rows      []legacy.RawRow `json:"rows"`
+	Threshold *float64        `json:"threshold"` // nil = the CLI default 0.8
+	Format    string          `json:"format"`
+}
+
+func handleLegacy(w http.ResponseWriter, r *http.Request) {
+	var req legacyReq
+	if err := decodeJSON(w, r, &req); err != nil {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("decode: %w", err))
+		return
+	}
+	format, ok := reqFormat(w, req.Format, "text", "json", "controls")
+	if !ok {
+		return
+	}
+	threshold := 0.8
+	if req.Threshold != nil {
+		threshold = *req.Threshold
+	}
+	out, err := legacy.Normalize(req.Rows, legacy.Options{Threshold: threshold})
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	switch format {
+	case "json":
+		writeResult(w, format, []byte(out.JSON()))
+	case "controls":
+		controls, err := out.ToControls()
+		if err != nil {
+			apiError(w, http.StatusInternalServerError, err)
+			return
+		}
+		data, err := json.MarshalIndent(controls, "", "  ")
+		if err != nil {
+			apiError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeResult(w, format, data)
+	default:
+		var b strings.Builder
+		writeLegacyText(&b, out, threshold)
+		writeResult(w, format, []byte(b.String()))
+	}
+}
+
+type validateReq struct {
+	Document json.RawMessage `json:"document"`
+	Format   string          `json:"format"`
+}
+
+func handleValidate(w http.ResponseWriter, r *http.Request) {
+	var req validateReq
+	if err := decodeJSON(w, r, &req); err != nil {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("decode: %w", err))
+		return
+	}
+	format, ok := reqFormat(w, req.Format, "json", "text")
+	if !ok {
+		return
+	}
+	res := validate.Validate(req.Document)
+	if format == "text" {
+		text, err := validate.ProblemsText(res)
+		if err != nil {
+			apiError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeResult(w, format, []byte(text))
+		return
+	}
+	data, err := validate.ProblemsJSON(res)
+	if err != nil {
+		apiError(w, http.StatusInternalServerError, err)
+		return
+	}
+	// The verdict travels in the body; there is no exit code to set.
+	writeResult(w, format, data)
+}
+
+func handleFetch(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	sel := mirror.Selector{
+		Classification: q.Get("classification"),
+		EssentialEight: q.Get("essential_eight"),
+		Version:        q.Get("version"),
+	}
+	art, err := mirror.Resolve(sel)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	data, err := fetchArtifact(art)
+	if err != nil {
+		apiError(w, http.StatusBadGateway, err)
+		return
+	}
+	writeResult(w, "json", data)
+}

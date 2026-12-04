@@ -4,9 +4,18 @@
 
 `oscal-cli` reads and transforms ISM OSCAL catalogues and evaluates a Rego
 overlay policy. It is a **demonstration-grade reference tool**, not a network
-service and not a production compliance system. The threat surface is therefore
+service and not a production compliance system. The one exception is the
+`serve` verb (below). The threat surface is therefore
 small: its inputs (catalog JSON, policy files) and the trust you place in its
 output.
+
+## The `serve` verb
+
+`oscal-cli serve` exposes every verb over HTTP. It binds to the loopback
+interface by default and has no authentication — it is a demo-grade API, not a
+listening service. Binding it beyond loopback (`-addr 0.0.0.0:...`) exposes an
+unauthenticated Rego evaluator and network fetcher; that is the operator's
+decision and is outside this project's threat model.
 
 ## What we take seriously here
 
