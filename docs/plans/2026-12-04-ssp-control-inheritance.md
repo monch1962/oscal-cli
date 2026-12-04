@@ -3,9 +3,15 @@
 **Status: IMPLEMENTED (2026-12-04) — decisions below were taken as recommended.**
 **Decisions:** D1 all covering providers, sorted by component uuid; D3
 `inheritance: inherited` as a namespaced prop (`shared` reserved, unused);
-D2 (`--exclude-inherited` on findings) **not yet implemented** — it needs
+D2 (`--exclude-inherited` on findings) **implemented** — it takes
 `findings --ssp`, because the SSP is the document that records what is
-inherited.
+inherited, and it prints the ids it dropped rather than narrowing scope silently.
+
+**Revised after review (2026-12-04, commit 2b7031a):** the binding's state is
+`planned`, not `implemented`. The toolchain records what a provider's catalogue
+*claims*; asserting implementation would contradict the boundary every other
+document keeps ("describes or records, never certifies"). Inheritance stays
+visible through the binding itself and the `au:inheritance` prop.
 **Date:** 2026-12-04
 **Decision owner:** the repo maintainer.
 
@@ -51,8 +57,9 @@ For each control in scope:
 1. Look for a supplied component whose component-definition carries an
    `implemented-requirement` for that `control-id`.
 2. **Found** → the requirement's `by-component` names the provider component,
-   `implementation-status: implemented`, a `description` naming the provider
-   artefact and capability, and a prop `inheritance: inherited` in the
+   `implementation-status: planned` (see the revision note above), a
+   `description` naming the provider artefact and capability, and a prop
+   `inheritance: inherited` in the
    `https://github.com/monch1962/oscal-cli/ns/au` namespace.
 3. **Not found** → current behaviour: `this-system`, `planned`, no prop.
 4. **Several providers cover it** → bind all of them, ordered by component uuid
@@ -76,8 +83,8 @@ For each control in scope:
   "by-components": [{
     "component-uuid": "<aws-kms component uuid>",
     "uuid": "…",
-    "description": "Implemented by aws-kms (capability key-management) per its component-definition, which records ism-1405.",
-    "implementation-status": { "state": "implemented" },
+    "description": "Supported by aws-kms (key-management) per its component-definition, which lists ism-1405; this plan records the catalogue's claim.",
+    "implementation-status": { "state": "planned" },
     "props": [{
       "name": "inheritance",
       "ns": "https://github.com/monch1962/oscal-cli/ns/au",
