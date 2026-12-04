@@ -1692,3 +1692,115 @@ func TestRollupSummarisesSystems(t *testing.T) {
 		t.Errorf("alpha row lacks its counts: %q", lines[1])
 	}
 }
+
+// The namespaced-prop rule is load-bearing (six defects, one cause), so it gets
+// an invariant test rather than a paragraph nobody reads. Every prop this
+// toolchain invents must carry a namespace; a bare name is constrained by the
+// model it sits in and can invalidate the document.
+func TestEmittedPropsAreNamespaced(t *testing.T) {
+	ours := map[string]bool{
+		"generator": true, "system-id": true, "baseline-version": true,
+		"input-workbook": true, "input-controls": true, "input-catalogue": true, "input-plan": true,
+		"implementation": true, "evidence": true, "assessor-status": true, "assessor-finding": true,
+		"capability": true, "inheritance": true, "control-id": true, "owner": true, "due": true,
+		"assessment-results-uuid": true, "evidence-status": true, "sha256": true, "recorded-at": true,
+	}
+	check := func(label, document string) {
+		t.Helper()
+		var walk func(v any, path string)
+		walk = func(v any, path string) {
+			switch node := v.(type) {
+			case map[string]any:
+				if props, ok := node["props"].([]any); ok {
+					for _, p := range props {
+						prop, ok := p.(map[string]any)
+						if !ok {
+							continue
+						}
+						name, _ := prop["name"].(string)
+						ns, _ := prop["ns"].(string)
+						if ours[name] && ns == "" {
+							t.Errorf("%s: prop %q at %s has no namespace", label, name, path)
+						}
+					}
+				}
+				for k, child := range node {
+					walk(child, path+"."+k)
+				}
+			case []any:
+				for i, child := range node {
+					walk(child, path+"[]")
+					_ = i
+				}
+			}
+		}
+		var doc any
+		if err := json.Unmarshal([]byte(document), &doc); err != nil {
+			t.Fatalf("%s is not JSON: %v", label, err)
+		}
+		walk(doc, label)
+	}
+
+	dir := t.TempDir()
+	provider := "cccccccc-3333-4333-8333-cccccccccccc"
+	defPath := filepath.Join(dir, "provider.json")
+	def := `{"component-definition":{"uuid":"dddddddd-4444-4444-8444-dddddddddddd",
+	  "metadata":{"title":"provider","last-modified":"1970-01-01T00:00:00Z","version":"1","oscal-version":"1.2.3"},
+	  "components":[{"uuid":"` + provider + `","type":"service","title":"aws-kms","description":"Key management.",
+	    "control-implementations":[{"uuid":"eeeeeeee-5555-4555-8555-eeeeeeeeeeee","source":"#ISM_PROTECTED","description":"Controls it supports.",
+	      "implemented-requirements":[{"uuid":"ffffffff-6666-4666-8666-ffffffffffff","control-id":"ism-0009","description":"Supports ism-0009."}]}]}],
+	  "capabilities":[{"uuid":"99999999-7777-4777-8777-999999999999","name":"key-management","description":"Key management.",
+	    "incorporates-components":[{"component-uuid":"` + provider + `","description":"kms"}]}]}}`
+	if err := os.WriteFile(defPath, []byte(def), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	evDir := filepath.Join(dir, "evidence")
+	if err := os.MkdirAll(evDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(evDir, "board-minutes-2026-q3.txt"), []byte("minutes"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	ssp, se, code := run(t, []string{
+		"ssp", "--controls", fixture("demo/data/meridian-controls.json"), "--system", "meridian",
+		"--profile", "#ISM_PROTECTED", "--component-def", defPath,
+		"--baseline-version", "v2026.09.4", "--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("ssp exit = %d: %s", code, se)
+	}
+	check("ssp", ssp)
+
+	planPath := filepath.Join(dir, "plan.json")
+	plan, se, code := run(t, []string{
+		"plan", "--controls", fixture("demo/data/meridian-controls.json"),
+		"--system", "meridian", "--ssp", "./meridian.ssp.oscal.json", "--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("plan exit = %d: %s", code, se)
+	}
+	if err := os.WriteFile(planPath, []byte(plan), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check("plan", plan)
+
+	ar, se, code := run(t, []string{
+		"findings", "--controls", fixture("demo/data/meridian-controls.json"), "--system", "meridian",
+		"--input", fixture("demo/data/meridian-irap-filled.xlsx"),
+		"--plan", planPath, "--evidence-dir", evDir, "--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("findings exit = %d: %s", code, se)
+	}
+	check("ar", ar)
+
+	poam, se, code := run(t, []string{
+		"findings", "--controls", fixture("demo/data/meridian-controls.json"), "--system", "meridian",
+		"--input", fixture("demo/data/meridian-irap-filled.xlsx"), "--poam",
+	}, "")
+	if code != 0 {
+		t.Fatalf("poam exit = %d: %s", code, se)
+	}
+	check("poam", poam)
+}
