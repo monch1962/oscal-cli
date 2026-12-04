@@ -8,13 +8,18 @@
 package mirror
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -130,7 +135,15 @@ func Fetch(baseURL string, a Artifact, cacheDir string) (string, error) {
 	dst := filepath.Join(cacheDir, a.Version, a.File)
 	if a.Version != "" {
 		if _, err := os.Stat(dst); err == nil {
-			return dst, nil
+			switch err := verifyDigest(dst); {
+			case err == nil:
+				return dst, nil
+			case errors.Is(err, errNoDigest):
+				// No digest beside it means the file cannot be checked, so it is
+				// not trusted: fall through and download it again.
+			default:
+				return "", err
+			}
 		}
 	}
 	raw := baseURL + "/" + a.rawURLPath()
@@ -157,7 +170,61 @@ func Fetch(baseURL string, a Artifact, cacheDir string) (string, error) {
 	if _, err := EnsureDownloaded(data, dst); err != nil {
 		return "", err
 	}
+	if err := writeDigest(dst); err != nil {
+		return "", err
+	}
 	return dst, nil
+}
+
+// errNoDigest marks a cached artifact with no digest beside it: it cannot be
+// verified, so it is not reused.
+var errNoDigest = errors.New("cached artifact has no digest sidecar")
+
+// fileDigest is the hex sha256 of a file.
+func fileDigest(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// writeDigest records the digest of a downloaded artifact beside it. This is
+// integrity at rest — it proves the cached file is the one that was downloaded,
+// not that the mirror served the right thing.
+func writeDigest(path string) error {
+	sum, err := fileDigest(path)
+	if err != nil {
+		return fmt.Errorf("digest %s: %w", path, err)
+	}
+	return os.WriteFile(path+".sha256", []byte(sum+"\n"), 0o644)
+}
+
+// verifyDigest checks a cached artifact against its sidecar. A mismatch is an
+// error rather than a silent refetch: a baseline that changed under the cache is
+// worth seeing, not papering over.
+func verifyDigest(path string) error {
+	raw, err := os.ReadFile(path + ".sha256")
+	if errors.Is(err, fs.ErrNotExist) {
+		return errNoDigest
+	}
+	if err != nil {
+		return err
+	}
+	want := strings.TrimSpace(string(raw))
+	got, err := fileDigest(path)
+	if err != nil {
+		return err
+	}
+	if got != want {
+		return fmt.Errorf("cached artifact %s does not match its recorded digest (recorded %s, found %s); delete it to refetch", path, want, got)
+	}
+	return nil
 }
 
 // EnsureDownloaded writes data to dst, creating parent dirs as needed. The

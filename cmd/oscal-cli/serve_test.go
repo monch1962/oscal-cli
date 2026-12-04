@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -640,4 +642,58 @@ func TestServeCacheDirIsPrivate(t *testing.T) {
 	if perm := fi.Mode().Perm(); perm != 0o700 {
 		t.Errorf("cache dir mode = %o, want 700", perm)
 	}
+}
+
+// A keep-alive connection that goes quiet must not be held forever: idle
+// connections are how a handful of clients pin a server's file descriptors.
+func TestServeClosesAnIdleKeepAlive(t *testing.T) {
+	old := serveIdleTimeout
+	serveIdleTimeout = 100 * time.Millisecond
+	defer func() { serveIdleTimeout = old }()
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := newServeServer(ln.Addr().String())
+	go func() { _ = srv.Serve(ln) }()
+	defer srv.Close()
+
+	conn, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+
+	// One complete request, read to the end, leaves the connection idle.
+	if _, err := fmt.Fprintf(conn, "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatalf("read response: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+
+	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	_, err = conn.Read(make([]byte, 1))
+	switch {
+	case err == nil:
+		t.Fatal("server sent data on an idle connection")
+	case isTimeout(err):
+		// Still open: the read deadline fired before the server closed it.
+		t.Fatal("server kept an idle keep-alive connection open past the idle timeout")
+	}
+	// Any other error is the close being seen (usually io.EOF): that is a pass.
+}
+
+// isTimeout reports whether err is a deadline that fired, as opposed to the
+// connection being closed by the other end.
+func isTimeout(err error) bool {
+	ne, ok := err.(net.Error)
+	return ok && ne.Timeout()
 }

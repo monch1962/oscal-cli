@@ -67,6 +67,10 @@ var serveReadHeaderTimeout = 5 * time.Second
 // client that promises a body and never sends it cannot pin a handler.
 var serveReadTimeout = 30 * time.Second
 
+// serveIdleTimeout closes a keep-alive connection that goes quiet, so idle
+// clients cannot hold file descriptors open indefinitely.
+var serveIdleTimeout = 60 * time.Second
+
 // newServeServer builds the HTTP server for addr: the mux behind the request
 // gate, with the header timeout that keeps a silent client from holding a
 // connection.
@@ -76,6 +80,7 @@ func newServeServer(addr string) *http.Server {
 		Handler:           serveGate(loopbackAddr(addr), limitConcurrent(serveMaxConcurrent, serveMux())),
 		ReadHeaderTimeout: serveReadHeaderTimeout,
 		ReadTimeout:       serveReadTimeout,
+		IdleTimeout:       serveIdleTimeout,
 	}
 }
 

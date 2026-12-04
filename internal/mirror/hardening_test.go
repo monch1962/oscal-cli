@@ -1,6 +1,8 @@
 package mirror
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -94,4 +96,92 @@ func TestFetchRejectsOversizeBody(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A cached baseline is reused on the strength of a file existing. Writing a
+// digest beside it turns that into a check: the cache is integrity-protected at
+// rest, so corruption (or a file quietly swapped after the download) is caught
+// instead of being served as the ISM.
+func TestFetchWritesADigestSidecar(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"catalog":{"uuid":"x","metadata":{"title":"t"},"controls":[]}}`))
+	}))
+	defer srv.Close()
+
+	cache := filepath.Join(t.TempDir(), "cache")
+	art := Artifact{Name: "PROTECTED", File: "ISM_PROTECTED-baseline-resolved-profile_catalog.json", Version: "v1"}
+	path, err := Fetch(srv.URL, art, cache)
+	if err != nil {
+		t.Fatalf("fetch: %v", err)
+	}
+
+	sidecar := path + ".sha256"
+	want, err := os.ReadFile(sidecar)
+	if err != nil {
+		t.Fatalf("no digest sidecar beside the cached artifact: %v", err)
+	}
+	sum, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.TrimSpace(string(want))
+	if got != sha256Hex(sum) {
+		t.Errorf("sidecar digest = %q, want %q", got, sha256Hex(sum))
+	}
+}
+
+// A cached file that no longer matches its digest must not be served: a mutated
+// baseline is exactly the failure the sidecar exists to catch.
+func TestFetchRejectsATamperedCachedFile(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"catalog":{"uuid":"x","metadata":{"title":"t"},"controls":[]}}`))
+	}))
+	defer srv.Close()
+
+	cache := filepath.Join(t.TempDir(), "cache")
+	art := Artifact{Name: "PROTECTED", File: "ISM_PROTECTED-baseline-resolved-profile_catalog.json", Version: "v1"}
+	path, err := Fetch(srv.URL, art, cache)
+	if err != nil {
+		t.Fatalf("fetch: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(`{"catalog":{"uuid":"evil","metadata":{"title":"t"},"controls":[]}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := Fetch(srv.URL, art, cache); err == nil {
+		t.Fatal("Fetch served a cached artifact that no longer matches its digest")
+	}
+}
+
+// No sidecar means the cached file cannot be trusted — and cannot be checked —
+// so fetch it again rather than returning something unverified.
+func TestFetchRefetchesWhenTheDigestSidecarIsMissing(t *testing.T) {
+	var requests int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		_, _ = w.Write([]byte(`{"catalog":{"uuid":"x","metadata":{"title":"t"},"controls":[]}}`))
+	}))
+	defer srv.Close()
+
+	cache := filepath.Join(t.TempDir(), "cache")
+	art := Artifact{Name: "PROTECTED", File: "ISM_PROTECTED-baseline-resolved-profile_catalog.json", Version: "v1"}
+	path, err := Fetch(srv.URL, art, cache)
+	if err != nil {
+		t.Fatalf("fetch: %v", err)
+	}
+	if err := os.Remove(path + ".sha256"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Fetch(srv.URL, art, cache); err != nil {
+		t.Fatalf("fetch after sidecar removal: %v", err)
+	}
+	if requests != 2 {
+		t.Errorf("requests = %d, want 2 (the second fetch must not trust a file with no digest)", requests)
+	}
+}
+
+// sha256Hex is the digest form the sidecar carries.
+func sha256Hex(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
 }

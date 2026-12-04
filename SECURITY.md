@@ -22,11 +22,17 @@ cross-origin `GET` without a preflight, and a hostile DNS name can rebind to
 `127.0.0.1`. The server therefore refuses any request carrying an `Origin`
 header (no browser client is expected), and — while bound to loopback — any
 request whose `Host` is not a loopback name or address. Reads are bounded by a
-header timeout and a whole-request timeout, and at most 8 requests run at once;
-beyond that it answers `503` with `Retry-After` instead of queueing another
-64 MB body.
+header timeout and a whole-request timeout, an idle keep-alive is closed after a
+minute, and at most 8 requests run at once; beyond that it answers `503` with
+`Retry-After` instead of queueing another 64 MB body.
 
 ## What we take seriously here
+
+- **Cached baselines.** A downloaded artifact is stored with a `sha256` digest
+  beside it, and a cached copy is only reused when the file still matches. This
+  is integrity at rest: it proves the cache holds the bytes that were
+  downloaded, not that the mirror served the right thing. A mismatch is an error,
+  not a silent refetch — a baseline that changed under the cache is worth seeing.
 
 - **Input parsing.** A catalog or policy is untrusted input. A hang, crash, or
   unbounded resource use when parsing a malformed catalogue or policy is a
