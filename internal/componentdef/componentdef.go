@@ -415,6 +415,68 @@ func CapabilityComponents(doc Document, name string) []string {
 // []ssp.Component. When capability is empty, all components are returned;
 // otherwise only the members of that capability. It rejects a non
 // component-definition root.
+// ControlCoverage maps each control id the definitions record to the provider
+// components that claim it, honouring the same capability filter the plan's
+// component list uses. It is what lets an SSP say a control is implemented by a
+// provider rather than by the system itself.
+func ControlCoverage(data []byte, capability string) (map[string][]ssp.Binding, error) {
+	docs, err := DecodeDocuments(data)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]ssp.Binding{}
+	found := capability == ""
+	for _, d := range docs {
+		comps := d.ComponentDefinition.Components
+		if capability != "" {
+			member := CapabilityComponents(d, capability)
+			if member == nil {
+				continue
+			}
+			found = true
+			allowed := map[string]bool{}
+			for _, id := range member {
+				allowed[id] = true
+			}
+			filtered := comps[:0:0]
+			for _, c := range comps {
+				if allowed[c.UUID] {
+					filtered = append(filtered, c)
+				}
+			}
+			comps = filtered
+		}
+		// Which capabilities each component belongs to, for the binding's note.
+		capsByComponent := map[string][]string{}
+		for _, cap := range d.ComponentDefinition.Capabilities {
+			for _, m := range cap.IncorporatedComponents {
+				capsByComponent[m.ComponentUUID] = append(capsByComponent[m.ComponentUUID], cap.Name)
+			}
+		}
+		for _, c := range comps {
+			caps := append([]string(nil), capsByComponent[c.UUID]...)
+			sort.Strings(caps)
+			binding := ssp.Binding{
+				ComponentUUID:  c.UUID,
+				ComponentTitle: c.Title,
+				Capability:     strings.Join(caps, ","),
+			}
+			for _, ci := range c.ControlImps {
+				for _, ir := range ci.ImplementedReqs {
+					if ir.ControlID == "" {
+						continue
+					}
+					out[ir.ControlID] = append(out[ir.ControlID], binding)
+				}
+			}
+		}
+	}
+	if !found {
+		return nil, fmt.Errorf("component-definition: capability %q not found", capability)
+	}
+	return out, nil
+}
+
 func ParseComponentsForCapability(data []byte, capability string) ([]ssp.Component, error) {
 	docs, err := DecodeDocuments(data)
 	if err != nil {
@@ -479,7 +541,9 @@ func parseComponentsDoc(d Document) []ssp.Component {
 		props := append([]oscal.Prop(nil), c.Props...)
 		if names := capsByComponent[c.UUID]; len(names) > 0 {
 			sort.Strings(names)
-			props = append(props, oscal.Prop{Name: "capability", Value: strings.Join(names, ",")})
+			// Namespaced: component props are constrained to a fixed set, and a bare
+			// 'capability' is not in it.
+			props = append(props, oscal.Prop{Name: "au:capability", Value: strings.Join(names, ",")})
 		}
 		out = append(out, ssp.Component{
 			UUID:        c.UUID,

@@ -127,6 +127,14 @@ type ImplementedRequirement struct {
 	ByComponents []ByComponent `json:"by-components"`
 }
 
+// Binding names a provider component that implements a control, with the
+// capability the provider records it under.
+type Binding struct {
+	ComponentUUID  string
+	ComponentTitle string
+	Capability     string
+}
+
 // ByComponent records which component the requirement is implemented by. This
 // plan binds every requirement to the system itself: the toolchain knows the
 // control list, not which asset carries which control, and guessing would be an
@@ -136,6 +144,7 @@ type ByComponent struct {
 	UUID                 string               `json:"uuid"`
 	Description          string               `json:"description"`
 	ImplementationStatus ImplementationStatus `json:"implementation-status"`
+	Props                []oscal.Prop         `json:"props,omitempty"`
 }
 
 // ImplementationStatus is the model's per-component status block.
@@ -157,6 +166,10 @@ type Options struct {
 	// BaselineVersion is the ISM mirror tag this plan was built against. Empty
 	// means the plan records none, and nothing can later detect staleness.
 	BaselineVersion string
+	// Coverage maps a control id to the provider components whose
+	// component-definitions record implementing it. A covered control binds to
+	// those components; an uncovered one keeps binding to the system itself.
+	Coverage map[string][]Binding
 }
 
 // Build renders an OSCAL System Security Plan for the given controls. It is
@@ -192,19 +205,47 @@ func Build(controls []oscal.Control, o Options) ([]byte, error) {
 	for _, c := range sorted {
 		props := make([]oscal.Prop, len(c.Props))
 		copy(props, c.Props)
-		reqs = append(reqs, ImplementedRequirement{
-			UUID:      oscal.DeriveUUID("implemented-requirement", o.SystemID, c.ID),
-			ControlID: c.ID,
-			Remarks:   c.Title,
-			Props:     props,
-			ByComponents: []ByComponent{{
+		// A control a supplied component-definition records is implemented by
+		// that component; the plan must not claim the system does everything
+		// itself. Everything else keeps the honest self-binding.
+		var byComponents []ByComponent
+		if bindings := o.Coverage[c.ID]; len(bindings) > 0 {
+			sortedBindings := append([]Binding(nil), bindings...)
+			sort.Slice(sortedBindings, func(i, j int) bool {
+				return sortedBindings[i].ComponentUUID < sortedBindings[j].ComponentUUID
+			})
+			for _, b := range sortedBindings {
+				desc := "Implemented by " + b.ComponentTitle
+				if b.Capability != "" {
+					desc += " (" + b.Capability + ")"
+				}
+				desc += " per its component-definition, which records " + c.ID + "."
+				byComponents = append(byComponents, ByComponent{
+					ComponentUUID:        b.ComponentUUID,
+					UUID:                 oscal.DeriveUUID("by-component", o.SystemID, c.ID, b.ComponentUUID),
+					Description:          desc,
+					ImplementationStatus: ImplementationStatus{State: "implemented"},
+					// Namespaced: an un-namespaced prop name is constrained by the
+					// model, as the finding props taught us.
+					Props: []oscal.Prop{{Name: "au:inheritance", Value: "inherited"}},
+				})
+			}
+		} else {
+			byComponents = []ByComponent{{
 				ComponentUUID: oscal.DeriveUUID("component", "this-system", o.SystemID),
 				UUID:          oscal.DeriveUUID("by-component", o.SystemID, c.ID),
 				// Required by the model. It states what this document does, not
 				// what the system does: the toolchain has no implementation prose.
 				Description:          "Recorded against the system; this plan does not characterise how the control is implemented.",
 				ImplementationStatus: ImplementationStatus{State: "planned"},
-			}},
+			}}
+		}
+		reqs = append(reqs, ImplementedRequirement{
+			UUID:         oscal.DeriveUUID("implemented-requirement", o.SystemID, c.ID),
+			ControlID:    c.ID,
+			Remarks:      c.Title,
+			Props:        props,
+			ByComponents: byComponents,
 		})
 	}
 

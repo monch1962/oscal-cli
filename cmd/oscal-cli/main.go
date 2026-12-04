@@ -565,6 +565,9 @@ func cmdSSP(args []string) {
 	if err != nil {
 		fatal(err)
 	}
+	// Filled from --component-def: which provider component implements which
+	// control, so the plan stops binding everything to the system itself.
+	var coverage map[string][]ssp.Binding
 	// --component-def composes the plan's components from an authored
 	// component-definition (mutually exclusive with --components). --capability
 	// filters that definition's components to one capability's members.
@@ -578,6 +581,12 @@ func cmdSSP(args []string) {
 		if err != nil {
 			fatal(err)
 		}
+		// The same definition says which controls those components implement, so
+		// the plan can bind them instead of claiming the system does everything.
+		coverage, err = componentdef.ControlCoverage(data, *capability)
+		if err != nil {
+			fatal(err)
+		}
 	}
 	data, err := ssp.Build(controls, ssp.Options{
 		SystemID:        *system,
@@ -587,6 +596,7 @@ func cmdSSP(args []string) {
 		Components:      comps,
 		LastModified:    resolveStamp(*lastModified, *format == "json"),
 		BaselineVersion: *baselineVersion,
+		Coverage:        coverage,
 	})
 	if *format == "json" {
 		printJSON(data, err)

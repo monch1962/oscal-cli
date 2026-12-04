@@ -1,6 +1,11 @@
 # SSP control inheritance from provider component-definitions
 
-**Status: SPEC — not implemented. Held for review.**
+**Status: IMPLEMENTED (2026-12-04) — decisions below were taken as recommended.**
+**Decisions:** D1 all covering providers, sorted by component uuid; D3
+`inheritance: inherited` as a namespaced prop (`shared` reserved, unused);
+D2 (`--exclude-inherited` on findings) **not yet implemented** — it needs
+`findings --ssp`, because the SSP is the document that records what is
+inherited.
 **Date:** 2026-12-04
 **Decision owner:** the repo maintainer.
 

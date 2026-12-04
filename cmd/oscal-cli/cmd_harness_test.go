@@ -1467,3 +1467,74 @@ func TestFindingsRejectsRowsOutsideThePlanScope(t *testing.T) {
 		t.Fatalf("findings without --plan exit = %d, want 0", code)
 	}
 }
+
+// With a component-definition that records a control, the SSP binds that control
+// to the provider component rather than claiming the system implements it.
+func TestSSPBindsCoveredControlsToTheProvider(t *testing.T) {
+	provider := "cccccccc-3333-4333-8333-cccccccccccc"
+	dir := t.TempDir()
+	defPath := filepath.Join(dir, "provider.json")
+	def := `{"component-definition":{"uuid":"dddddddd-4444-4444-8444-dddddddddddd",
+	  "metadata":{"title":"provider","last-modified":"1970-01-01T00:00:00Z","version":"1","oscal-version":"1.2.3"},
+	  "components":[{"uuid":"` + provider + `","type":"service","title":"aws-kms","description":"Key management.",
+	    "control-implementations":[{"uuid":"eeeeeeee-5555-4555-8555-eeeeeeeeeeee","source":"#ISM_PROTECTED","description":"Controls it supports.",
+	      "implemented-requirements":[{"uuid":"ffffffff-6666-4666-8666-ffffffffffff","control-id":"ism-1637","description":"Supports ism-1637."}]}]}],
+	  "capabilities":[{"uuid":"99999999-7777-4777-8777-999999999999","name":"key-management","description":"Key management.",
+	    "incorporates-components":[{"component-uuid":"` + provider + `","description":"kms"}]}]}}`
+	if err := os.WriteFile(defPath, []byte(def), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	so, se, code := run(t, []string{
+		"ssp", "--controls", fixture("testdata/controls-protected.json"),
+		"--system", "core-banking", "--profile", "#ISM_PROTECTED",
+		"--component-def", defPath, "--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("ssp exit = %d, want 0: %s", code, se)
+	}
+	var doc struct {
+		SSP struct {
+			CI struct {
+				ImplementedRequirements []struct {
+					ControlID    string `json:"control-id"`
+					ByComponents []struct {
+						ComponentUUID string `json:"component-uuid"`
+						Status        struct {
+							State string `json:"state"`
+						} `json:"implementation-status"`
+						Props []struct{ Name string } `json:"props"`
+					} `json:"by-components"`
+				} `json:"implemented-requirements"`
+			} `json:"control-implementation"`
+		} `json:"system-security-plan"`
+	}
+	if err := json.Unmarshal([]byte(so), &doc); err != nil {
+		t.Fatalf("ssp output is not JSON: %v", err)
+	}
+	var found bool
+	for _, r := range doc.SSP.CI.ImplementedRequirements {
+		if r.ControlID != "ism-1637" {
+			continue
+		}
+		found = true
+		if len(r.ByComponents) != 1 || r.ByComponents[0].ComponentUUID != provider {
+			t.Fatalf("ism-1637 by-components = %+v, want the provider", r.ByComponents)
+		}
+		if r.ByComponents[0].Status.State != "implemented" {
+			t.Errorf("state = %q, want implemented", r.ByComponents[0].Status.State)
+		}
+		var marked bool
+		for _, p := range r.ByComponents[0].Props {
+			if p.Name == "inheritance" {
+				marked = true
+			}
+		}
+		if !marked {
+			t.Error("no inheritance prop on the provider binding")
+		}
+	}
+	if !found {
+		t.Fatal("no requirement for the covered control")
+	}
+}

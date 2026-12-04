@@ -259,3 +259,142 @@ func TestSSPWithoutBaselineVersionIsUnchanged(t *testing.T) {
 		t.Error("an SSP built without --baseline-version carries a baseline-version prop")
 	}
 }
+
+// Coverage is what makes an SSP tell the truth about who implements what: a
+// control a supplied component-definition records is implemented by that
+// component, not by the system claiming it does everything itself.
+func TestCoveredControlsBindToTheProvider(t *testing.T) {
+	provider := "11111111-1111-4111-8111-111111111111"
+	out, err := Build(testControls(), Options{
+		SystemID: "meridian",
+		Profile:  "#ISM_PROTECTED",
+		Components: []Component{{
+			UUID: provider, Type: "service", Title: "aws-kms",
+			Description: "Key management service.",
+			Status:      Status{State: StateUnderDevelopment},
+		}},
+		Coverage: map[string][]Binding{
+			"ism-1405": {{ComponentUUID: provider, ComponentTitle: "aws-kms", Capability: "key-management"}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		SSP struct {
+			ControlImplementation struct {
+				ImplementedRequirements []struct {
+					UUID         string `json:"uuid"`
+					ControlID    string `json:"control-id"`
+					ByComponents []struct {
+						ComponentUUID string `json:"component-uuid"`
+						Description   string `json:"description"`
+						Status        struct {
+							State string `json:"state"`
+						} `json:"implementation-status"`
+						Props []struct{ Name, Value string } `json:"props"`
+					} `json:"by-components"`
+				} `json:"implemented-requirements"`
+			} `json:"control-implementation"`
+		} `json:"system-security-plan"`
+	}
+	if err := json.Unmarshal(out, &doc); err != nil {
+		t.Fatal(err)
+	}
+
+	var found bool
+	for _, r := range doc.SSP.ControlImplementation.ImplementedRequirements {
+		if r.ControlID != "ism-1405" {
+			continue
+		}
+		found = true
+		if len(r.ByComponents) != 1 {
+			t.Fatalf("by-components = %d, want 1", len(r.ByComponents))
+		}
+		bc := r.ByComponents[0]
+		if bc.ComponentUUID != provider {
+			t.Errorf("bound to %q, want the provider %q", bc.ComponentUUID, provider)
+		}
+		if bc.Status.State != "implemented" {
+			t.Errorf("state = %q, want implemented", bc.Status.State)
+		}
+		if !strings.Contains(bc.Description, "aws-kms") {
+			t.Errorf("description does not name the provider: %q", bc.Description)
+		}
+		var inheritance string
+		for _, p := range bc.Props {
+			if p.Name == "inheritance" {
+				inheritance = p.Value
+			}
+		}
+		if inheritance != "inherited" {
+			t.Errorf("inheritance prop = %q, want inherited", inheritance)
+		}
+	}
+	if !found {
+		t.Fatal("no requirement for the covered control")
+	}
+
+	// Controls with no covering provider still bind to the system itself.
+	for _, r := range doc.SSP.ControlImplementation.ImplementedRequirements {
+		if r.ControlID == "ism-1405" {
+			continue
+		}
+		if len(r.ByComponents) != 1 || r.ByComponents[0].Status.State != "planned" {
+			t.Errorf("uncovered control %s should still bind to the system as planned", r.ControlID)
+		}
+	}
+}
+
+// Two providers covering one control are both named, in a stable order.
+func TestTwoCoveringProvidersAreBothBound(t *testing.T) {
+	a := "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa"
+	b := "bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb"
+	out, err := Build(testControls(), Options{
+		SystemID: "meridian", Profile: "#ISM_PROTECTED",
+		Components: []Component{
+			{UUID: b, Type: "service", Title: "provider-b", Status: Status{State: StateUnderDevelopment}},
+			{UUID: a, Type: "service", Title: "provider-a", Status: Status{State: StateUnderDevelopment}},
+		},
+		Coverage: map[string][]Binding{
+			"ism-1405": {
+				{ComponentUUID: b, ComponentTitle: "provider-b"},
+				{ComponentUUID: a, ComponentTitle: "provider-a"},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		SSP struct {
+			ControlImplementation struct {
+				ImplementedRequirements []struct {
+					ControlID    string `json:"control-id"`
+					ByComponents []struct {
+						ComponentUUID string `json:"component-uuid"`
+					} `json:"by-components"`
+				} `json:"implemented-requirements"`
+			} `json:"control-implementation"`
+		} `json:"system-security-plan"`
+	}
+	if err := json.Unmarshal(out, &doc); err != nil {
+		t.Fatal(err)
+	}
+	var found bool
+	for _, r := range doc.SSP.ControlImplementation.ImplementedRequirements {
+		if r.ControlID != "ism-1405" {
+			continue
+		}
+		found = true
+		if len(r.ByComponents) != 2 {
+			t.Fatalf("by-components = %d, want 2", len(r.ByComponents))
+		}
+		if r.ByComponents[0].ComponentUUID != a || r.ByComponents[1].ComponentUUID != b {
+			t.Errorf("bindings not sorted by component uuid: %v", r.ByComponents)
+		}
+	}
+	if !found {
+		t.Fatal("no requirement for the covered control: the test would pass vacuously")
+	}
+}

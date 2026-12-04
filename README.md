@@ -254,6 +254,32 @@ The plan deliberately carries scope and nothing else: no tasks, assessment
 platforms or evidence expectations, because this toolchain does not hold those
 facts. Its remarks say so.
 
+## Control inheritance
+
+When `ssp --component-def` supplies a provider's definition, a control that
+definition records is bound to **that component**, not to the system:
+
+```json
+"implemented-requirements": [{
+  "control-id": "ism-1637",
+  "by-components": [{
+    "component-uuid": "<aws-kms uuid>",
+    "implementation-status": { "state": "implemented" },
+    "props": [{ "name": "inheritance", "ns": "https://github.com/monch1962/oscal-cli/ns/au", "value": "inherited" }]
+  }]
+}]
+```
+
+Everything else keeps the honest self-binding (`this-system`, `planned`) with a
+description saying the plan does not characterise the implementation. Several
+providers covering one control are all bound, ordered by component uuid, so the
+output stays deterministic. The requirement's uuid is derived from (system,
+control) and does not move when a provider is added; only the binding does.
+
+The `inheritance` prop is namespaced because a bare prop name is constrained by
+the model — the lesson that made every authored document invalid until it was
+fixed.
+
 ## Baseline staleness
 
 An SSP built against an ISM release keeps claiming that baseline forever. Record
