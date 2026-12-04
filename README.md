@@ -299,7 +299,7 @@ Inputs are documents, not paths: catalogs, control arrays and policies travel
 as JSON in the request body (workbooks as base64).
 
 ```bash
-./bin/oscal-cli serve -addr 127.0.0.1:8080     # loopback by default
+./bin/oscal-cli serve -addr 127.0.0.1:8080     # loopback by default; no browser clients
 
 # POST JSON to any endpoint; the document is the body, the format is a field.
 curl -s localhost:8080/validate -d '{"document": {"catalog": {...}}}'

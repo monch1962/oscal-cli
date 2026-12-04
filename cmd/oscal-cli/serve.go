@@ -52,13 +52,30 @@ func cmdServe(args []string) {
 		fmt.Fprintf(os.Stderr, "warning: serving on %s with no auth; only bind beyond loopback on a network you trust\n", *addr)
 	}
 	fmt.Fprintf(os.Stderr, "oscal-cli serve: listening on %s\n", *addr)
-	srv := &http.Server{
-		Addr:              *addr,
-		Handler:           serveMux(),
-		ReadHeaderTimeout: 5 * time.Second, // slow headers cannot hold the connection open
-	}
+	srv := newServeServer(*addr)
 	if err := srv.ListenAndServe(); err != nil {
 		fatal(err)
+	}
+}
+
+// serveReadHeaderTimeout bounds how long a client may take to send headers. It
+// is a var so the socket-level test can shrink it instead of waiting five
+// seconds.
+var serveReadHeaderTimeout = 5 * time.Second
+
+// serveReadTimeout bounds the whole request read (headers and body), so a
+// client that promises a body and never sends it cannot pin a handler.
+var serveReadTimeout = 30 * time.Second
+
+// newServeServer builds the HTTP server for addr: the mux behind the request
+// gate, with the header timeout that keeps a silent client from holding a
+// connection.
+func newServeServer(addr string) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           serveGate(loopbackAddr(addr), limitConcurrent(serveMaxConcurrent, serveMux())),
+		ReadHeaderTimeout: serveReadHeaderTimeout,
+		ReadTimeout:       serveReadTimeout,
 	}
 }
 
@@ -68,6 +85,58 @@ func loopbackAddr(addr string) bool {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil || host == "" {
 		return false
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+// serveMaxConcurrent bounds in-flight requests: each may hold the 64 MB body
+// budget, so an unbounded number is an unbounded allocation.
+var serveMaxConcurrent = 8
+
+// limitConcurrent admits at most n requests at once and answers the rest with
+// 503 immediately. Queueing would just move the memory problem.
+func limitConcurrent(n int, next http.Handler) http.Handler {
+	sem := make(chan struct{}, n)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case sem <- struct{}{}:
+			defer func() { <-sem }()
+			next.ServeHTTP(w, r)
+		default:
+			w.Header().Set("Retry-After", "1")
+			apiError(w, http.StatusServiceUnavailable, errors.New("server busy: too many concurrent requests"))
+		}
+	})
+}
+
+// serveGate closes the two ways a loopback API is reached from outside the
+// machine: a browser-initiated request (a cross-origin GET needs no preflight,
+// and /fetch writes as a side effect), and, while bound to loopback, a foreign
+// Host header (DNS rebinding). Binding beyond loopback is the operator's
+// documented decision, so the Host rule applies only in loopback mode.
+func serveGate(boundLoopback bool, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Origin") != "" {
+			apiError(w, http.StatusForbidden, errors.New("cross-origin request refused: no browser client is expected"))
+			return
+		}
+		if boundLoopback && !loopbackHost(r.Host) {
+			apiError(w, http.StatusForbidden, fmt.Errorf("host %q is not loopback and the API is bound to loopback", r.Host))
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// loopbackHost reports whether a request Host names a loopback interface.
+func loopbackHost(hostport string) bool {
+	host := hostport
+	if h, _, err := net.SplitHostPort(hostport); err == nil {
+		host = h
 	}
 	if host == "localhost" {
 		return true

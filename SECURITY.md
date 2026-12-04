@@ -17,6 +17,15 @@ listening service. Binding it beyond loopback (`-addr 0.0.0.0:...`) exposes an
 unauthenticated Rego evaluator and network fetcher; that is the operator's
 decision and is outside this project's threat model.
 
+Loopback is not the same as unreachable: any page the user visits can issue a
+cross-origin `GET` without a preflight, and a hostile DNS name can rebind to
+`127.0.0.1`. The server therefore refuses any request carrying an `Origin`
+header (no browser client is expected), and — while bound to loopback — any
+request whose `Host` is not a loopback name or address. Reads are bounded by a
+header timeout and a whole-request timeout, and at most 8 requests run at once;
+beyond that it answers `503` with `Retry-After` instead of queueing another
+64 MB body.
+
 ## What we take seriously here
 
 - **Input parsing.** A catalog or policy is untrusted input. A hang, crash, or

@@ -5,12 +5,14 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/monch1962/oscal-cli/internal/render"
 )
@@ -483,4 +485,135 @@ func TestLoopbackAddr(t *testing.T) {
 			t.Errorf("loopbackAddr(%q) = %v, want %v", c.addr, got, c.want)
 		}
 	}
+}
+
+// A loopback-bound API is still reachable by any page the user visits: a
+// cross-origin GET needs no preflight, and a hostile DNS name can rebind to
+// 127.0.0.1. The gate refuses browser-initiated requests outright, and refuses a
+// foreign Host only while the server is bound to loopback — binding beyond
+// loopback is the operator's documented decision.
+func TestServeGate(t *testing.T) {
+	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
+	cases := []struct {
+		name          string
+		boundLoopback bool
+		host          string
+		origin        string
+		want          int
+	}{
+		{"loopback host, loopback bind", true, "127.0.0.1:8080", "", http.StatusOK},
+		{"localhost host, loopback bind", true, "localhost:8080", "", http.StatusOK},
+		{"foreign host, loopback bind", true, "evil.example:8080", "", http.StatusForbidden},
+		{"origin present, loopback bind", true, "127.0.0.1:8080", "https://evil.example", http.StatusForbidden},
+		{"foreign host, public bind", false, "evil.example:8080", "", http.StatusOK},
+		{"origin present, public bind", false, "evil.example:8080", "https://evil.example", http.StatusForbidden},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest("GET", "/fetch?classification=PROTECTED", nil)
+			req.Host = c.host
+			if c.origin != "" {
+				req.Header.Set("Origin", c.origin)
+			}
+			serveGate(c.boundLoopback, ok).ServeHTTP(rec, req)
+			if rec.Code != c.want {
+				t.Errorf("status = %d, want %d", rec.Code, c.want)
+			}
+		})
+	}
+}
+
+// A client that opens a connection and sends nothing must not hold it. The
+// test drives the real server over a real socket with the header timeout
+// shrunk, so it proves the setting is wired, not that a struct has a field.
+func TestServeClosesAStalledHeader(t *testing.T) {
+	old := serveReadHeaderTimeout
+	serveReadHeaderTimeout = 100 * time.Millisecond
+	defer func() { serveReadHeaderTimeout = old }()
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := newServeServer(ln.Addr().String())
+	go func() { _ = srv.Serve(ln) }()
+	defer srv.Close()
+
+	conn, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+
+	// Not a byte is written: the server must close the connection itself.
+	if _, err := conn.Read(make([]byte, 1)); err == nil {
+		t.Fatal("server kept a stalled header open past the read timeout")
+	}
+}
+
+// Headers alone do not bound a request: a client can send a Content-Length and
+// then dribble the body. The read timeout must end that request, or one client
+// holds a handler (and its 64 MB budget) indefinitely.
+func TestServeClosesAStalledBody(t *testing.T) {
+	old := serveReadTimeout
+	serveReadTimeout = 100 * time.Millisecond
+	defer func() { serveReadTimeout = old }()
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := newServeServer(ln.Addr().String())
+	go func() { _ = srv.Serve(ln) }()
+	defer srv.Close()
+
+	conn, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+
+	// Headers complete, body promised and never sent.
+	_, _ = conn.Write([]byte("POST /validate HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n"))
+	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+
+	if _, err := conn.Read(make([]byte, 1)); err == nil {
+		return // the server answered or closed: the read timeout is doing its job
+	} else if ne, ok := err.(net.Error); ok && ne.Timeout() {
+		t.Fatal("server left a stalled body open past the read timeout")
+	}
+}
+
+// Each in-flight request may hold up to 64 MB, so saturation has to answer
+// immediately with 503 rather than queue a 9th body behind eight.
+func TestLimitConcurrentRefusesWhenSaturated(t *testing.T) {
+	release := make(chan struct{})
+	started := make(chan struct{}, 1)
+	h := limitConcurrent(1, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		started <- struct{}{}
+		<-release
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	go func() { h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "/validate", nil)) }()
+	<-started
+
+	done := make(chan int, 1)
+	go func() {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("POST", "/validate", nil))
+		done <- rec.Code
+	}()
+
+	select {
+	case code := <-done:
+		if code != http.StatusServiceUnavailable {
+			t.Fatalf("second request got %d, want 503", code)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("second request was queued while the server was saturated, want an immediate 503")
+	}
+	close(release)
 }
