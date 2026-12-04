@@ -12,6 +12,7 @@ package componentdef
 
 import (
 	"encoding/json"
+	"github.com/monch1962/oscal-cli/internal/oscalmeta"
 	"sort"
 
 	"github.com/monch1962/oscal-cli/internal/oscal"
@@ -29,8 +30,10 @@ type catalogField struct {
 }
 
 type catalogMetadata struct {
-	Title   string `json:"title"`
-	Version string `json:"version"`
+	Title        string `json:"title"`
+	Version      string `json:"version"`
+	LastModified string `json:"last-modified"`
+	OscalVersion string `json:"oscal-version"`
 }
 
 // CatalogFromControlReqs builds a hardening-controls OSCAL catalog from the
@@ -70,8 +73,13 @@ func CatalogFromControlReqs(rows []ControlReq) ([]byte, error) {
 			// yields identical bytes (the same style every generated document
 			// in this toolchain uses). Kept distinct from the component-
 			// definition seed so the two documents never share an id.
-			UUID:     oscal.DeriveUUID("kubernetes-hardening-catalog", "0.1.0"),
-			Metadata: catalogMetadata{Title: "Kubernetes Hardening Controls", Version: "0.1.0"},
+			UUID: oscal.DeriveUUID("kubernetes-hardening-catalog", "0.1.0"),
+			Metadata: catalogMetadata{
+				Title:        "Kubernetes Hardening Controls",
+				Version:      "0.1.0",
+				LastModified: oscalmeta.SentinelLastModified,
+				OscalVersion: oscalmeta.OscalVersion,
+			},
 			Controls: controls,
 		},
 	}

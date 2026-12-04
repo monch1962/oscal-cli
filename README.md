@@ -154,6 +154,27 @@ Every verb uses the same three codes, so a pipeline can branch on the result:
 
 A 2 means fix the job; a 1 means look at the data.
 
+## Checking against the reference implementation
+
+`validate` here is structural: it does not run the Metaschema constraint tier, and
+that tier is where real defects have hidden (an implemented-requirement with no
+`by-component`, a prop name carrying a colon, a control with no `statement`). A
+weekly workflow runs the committed documents through the reference
+implementation instead:
+
+```bash
+demo/scripts/reference-validate.sh /path/to/reference/bin/oscal-cli
+```
+
+It pins the reference build by version *and* digest, validates the ISM slices and
+the authored documents fully (the SSP and assessment-results at schema level —
+their imports point at a profile fragment and a URN this repository does not
+ship), and reports the two generated hardening artefacts as **known gaps** rather
+than failing the run: their control props (`source`, `source-id`, `domain`) are
+not in the catalog model's allowed set, their controls carry no `statement` part,
+and the component-definition's `metadata.remarks` is an array where the model
+wants a string. Those are generator fixes, listed in the script's header.
+
 ## IRAP round-trip
 
 `matrix --irap --format xlsx` emits a **protected** workbook an IRAP assessor

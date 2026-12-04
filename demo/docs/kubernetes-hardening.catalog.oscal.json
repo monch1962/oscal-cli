@@ -3,7 +3,9 @@
     "uuid": "bdaecd0a-52ec-47fb-b783-568585be4495",
     "metadata": {
       "title": "Kubernetes Hardening Controls",
-      "version": "0.1.0"
+      "version": "0.1.0",
+      "last-modified": "1970-01-01T00:00:00Z",
+      "oscal-version": "1.2.3"
     },
     "controls": [
       {

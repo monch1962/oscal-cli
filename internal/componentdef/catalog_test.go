@@ -107,6 +107,12 @@ func TestCommittedCatalogMatchesGeneration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("generate catalog: %v", err)
 	}
+	if os.Getenv("UPDATE_FIXTURES") == "1" {
+		if err := os.WriteFile(filepath.Join(root(t), "data/work/kubernetes-hardening.catalog.oscal.json"), generated, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
 	if string(committed) != string(generated) {
 		t.Fatal("committed hardening catalog is stale: regenerate data/work/kubernetes-hardening.catalog.oscal.json")
 	}
