@@ -11,6 +11,21 @@
           "name": "generator",
           "ns": "https://github.com/monch1962/oscal-cli/ns/au",
           "value": "oscal-cli dev"
+        },
+        {
+          "name": "input-workbook",
+          "ns": "https://github.com/monch1962/oscal-cli/ns/au",
+          "value": "cdc5b8f2367f2dcfd959cba2ff788266175a57fe7288cd72c81b58f44fda10a6"
+        },
+        {
+          "name": "input-catalogue",
+          "ns": "https://github.com/monch1962/oscal-cli/ns/au",
+          "value": "88f25ace2cad25925f08243f5a6f69c648f0b21ebd5b9c97af47faaa7701ce11"
+        },
+        {
+          "name": "input-plan",
+          "ns": "https://github.com/monch1962/oscal-cli/ns/au",
+          "value": "349cf7900b8230364dafb63c76447784bc5b8df58444f415ad6513008b914065"
         }
       ]
     },

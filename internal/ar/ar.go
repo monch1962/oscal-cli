@@ -31,6 +31,10 @@ type Options struct {
 	// ControlIDs is the assessment scope, used for reviewed-controls. Empty
 	// falls back to the keys of ControlUUIDs.
 	ControlIDs []string
+	// Inputs are the documents this assessment was recorded from, by digest.
+	// Paths are deliberately absent: an AR travels, and a path only describes one
+	// machine.
+	Inputs []InputDigest
 	// EvidenceHashes maps an assessor's evidence text to the digest of an
 	// artefact the caller supplied. Absent entries stay unverified references:
 	// the toolchain will not invent a hash for a string.
@@ -60,6 +64,13 @@ type Finding struct {
 type Document struct {
 	AssessmentResults AssessmentResults `json:"assessment-results"`
 	BackMatter        *BackMatter       `json:"back-matter,omitempty"`
+}
+
+// InputDigest is one input document and its sha256, recorded so a reader can
+// tell exactly what the assessment was computed from.
+type InputDigest struct {
+	Label  string // e.g. "workbook", "catalogue", "plan"
+	SHA256 string
 }
 
 // EvidenceHash is proof the caller holds the artefact an evidence string names.
@@ -311,11 +322,22 @@ func Assemble(o Options) ([]byte, error) {
 		remarks = fmt.Sprintf("%s %d control(s) in scope carried no assessor determination and therefore no finding.", honestyNote, notAssessed)
 	}
 
+	metadata := oscalmeta.NewMetadata(title, version, stamp)
+	for _, in := range o.Inputs {
+		if in.Label == "" || in.SHA256 == "" {
+			continue
+		}
+		metadata.Props = append(metadata.Props, oscal.Prop{
+			Name:  "au:input-" + in.Label,
+			Value: in.SHA256,
+		})
+	}
+
 	doc := Document{
 		AssessmentResults: AssessmentResults{
 			BackMatter: &BackMatter{Resources: resources},
 			UUID:       UUID(o),
-			Metadata:   oscalmeta.NewMetadata(title, version, stamp),
+			Metadata:   metadata,
 			ImportAP: ImportAP{
 				Href:    importAP,
 				Remarks: "The assessment instrument the findings were recorded from; this toolchain does not author OSCAL assessment plans.",

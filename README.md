@@ -229,6 +229,24 @@ if the workbook is not a recognised scaffold, and maps columns by cell
 reference so an auditor who leaves a cell blank cannot silently shift the
 data.
 
+## What a document was computed from
+
+Every `findings` run records its inputs by **digest**, not by path:
+
+```json
+"metadata": { "props": [
+  { "name": "generator", "ns": "…/ns/au", "value": "oscal-cli dev" },
+  { "name": "input-workbook", "ns": "…/ns/au", "value": "9f2c…" },
+  { "name": "input-controls", "ns": "…/ns/au", "value": "41ab…" },
+  { "name": "input-plan", "ns": "…/ns/au", "value": "7d0e…" }
+] }
+```
+
+A path says where a file sat on one machine; a digest survives moving it and lets
+a reader confirm they are looking at the same catalogue and workbook. Together
+with `oscal-cli version` and the evidence digests, an assessment-results document
+names its whole provenance chain without asserting anything about reality.
+
 ## The assessment plan (`plan`)
 
 An assessment-results document has to name the plan it responds to. `plan` issues

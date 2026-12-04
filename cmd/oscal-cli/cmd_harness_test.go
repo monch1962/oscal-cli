@@ -1612,3 +1612,42 @@ func TestFindingsExcludesInheritedControls(t *testing.T) {
 		t.Error("--exclude-inherited without --ssp was accepted")
 	}
 }
+
+// The AR names its inputs by digest so a reader can tell what it was computed
+// from. This pins behaviour written in the same change rather than driving it.
+func TestFindingsRecordsInputDigests(t *testing.T) {
+	wb, err := os.ReadFile(fixture("demo/data/meridian-irap-filled.xlsx"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(wb)
+
+	so, se, code := run(t, []string{
+		"findings", "--controls", fixture("demo/data/meridian-controls.json"),
+		"--system", "meridian", "--input", fixture("demo/data/meridian-irap-filled.xlsx"),
+		"--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("findings exit = %d: %s", code, se)
+	}
+	var doc struct {
+		AR struct {
+			Metadata struct {
+				Props []struct{ Name, Value string } `json:"props"`
+			} `json:"metadata"`
+		} `json:"assessment-results"`
+	}
+	if err := json.Unmarshal([]byte(so), &doc); err != nil {
+		t.Fatal(err)
+	}
+	props := map[string]string{}
+	for _, p := range doc.AR.Metadata.Props {
+		props[p.Name] = p.Value
+	}
+	if got, want := props["input-workbook"], hex.EncodeToString(sum[:]); got != want {
+		t.Errorf("input-workbook = %q, want %q", got, want)
+	}
+	if props["input-controls"] == "" {
+		t.Error("no digest for the control inventory")
+	}
+}

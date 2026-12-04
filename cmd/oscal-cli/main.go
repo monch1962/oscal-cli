@@ -643,8 +643,17 @@ func cmdFindings(args []string) {
 	// validate that each finding's ControlID is in scope, and the map value is
 	// never emitted into the AR output.
 	mu := map[string]string{}
+	// The source inventory is read once, so its bytes can be digested: the AR
+	// records what it was computed from, and a digest is the only form of that
+	// which survives moving the file.
+	var sourceBytes []byte
 	if *catalog != "" {
-		cat, err := readCatalog(*catalog)
+		var err error
+		sourceBytes, err = resolveInput(*catalog)
+		if err != nil {
+			fatal(fmt.Errorf("read catalogue: %w", err))
+		}
+		cat, err := ingest.CatalogFromBytes(sourceBytes)
 		if err != nil {
 			fatal(err)
 		}
@@ -652,9 +661,14 @@ func cmdFindings(args []string) {
 			mu[c.ID] = c.ID
 		}
 	} else {
-		cs, err := readControls(*controls)
+		var err error
+		sourceBytes, err = resolveInput(*controls)
 		if err != nil {
-			fatal(err)
+			fatal(fmt.Errorf("read controls: %w", err))
+		}
+		var cs []oscal.Control
+		if err := json.Unmarshal(sourceBytes, &cs); err != nil {
+			fatal(fmt.Errorf("controls are not a JSON array: %w", err))
 		}
 		for _, c := range cs {
 			mu[c.ID] = c.ID
@@ -726,6 +740,22 @@ func cmdFindings(args []string) {
 		importAP = *planPath
 	}
 
+	inputs := []ar.InputDigest{
+		{Label: "workbook", SHA256: sha256Hex(data)},
+	}
+	if *catalog != "" {
+		inputs = append(inputs, ar.InputDigest{Label: "catalogue", SHA256: sha256Hex(sourceBytes)})
+	} else {
+		inputs = append(inputs, ar.InputDigest{Label: "controls", SHA256: sha256Hex(sourceBytes)})
+	}
+	if *planPath != "" {
+		planBytes, err := resolveInput(*planPath)
+		if err != nil {
+			fatal(fmt.Errorf("read plan: %w", err))
+		}
+		inputs = append(inputs, ar.InputDigest{Label: "plan", SHA256: sha256Hex(planBytes)})
+	}
+
 	var evidenceHashes map[string]ar.EvidenceHash
 	if *evidenceDir != "" {
 		var err error
@@ -749,6 +779,7 @@ func cmdFindings(args []string) {
 		LastModified:   stamp,
 		Start:          stamp,
 		EvidenceHashes: evidenceHashes,
+		Inputs:         inputs,
 	}
 
 	if *poamOut {
@@ -947,6 +978,12 @@ func inheritedControls(path string) (map[string]bool, error) {
 		}
 	}
 	return out, nil
+}
+
+// sha256Hex is the digest form the input record carries.
+func sha256Hex(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
 }
 
 // planScope reads the control ids an assessment plan puts in scope.

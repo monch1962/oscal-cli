@@ -274,3 +274,50 @@ func TestEvidenceWithoutADigestSaysSo(t *testing.T) {
 		t.Errorf("evidence-status = %q, want assessor-recorded", status)
 	}
 }
+
+// A results document should be attributable: which catalogue, which workbook,
+// which plan, which build. Digests, not paths — a path says where a file sat on
+// one machine, and an AR is supposed to travel.
+func TestAssembleRecordsItsInputs(t *testing.T) {
+	opts := Options{
+		SystemUUID:   "meridian",
+		ControlUUIDs: map[string]string{"ism-0009": "ism-0009"},
+		ControlIDs:   []string{"ism-0009"},
+		Findings:     []Finding{{ControlID: "ism-0009", AssessorStatus: "Satisfied"}},
+		Inputs: []InputDigest{
+			{Label: "workbook", SHA256: "aaa"},
+			{Label: "catalogue", SHA256: "bbb"},
+		},
+	}
+	out, err := Assemble(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		AR struct {
+			Metadata struct {
+				Props []struct{ Name, Value, NS string } `json:"props"`
+			} `json:"metadata"`
+		} `json:"assessment-results"`
+	}
+	if err := json.Unmarshal(out, &doc); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, p := range doc.AR.Metadata.Props {
+		got[p.Name] = p.Value
+	}
+	if got["input-workbook"] != "aaa" {
+		t.Errorf("input-workbook = %q, want aaa", got["input-workbook"])
+	}
+	if got["input-catalogue"] != "bbb" {
+		t.Errorf("input-catalogue = %q, want bbb", got["input-catalogue"])
+	}
+	if got["generator"] == "" {
+		t.Error("generator prop went missing")
+	}
+	// No filesystem paths in the document: the digest travels, the location does not.
+	if strings.Contains(string(out), "/Users/") || strings.Contains(string(out), "testdata/") {
+		t.Error("the document carries a filesystem path")
+	}
+}
