@@ -6,6 +6,7 @@ package diff
 import (
 	"encoding/json"
 	"reflect"
+	"sort"
 
 	"github.com/monch1962/oscal-cli/internal/oscal"
 )
@@ -49,6 +50,11 @@ func Catalog(oldC, newC oscal.Catalog) Result {
 			res.Changed = append(res.Changed, id)
 		}
 	}
+	// Map iteration order is random; the lists must be sorted for the diff to
+	// be deterministic (same input, same bytes) across runs.
+	sort.Strings(res.Added)
+	sort.Strings(res.Removed)
+	sort.Strings(res.Changed)
 	return res
 }
 

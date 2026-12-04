@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // BaseBranch is the git branch the ISM mirrors live on.
@@ -86,15 +87,24 @@ func (a Artifact) rawURLPath() string {
 	return ref + "/" + a.File
 }
 
+// client bounds every mirror download, so a hung mirror cannot stall the CLI
+// (the same 30s limit resolveInput applies to URL ingestion).
+var client = &http.Client{Timeout: 30 * time.Second}
+
 // Fetch downloads the artifact to the cache dir and returns the local path.
-// A second call for the same artifact returns the cached copy (no re-download).
+// A tagged artifact is cached: a second call for the same artifact returns the
+// cached copy (no re-download). The untagged "latest" artifact is never reused
+// from the cache, so `fetch`/`apply --mirror` without --version stays current
+// with the mirror's quarterly releases instead of freezing at the first run.
 func Fetch(baseURL string, a Artifact, cacheDir string) (string, error) {
 	dst := filepath.Join(cacheDir, a.Version, a.File)
-	if _, err := os.Stat(dst); err == nil {
-		return dst, nil
+	if a.Version != "" {
+		if _, err := os.Stat(dst); err == nil {
+			return dst, nil
+		}
 	}
 	raw := baseURL + "/" + a.rawURLPath()
-	resp, err := http.Get(raw)
+	resp, err := client.Get(raw)
 	if err != nil {
 		return "", fmt.Errorf("fetch %s: %w", raw, err)
 	}

@@ -1,11 +1,9 @@
-package mirror_test
+package mirror
 
 import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-
-	"github.com/monch1962/oscal-cli/internal/mirror"
 )
 
 // Fetch with a Version should hit the version-tagged raw path, not main.
@@ -18,10 +16,10 @@ func TestFetchWithVersionUsesTaggedPath(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	art := mirror.Artifact{Name: "PROTECTED", File: "ISM_PROTECTED-baseline-resolved-profile_catalog.json"}
-	sel := mirror.Selector{Version: "v2026.06.18"}
+	art := Artifact{Name: "PROTECTED", File: "ISM_PROTECTED-baseline-resolved-profile_catalog.json"}
+	sel := Selector{Version: "v2026.06.18"}
 	art.Version = sel.Version
-	path, err := mirror.Fetch(srv.URL, art, t.TempDir())
+	path, err := Fetch(srv.URL, art, t.TempDir())
 	if err != nil {
 		t.Fatalf("fetch: %v", err)
 	}
@@ -35,8 +33,8 @@ func TestFetchWithVersionUsesTaggedPath(t *testing.T) {
 }
 
 func TestResolveWithVersion(t *testing.T) {
-	sel := mirror.Selector{Classification: "PROTECTED", Version: "v2026.09.4"}
-	art, err := mirror.Resolve(sel)
+	sel := Selector{Classification: "PROTECTED", Version: "v2026.09.4"}
+	art, err := Resolve(sel)
 	if err != nil {
 		t.Fatal(err)
 	}

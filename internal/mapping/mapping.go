@@ -39,13 +39,19 @@ func New(policy string) (*Mapper, error) {
 }
 
 // FrameworksFor evaluates the policy against one control and returns the
-// framework tags it maps to (sorted, deduplicated).
-func (m *Mapper) FrameworksFor(c oscal.Control) []string {
+// framework tags it maps to (sorted, deduplicated). An evaluation error is
+// returned, not swallowed: a control that fails evaluation must surface rather
+// than silently vanish from the matrix.
+// shortcut: OPA 1.x's v0-compat evaluator surfaces runtime rule failures as
+// undefined, not errors, so this error path is unreachable today; it becomes
+// reachable with a stricter evaluator or an eval timeout, when silently
+// dropping the control would be the wrong outcome.
+func (m *Mapper) FrameworksFor(c oscal.Control) ([]string, error) {
 	rs, err := m.query.Eval(context.Background(), rego.EvalInput(map[string]interface{}{
 		"control": controlToInput(c),
 	}))
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("evaluate mapping policy for %s: %w", c.ID, err)
 	}
 	seen := map[string]bool{}
 	var out []string
@@ -64,17 +70,21 @@ func (m *Mapper) FrameworksFor(c oscal.Control) []string {
 		}
 	}
 	sort.Strings(out)
-	return out
+	return out, nil
 }
 
-// All evaluates the policy against every control and returns a map of
-// control ID to its framework tags.
-func (m *Mapper) All(controls []oscal.Control) map[string][]string {
+// All evaluates the policy against every control and returns a map of control
+// ID to its framework tags, stopping at the first evaluation error.
+func (m *Mapper) All(controls []oscal.Control) (map[string][]string, error) {
 	res := make(map[string][]string, len(controls))
 	for _, c := range controls {
-		res[c.ID] = m.FrameworksFor(c)
+		fw, err := m.FrameworksFor(c)
+		if err != nil {
+			return nil, err
+		}
+		res[c.ID] = fw
 	}
-	return res
+	return res, nil
 }
 
 func controlToInput(c oscal.Control) map[string]interface{} {

@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -15,6 +16,13 @@ import (
 // worksheet) and returns its bytes. It is the reference for what a real
 // client .xlsx looks like at the XML level and keeps the test offline.
 func buildWorkbook(t *testing.T, sharedStrings string, rows []string) []byte {
+	t.Helper()
+	return buildWorkbookSheets(t, sharedStrings, rows)
+}
+
+// buildWorkbookSheets is buildWorkbook with one worksheet per sheetData slice,
+// so a workbook whose data lives on a later sheet can be exercised.
+func buildWorkbookSheets(t *testing.T, sharedStrings string, sheets ...[]string) []byte {
 	t.Helper()
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
@@ -49,17 +57,20 @@ func buildWorkbook(t *testing.T, sharedStrings string, rows []string) []byte {
 			t.Fatal(err)
 		}
 	}
-	// Worksheet: header row plus any data rows passed in.
-	ws := `<?xml version="1.0"?>
+	for i, rows := range sheets {
+		// Worksheet: header row plus any data rows passed in.
+		ws := `<?xml version="1.0"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
   <sheetData>` + strings.Join(rows, "") + `</sheetData>
 </worksheet>`
-	w, err := zw.Create("xl/worksheets/sheet1.xml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.Write([]byte(ws)); err != nil {
-		t.Fatal(err)
+		name := "xl/worksheets/sheet" + strconv.Itoa(i+1) + ".xml"
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(ws)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := zw.Close(); err != nil {
 		t.Fatal(err)
@@ -170,6 +181,54 @@ func TestExtractHeaderWithoutControlColumnIsError(t *testing.T) {
 func TestExtractNotAZipReturnsError(t *testing.T) {
 	if _, err := Extract([]byte("this is not a zip file at all"), "excel:junk.xlsx"); err == nil {
 		t.Fatal("expected error for non-zip input, got nil")
+	}
+}
+
+// TestSparseRowDoesNotShiftColumns guards against the reader placing cells by
+// their SLICE INDEX instead of their column reference. Excel omits empty
+// cells, so a row whose Status cell is empty contains no <c r="C2"> element:
+// slice-index placement reads Status from the Owner cell (D2). Placing by
+// column letter must keep Status empty and Owner pointing at its own cell.
+func TestSparseRowDoesNotShiftColumns(t *testing.T) {
+	ss := `<?xml version="1.0"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="4" uniqueCount="4"><si><t>Control</t></si><si><t>System</t></si><si><t>Status</t></si><si><t>Owner</t></si></sst>`
+	header := `<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c><c r="D1" t="s"><v>3</v></c></row>`
+	// Status (C2) omitted: A2, B2 and D2 populated.
+	data := `<row r="2"><c r="A2" t="inlineStr"><is><t>ism-1405</t></is></c>` +
+		`<c r="B2" t="inlineStr"><is><t>core-banking</t></is></c>` +
+		`<c r="D2" t="inlineStr"><is><t>App Team</t></is></c></row>`
+	wb := buildWorkbook(t, ss, []string{header, data})
+	rows, err := Extract(wb, "excel:sparse.xlsx")
+	if err != nil {
+		t.Fatalf("Extract error: %v", err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("got %d rows, want 1", len(rows))
+	}
+	if rows[0].Status != "" {
+		t.Errorf("Status = %q, want empty (cell C omitted; must not read the Owner cell)", rows[0].Status)
+	}
+	if rows[0].Owner != "App Team" {
+		t.Errorf("Owner = %q, want 'App Team' (must not be shifted)", rows[0].Owner)
+	}
+}
+
+// TestExtractScansAllSheetsForHeader pins that the connector finds the data
+// sheet by its header instead of assuming it is the first worksheet: a real
+// workbook may carry a cover or instructions sheet first.
+func TestExtractScansAllSheetsForHeader(t *testing.T) {
+	ss := `<?xml version="1.0"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="2" uniqueCount="2"><si><t>Control</t></si><si><t>System</t></si></sst>`
+	cover := []string{`<row r="1"><c r="A1" t="inlineStr"><is><t>Compliance register 2026</t></is></c></row>`}
+	data := []string{
+		`<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>`,
+		rowOf([]string{"A2", "B2"}, []string{"ism-1405", "core-banking"}),
+	}
+	wb := buildWorkbookSheets(t, ss, cover, data)
+	rows, err := Extract(wb, "excel:multi.xlsx")
+	if err != nil {
+		t.Fatalf("Extract error: %v", err)
+	}
+	if len(rows) != 1 || rows[0].ControlID != "ism-1405" {
+		t.Errorf("got %+v, want the data-sheet row ism-1405 (cover sheet must be skipped)", rows)
 	}
 }
 

@@ -58,6 +58,25 @@ func TestMissingControlIDFails(t *testing.T) {
 	}
 }
 
+func TestThresholdZeroAcceptsEverything(t *testing.T) {
+	// Threshold 0 is a legal value ("accept every row"), not a sentinel for
+	// "use the default". The 0.8 default belongs to the CLI flag.
+	src := []RawRow{
+		{Source: "s", System: "core-banking", ControlID: "ism-0001", Confidence: 0.1},
+		{Source: "s", System: "core-banking", ControlID: "ism-0002", Confidence: 0.9},
+	}
+	out, err := Normalize(src, Options{Threshold: 0})
+	if err != nil {
+		t.Fatalf("Normalize error: %v", err)
+	}
+	if len(out.Accepted) != 2 {
+		t.Errorf("accepted = %d, want 2 (threshold 0 accepts every row, not the 0.8 default)", len(out.Accepted))
+	}
+	if len(out.ReviewQueue) != 0 {
+		t.Errorf("review queue = %d, want 0", len(out.ReviewQueue))
+	}
+}
+
 func TestDuplicateControlPerSystemIsFlaggedNotDropped(t *testing.T) {
 	// The same control for the same system from two sources is a reconciliation
 	// event, not a silent merge. It must surface in the review queue with the

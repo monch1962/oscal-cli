@@ -51,15 +51,24 @@ func TestMapEvaluatesPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	got := m.FrameworksFor(controls[0])
+	got, err := m.FrameworksFor(controls[0])
+	if err != nil {
+		t.Fatalf("FrameworksFor: %v", err)
+	}
 	if len(got) != 1 || got[0] != "apra-cps234" {
 		t.Errorf("ism-a frameworks = %v, want [apra-cps234]", got)
 	}
-	gotB := m.FrameworksFor(controls[1])
+	gotB, err := m.FrameworksFor(controls[1])
+	if err != nil {
+		t.Fatalf("FrameworksFor: %v", err)
+	}
 	if len(gotB) != 1 || gotB[0] != "soci-cirmp" {
 		t.Errorf("ism-b frameworks = %v, want [soci-cirmp]", gotB)
 	}
-	gotC := m.FrameworksFor(controls[2])
+	gotC, err := m.FrameworksFor(controls[2])
+	if err != nil {
+		t.Fatalf("FrameworksFor: %v", err)
+	}
 	if len(gotC) != 1 || gotC[0] != "pspf" {
 		t.Errorf("ism-c frameworks = %v, want [pspf]", gotC)
 	}
@@ -71,7 +80,11 @@ func TestMapReturnsEmptyForUnmapped(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := oscal.Control{ID: "ism-x", Props: []oscal.Prop{{Name: "au:essential-eight", Value: "ML3"}}}
-	if got := m.FrameworksFor(c); len(got) != 0 {
+	got, err := m.FrameworksFor(c)
+	if err != nil {
+		t.Fatalf("FrameworksFor: %v", err)
+	}
+	if len(got) != 0 {
 		t.Errorf("unmapped control frameworks = %v, want none", got)
 	}
 }
@@ -91,7 +104,10 @@ func TestMapAllControls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res := m.All(controls)
+	res, err := m.All(controls)
+	if err != nil {
+		t.Fatalf("All: %v", err)
+	}
 	if len(res["a"]) != 1 {
 		t.Errorf("a frameworks = %v", res["a"])
 	}
@@ -99,3 +115,17 @@ func TestMapAllControls(t *testing.T) {
 		t.Errorf("b frameworks = %v", res["b"])
 	}
 }
+
+// divZeroPolicy compiles and, on OPA 1.x with the v0-compat evaluator,
+// evaluates to "no result" rather than an eval error: this OPA version
+// surfaces runtime rule failures (division by zero, type mismatches, failed
+// http.send) as undefined, not as errors. It is kept as documentation of the
+// ceiling — see the shortcut note in FrameworksFor.
+const divZeroPolicy = `package au.mapping
+maps[tag] {
+	tag := "boom"
+	denom := count(input.control.props) - 1
+	value := 1 / denom
+	value >= 0
+}
+`

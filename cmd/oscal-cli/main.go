@@ -267,7 +267,10 @@ func cmdMap(args []string) {
 	if err != nil {
 		fatal(err)
 	}
-	frameworks := m.All(controls)
+	frameworks, err := m.All(controls)
+	if err != nil {
+		fatal(err)
+	}
 	emitTraceabilityMatrix(controls, frameworks, *format)
 }
 

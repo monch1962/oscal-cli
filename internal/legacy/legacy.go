@@ -75,9 +75,6 @@ type Normalized struct {
 // yield identical JSON, so a migration can be diffed across runs.
 func Normalize(rows []RawRow, o Options) (Normalized, error) {
 	out := Normalized{Accepted: []Record{}, ReviewQueue: []ReviewItem{}}
-	if o.Threshold == 0 {
-		o.Threshold = 0.8
-	}
 	if o.Threshold < 0 || o.Threshold > 1 {
 		return out, fmt.Errorf("legacy: Threshold must be in [0,1], got %v", o.Threshold)
 	}
