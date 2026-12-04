@@ -215,6 +215,13 @@ system+control+component identity, so editing one cell updates only that
 finding. The record carries an honesty note: it is the assessor's recorded
 view of each control, not a certification.
 
+Evidence is a label in the workbook. Point `--evidence-dir` at the artefacts and
+each label becomes a machine-followable reference: the file whose name matches the
+label (lower-cased, non-alphanumerics to dashes) is hashed, and the finding links
+to it in `back-matter` with `sha256` and the file's date. A label with no matching
+file stays an *unverified reference* — the document says `assessor-recorded`
+rather than inventing proof.
+
 `--poam` turns the same workbook into the document the finding is only half of:
 an OSCAL plan of action and milestones, one item per control the assessor did
 not find satisfied, each carrying the control id, the assessor's status, their

@@ -9,6 +9,8 @@ package main_test
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -1287,5 +1289,37 @@ func TestServeRefusesNonLoopbackWithoutAToken(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "token") {
 		t.Errorf("stderr = %q, want it to say a token is required", stderr)
+	}
+}
+
+// Evidence in a workbook is a label. When the artefacts are on disk, the label
+// can become a verified reference: a slug-matched file, hashed, with its date.
+func TestFindingsHashesEvidenceFromADirectory(t *testing.T) {
+	dir := t.TempDir()
+	content := []byte("exercise report contents")
+	if err := os.WriteFile(filepath.Join(dir, "exercise-report-plan-v3.txt"), content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(content)
+
+	so, se, code := run(t, []string{
+		"findings",
+		"--controls", fixture("demo/data/meridian-controls.json"),
+		"--system", "meridian",
+		"--input", fixture("demo/data/meridian-irap-filled.xlsx"),
+		"--evidence-dir", dir,
+	}, "")
+	if code != 0 {
+		t.Fatalf("findings exit = %d, want 0: %s", code, se)
+	}
+	wantHex := hex.EncodeToString(sum[:])
+	if !strings.Contains(so, wantHex) {
+		t.Errorf("emitted document does not carry the artefact digest %s", wantHex)
+	}
+	if !strings.Contains(so, "verified-artefact") {
+		t.Error("emitted document does not mark the evidence as a verified artefact")
+	}
+	if strings.Contains(so, "typed") {
+		t.Error("unexpected marker in output")
 	}
 }

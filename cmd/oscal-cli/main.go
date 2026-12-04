@@ -36,6 +36,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -131,6 +133,7 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
                        emit an OSCAL System Security Plan; --component-def composes system-components from an authored component-definition
   oscal-cli findings --controls FILE | --catalog FILE --system NAME --input wb.xlsx
                        [--title T] [--version V] [--last-modified TS] [--format json|text] [--poam]
+                       [--evidence-dir DIR]
                        ingest a populated IRAP scaffold workbook -> OSCAL assessment-results
                        (--poam instead emits the plan of action and milestones for what failed)
    oscal-cli components --register FILE --state FILE [--format text|json]
@@ -606,6 +609,7 @@ func cmdFindings(args []string) {
 	version := fs.String("version", "", "assessment-results version (default 1)")
 	lastModified := fs.String("last-modified", "", "metadata.last-modified stamp (RFC 3339); default SOURCE_DATE_EPOCH, else a fixed sentinel")
 	poamOut := fs.Bool("poam", false, "emit an OSCAL plan of action and milestones (who fixes what, by when) instead of assessment-results")
+	evidenceDir := fs.String("evidence-dir", "", "directory of evidence artefacts; a file whose name matches an evidence label is hashed and recorded as a verified reference")
 	fs.Parse(args)
 
 	*format = formatAllowed("findings", *format, "json", "text")
@@ -652,6 +656,16 @@ func cmdFindings(args []string) {
 		scope = append(scope, id)
 	}
 	stamp := resolveStamp(*lastModified, *format == "json")
+
+	var evidenceHashes map[string]ar.EvidenceHash
+	if *evidenceDir != "" {
+		var err error
+		evidenceHashes, err = hashEvidence(*evidenceDir, findings)
+		if err != nil {
+			fatal(err)
+		}
+	}
+
 	arOpts := ar.Options{
 		SystemUUID:   *system,
 		ControlUUIDs: mu,
@@ -659,11 +673,12 @@ func cmdFindings(args []string) {
 		// import-ap stays the library default: a stable URN. Pointing it at the
 		// workbook path would make the document depend on the transport the
 		// workbook arrived over (path vs stdin vs URL).
-		Title:        *title,
-		Version:      *version,
-		Findings:     findings,
-		LastModified: stamp,
-		Start:        stamp,
+		Title:          *title,
+		Version:        *version,
+		Findings:       findings,
+		LastModified:   stamp,
+		Start:          stamp,
+		EvidenceHashes: evidenceHashes,
 	}
 
 	if *poamOut {
@@ -768,6 +783,73 @@ func sspBaselineVersion(data []byte) (string, error) {
 		}
 	}
 	return "", nil
+}
+
+// evidenceSlug renders an evidence label as a filename stem: lower-case
+// alphanumerics, every run of anything else collapsed to one dash. It is how a
+// workbook label ("Exercise report, plan v3") finds its file.
+func evidenceSlug(s string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(s) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			b.WriteRune(r)
+			dash = false
+		default:
+			if !dash && b.Len() > 0 {
+				b.WriteByte('-')
+				dash = true
+			}
+		}
+	}
+	return strings.Trim(b.String(), "-")
+}
+
+// hashEvidence matches each distinct evidence label against the files in dir and
+// records the digest and modification date of the ones it finds. A label with no
+// matching file stays unverified — the toolchain will not invent a hash.
+func hashEvidence(dir string, findings []ar.Finding) (map[string]ar.EvidenceHash, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, fmt.Errorf("read evidence dir: %w", err)
+	}
+	bySlug := map[string]string{}
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		stem := strings.TrimSuffix(name, filepath.Ext(name))
+		bySlug[evidenceSlug(stem)] = filepath.Join(dir, name)
+	}
+
+	out := map[string]ar.EvidenceHash{}
+	seen := map[string]bool{}
+	for _, f := range findings {
+		if f.Evidence == "" || seen[f.Evidence] {
+			continue
+		}
+		seen[f.Evidence] = true
+		path, ok := bySlug[evidenceSlug(f.Evidence)]
+		if !ok {
+			continue
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("read evidence %s: %w", path, err)
+		}
+		sum := sha256.Sum256(data)
+		info, err := os.Stat(path)
+		if err != nil {
+			return nil, err
+		}
+		out[f.Evidence] = ar.EvidenceHash{
+			SHA256:     hex.EncodeToString(sum[:]),
+			RecordedAt: info.ModTime().UTC().Format(time.RFC3339),
+		}
+	}
+	return out, nil
 }
 
 // remediationItems selects the findings a plan of action must carry: the ones

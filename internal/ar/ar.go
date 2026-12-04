@@ -31,9 +31,13 @@ type Options struct {
 	// ControlIDs is the assessment scope, used for reviewed-controls. Empty
 	// falls back to the keys of ControlUUIDs.
 	ControlIDs []string
-	Title      string
-	Version    string
-	Findings   []Finding
+	// EvidenceHashes maps an assessor's evidence text to the digest of an
+	// artefact the caller supplied. Absent entries stay unverified references:
+	// the toolchain will not invent a hash for a string.
+	EvidenceHashes map[string]EvidenceHash
+	Title          string
+	Version        string
+	Findings       []Finding
 }
 
 // Finding captures what the assessor recorded about one control.
@@ -55,6 +59,34 @@ type Finding struct {
 // Document is the top-level OSCAL assessment-results envelope.
 type Document struct {
 	AssessmentResults AssessmentResults `json:"assessment-results"`
+	BackMatter        *BackMatter       `json:"back-matter,omitempty"`
+}
+
+// EvidenceHash is proof the caller holds the artefact an evidence string names.
+type EvidenceHash struct {
+	SHA256     string
+	RecordedAt string // RFC 3339; the artefact's own date, not the run's
+}
+
+// BackMatter carries the evidence the findings reference. The assessor recorded
+// an evidence string, not an artefact, so a resource is a *reference* unless the
+// caller supplied bytes to hash.
+type BackMatter struct {
+	Resources []EvidenceResource `json:"resources"`
+}
+
+// EvidenceResource is one distinct piece of evidence, with an identity a finding
+// can point at and, when available, the digest of the artefact it refers to.
+type EvidenceResource struct {
+	UUID  string       `json:"uuid"`
+	Title string       `json:"title"`
+	Props []oscal.Prop `json:"props,omitempty"`
+}
+
+// Link is an OSCAL link; an internal reference is "#<uuid>".
+type Link struct {
+	Href string `json:"href"`
+	Rel  string `json:"rel,omitempty"`
 }
 
 // DefaultImportAP is the assessment-plan reference used when the caller has
@@ -69,11 +101,12 @@ const honestyNote = "Records the assessor's recorded view of each control; it do
 // AssessmentResults narrows the OSCAL model to the fields a generated report
 // needs. The honesty note lives in remarks — the model has no `note` field.
 type AssessmentResults struct {
-	UUID     string   `json:"uuid"`
-	Metadata Metadata `json:"metadata"`
-	ImportAP ImportAP `json:"import-ap"`
-	Results  []Result `json:"results"`
-	Remarks  string   `json:"remarks,omitempty"`
+	UUID       string      `json:"uuid"`
+	Metadata   Metadata    `json:"metadata"`
+	ImportAP   ImportAP    `json:"import-ap"`
+	Results    []Result    `json:"results"`
+	Remarks    string      `json:"remarks,omitempty"`
+	BackMatter *BackMatter `json:"back-matter,omitempty"`
 }
 
 // ImportAP references the assessment plan the results respond to.
@@ -119,6 +152,7 @@ type DocumentFinding struct {
 	Title       string        `json:"title"`
 	Description string        `json:"description"`
 	Props       []oscal.Prop  `json:"props,omitempty"`
+	Links       []Link        `json:"links,omitempty"`
 	Target      FindingTarget `json:"target"`
 }
 
@@ -179,6 +213,42 @@ func Assemble(o Options) ([]byte, error) {
 		start = stamp
 	}
 
+	// One resource per distinct evidence string, sorted so the document is
+	// deterministic. A resource is a reference unless the caller supplied a
+	// digest; the status prop says which.
+	evidenceUUID := map[string]string{}
+	var evidenceKeys []string
+	for _, f := range o.Findings {
+		if f.Evidence == "" {
+			continue
+		}
+		if _, seen := evidenceUUID[f.Evidence]; !seen {
+			evidenceUUID[f.Evidence] = oscal.DeriveUUID("evidence", o.SystemUUID, f.Evidence)
+			evidenceKeys = append(evidenceKeys, f.Evidence)
+		}
+	}
+	sort.Strings(evidenceKeys)
+	resources := make([]EvidenceResource, 0, len(evidenceKeys))
+	for _, text := range evidenceKeys {
+		props := []oscal.Prop{}
+		if h, ok := o.EvidenceHashes[text]; ok && h.SHA256 != "" {
+			props = append(props,
+				oscal.Prop{Name: "au:evidence-status", Value: "verified-artefact"},
+				oscal.Prop{Name: "au:sha256", Value: h.SHA256},
+			)
+			if h.RecordedAt != "" {
+				props = append(props, oscal.Prop{Name: "au:recorded-at", Value: h.RecordedAt})
+			}
+		} else {
+			props = append(props, oscal.Prop{Name: "au:evidence-status", Value: "assessor-recorded"})
+		}
+		resources = append(resources, EvidenceResource{
+			UUID:  evidenceUUID[text],
+			Title: text,
+			Props: props,
+		})
+	}
+
 	findings := make([]DocumentFinding, 0, len(o.Findings))
 	notAssessed := 0
 	for _, f := range o.Findings {
@@ -204,11 +274,16 @@ func Assemble(o Options) ([]byte, error) {
 				props = append(props, oscal.Prop{Name: p.name, Value: p.value})
 			}
 		}
+		var links []Link
+		if f.Evidence != "" {
+			links = []Link{{Href: "#" + evidenceUUID[f.Evidence], Rel: "evidence"}}
+		}
 		findings = append(findings, DocumentFinding{
 			UUID:        FindingUUID(o.SystemUUID, f.ControlID, f.ComponentID),
 			Title:       fmt.Sprintf("Finding for %s", f.ControlID),
 			Description: findingDescription(f),
 			Props:       props,
+			Links:       links,
 			Target: FindingTarget{
 				Type:     "objective-id",
 				TargetID: f.ControlID,
@@ -236,8 +311,9 @@ func Assemble(o Options) ([]byte, error) {
 
 	doc := Document{
 		AssessmentResults: AssessmentResults{
-			UUID:     UUID(o),
-			Metadata: oscalmeta.NewMetadata(title, version, stamp),
+			BackMatter: &BackMatter{Resources: resources},
+			UUID:       UUID(o),
+			Metadata:   oscalmeta.NewMetadata(title, version, stamp),
 			ImportAP: ImportAP{
 				Href:    importAP,
 				Remarks: "The assessment instrument the findings were recorded from; this toolchain does not author OSCAL assessment plans.",

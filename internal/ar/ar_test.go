@@ -128,3 +128,149 @@ func TestDocumentUUIDMatchesAssemble(t *testing.T) {
 		t.Errorf("UUID(opts) = %q, document says %q", got, doc.AR.UUID)
 	}
 }
+
+// Evidence is a string the assessor typed. It cannot be verified — there are no
+// bytes — but it can be given an identity the finding points at, and, when the
+// caller does supply an artefact, a hash and a date beside it. Both cases say
+// which they are.
+func TestEvidenceBecomesBackMatterResources(t *testing.T) {
+	opts := Options{
+		SystemUUID:   "meridian",
+		ControlUUIDs: map[string]string{"ism-0009": "ism-0009", "ism-0043": "ism-0043"},
+		ControlIDs:   []string{"ism-0009", "ism-0043"},
+		Findings: []Finding{
+			{ControlID: "ism-0009", AssessorStatus: "Satisfied", Evidence: "Exercise report, plan v3"},
+			{ControlID: "ism-0043", AssessorStatus: "Not Satisfied", Evidence: "Exercise report, plan v3"},
+		},
+	}
+	out, err := Assemble(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		AR struct {
+			BackMatter struct {
+				Resources []struct {
+					UUID  string                         `json:"uuid"`
+					Title string                         `json:"title"`
+					Props []struct{ Name, Value string } `json:"props"`
+				} `json:"resources"`
+			} `json:"back-matter"`
+			Results []struct {
+				Findings []struct {
+					UUID  string `json:"uuid"`
+					Links []struct {
+						Href string `json:"href"`
+						Rel  string `json:"rel"`
+					} `json:"links"`
+				} `json:"findings"`
+			} `json:"results"`
+		} `json:"assessment-results"`
+	}
+	if err := json.Unmarshal(out, &doc); err != nil {
+		t.Fatal(err)
+	}
+
+	resources := doc.AR.BackMatter.Resources
+	if len(resources) != 1 {
+		t.Fatalf("resources = %d, want 1 (the same evidence string is one artefact)", len(resources))
+	}
+	if resources[0].Title != "Exercise report, plan v3" {
+		t.Errorf("resource title = %q, want the assessor's evidence text", resources[0].Title)
+	}
+
+	// Both findings point at that one resource.
+	linked := 0
+	for _, r := range doc.AR.Results {
+		for _, f := range r.Findings {
+			for _, l := range f.Links {
+				if l.Rel == "evidence" && l.Href == "#"+resources[0].UUID {
+					linked++
+				}
+			}
+		}
+	}
+	if linked != 2 {
+		t.Errorf("findings linked to the evidence resource = %d, want 2", linked)
+	}
+}
+
+// When the caller actually holds the artefact, the resource says so: a digest, a
+// date, and a status that distinguishes proof from a typed string.
+func TestEvidenceWithADigestSaysSo(t *testing.T) {
+	opts := Options{
+		SystemUUID:   "meridian",
+		ControlUUIDs: map[string]string{"ism-0009": "ism-0009"},
+		ControlIDs:   []string{"ism-0009"},
+		Findings:     []Finding{{ControlID: "ism-0009", AssessorStatus: "Satisfied", Evidence: "Board minutes 2026-Q3"}},
+		EvidenceHashes: map[string]EvidenceHash{
+			"Board minutes 2026-Q3": {SHA256: "abc123", RecordedAt: "2026-09-30T00:00:00Z"},
+		},
+	}
+	out, err := Assemble(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		AR struct {
+			BackMatter struct {
+				Resources []struct {
+					Props []struct{ Name, Value, NS string } `json:"props"`
+				} `json:"resources"`
+			} `json:"back-matter"`
+		} `json:"assessment-results"`
+	}
+	if err := json.Unmarshal(out, &doc); err != nil {
+		t.Fatal(err)
+	}
+	props := map[string]string{}
+	for _, p := range doc.AR.BackMatter.Resources[0].Props {
+		props[p.Name] = p.Value
+	}
+	if props["evidence-status"] != "verified-artefact" {
+		t.Errorf("evidence-status = %q, want verified-artefact", props["evidence-status"])
+	}
+	if props["sha256"] != "abc123" {
+		t.Errorf("sha256 = %q, want abc123", props["sha256"])
+	}
+	if props["recorded-at"] != "2026-09-30T00:00:00Z" {
+		t.Errorf("recorded-at = %q", props["recorded-at"])
+	}
+}
+
+// Without a digest the resource is still useful, and says exactly what it is.
+func TestEvidenceWithoutADigestSaysSo(t *testing.T) {
+	out, err := Assemble(Options{
+		SystemUUID:   "meridian",
+		ControlUUIDs: map[string]string{"ism-0009": "ism-0009"},
+		ControlIDs:   []string{"ism-0009"},
+		Findings:     []Finding{{ControlID: "ism-0009", AssessorStatus: "Satisfied", Evidence: "typed"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		AR struct {
+			BackMatter struct {
+				Resources []struct {
+					Props []struct{ Name, Value string } `json:"props"`
+				} `json:"resources"`
+			} `json:"back-matter"`
+		} `json:"assessment-results"`
+	}
+	if err := json.Unmarshal(out, &doc); err != nil {
+		t.Fatal(err)
+	}
+	var status string
+	for _, p := range doc.AR.BackMatter.Resources[0].Props {
+		if p.Name == "evidence-status" {
+			status = p.Value
+		}
+		if p.Name == "sha256" {
+			t.Error("an unverified reference carries a sha256")
+		}
+	}
+	if status != "assessor-recorded" {
+		t.Errorf("evidence-status = %q, want assessor-recorded", status)
+	}
+}

@@ -94,6 +94,12 @@
                 "value": "Satisfied"
               }
             ],
+            "links": [
+              {
+                "href": "#86171cbd-a9ad-466d-81be-45eff1d0dfa5",
+                "rel": "evidence"
+              }
+            ],
             "target": {
               "type": "objective-id",
               "target-id": "ism-0009",
@@ -122,6 +128,12 @@
               {
                 "name": "assessor-finding",
                 "value": "Not Satisfied"
+              }
+            ],
+            "links": [
+              {
+                "href": "#a6f68207-fa2e-48de-879e-322cf72cf3be",
+                "rel": "evidence"
               }
             ],
             "target": {
@@ -154,6 +166,12 @@
                 "value": "Partially Satisfied"
               }
             ],
+            "links": [
+              {
+                "href": "#3dacff56-c249-4c93-90ed-3e6289b1a3b8",
+                "rel": "evidence"
+              }
+            ],
             "target": {
               "type": "objective-id",
               "target-id": "ism-1405",
@@ -166,6 +184,54 @@
         ],
         "remarks": "Records the assessor's recorded view of each control; it does not assert implementation or certification. 10 control(s) in scope carried no assessor determination and therefore no finding."
       }
-    ]
+    ],
+    "back-matter": {
+      "resources": [
+        {
+          "uuid": "86171cbd-a9ad-466d-81be-45eff1d0dfa5",
+          "title": "Board minutes 2026-Q3",
+          "props": [
+            {
+              "name": "evidence-status",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
+              "value": "assessor-recorded"
+            }
+          ]
+        },
+        {
+          "uuid": "a6f68207-fa2e-48de-879e-322cf72cf3be",
+          "title": "Exercise report, plan v3",
+          "props": [
+            {
+              "name": "evidence-status",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
+              "value": "assessor-recorded"
+            }
+          ]
+        },
+        {
+          "uuid": "3dacff56-c249-4c93-90ed-3e6289b1a3b8",
+          "title": "SIEM coverage attestation (LE-05)",
+          "props": [
+            {
+              "name": "evidence-status",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
+              "value": "assessor-recorded"
+            }
+          ]
+        },
+        {
+          "uuid": "19abde00-a3b0-421c-8fb7-bd53e9b54fa8",
+          "title": "Storage scan Apr 2026",
+          "props": [
+            {
+              "name": "evidence-status",
+              "ns": "https://github.com/monch1962/oscal-cli/ns/au",
+              "value": "assessor-recorded"
+            }
+          ]
+        }
+      ]
+    }
   }
 }
