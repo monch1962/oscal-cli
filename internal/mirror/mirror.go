@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"time"
 )
 
@@ -34,6 +35,24 @@ type Selector struct {
 	Version        string // optional git tag, e.g. "v2026.09.4"; empty = main (latest)
 }
 
+// versionPattern is what a git tag may look like. A version becomes part of the
+// request path and of the cache path, so only characters that can change
+// neither are accepted: a separator or a parent reference would let a tag
+// address a different branch or write outside the cache directory.
+var versionPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
+// ValidateVersion rejects a version tag that would change the request or cache
+// path. An empty version means "latest" and is always acceptable.
+func ValidateVersion(v string) error {
+	if v == "" {
+		return nil
+	}
+	if !versionPattern.MatchString(v) {
+		return fmt.Errorf("invalid version %q: expected a git tag such as v2026.09.4 (letters, digits, dot, dash, underscore)", v)
+	}
+	return nil
+}
+
 // artifactName maps a classification or Essential Eight level to the mirror's
 // resolved-profile filename prefix.
 var resolvedProfiles = []Artifact{
@@ -52,6 +71,9 @@ var resolvedProfiles = []Artifact{
 // Classification or EssentialEight should be set; if both are set,
 // Classification wins. Returns an error for an unknown selector.
 func Resolve(sel Selector) (Artifact, error) {
+	if err := ValidateVersion(sel.Version); err != nil {
+		return Artifact{}, err
+	}
 	for _, a := range resolvedProfiles {
 		if sel.EssentialEight != "" {
 			match := "E8 " + sel.EssentialEight
@@ -97,6 +119,9 @@ var client = &http.Client{Timeout: 30 * time.Second}
 // from the cache, so `fetch`/`apply --mirror` without --version stays current
 // with the mirror's quarterly releases instead of freezing at the first run.
 func Fetch(baseURL string, a Artifact, cacheDir string) (string, error) {
+	if err := ValidateVersion(a.Version); err != nil {
+		return "", err
+	}
 	dst := filepath.Join(cacheDir, a.Version, a.File)
 	if a.Version != "" {
 		if _, err := os.Stat(dst); err == nil {
