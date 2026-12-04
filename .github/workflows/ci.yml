@@ -44,3 +44,17 @@ jobs:
 
       - name: OPA check overlay policy
         run: opa check data/au_mapping.rego
+
+      - name: Build the binary the demo runs
+        run: go build -o bin/oscal-cli ./cmd/oscal-cli
+
+      # The demo compares freshly emitted documents to the committed samples;
+      # it does not build the binary itself, so the step above is what makes the
+      # comparison mean anything.
+      - name: Demo reproduces the committed samples byte for byte
+        run: bash demo/scripts/run-demo.sh
+
+      - name: govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          "$(go env GOPATH)/bin/govulncheck" ./...

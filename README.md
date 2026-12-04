@@ -142,6 +142,18 @@ catalog on GitHub):
 Use `-` for stdin so `legacy --format controls | ssp --controls -` and
 `curl ... | validate --file -` work as one pipe.
 
+## Exit codes
+
+Every verb uses the same three codes, so a pipeline can branch on the result:
+
+| Code | Meaning | Typical cause |
+|---|---|---|
+| 0 | the verb did what was asked | a document written, a check passed |
+| 1 | the input was unusable | an invalid document, a fetch that failed, no controls in scope |
+| 2 | the invocation was wrong | unknown verb, missing required flag, unknown `--format` or `--version` |
+
+A 2 means fix the job; a 1 means look at the data.
+
 ## IRAP round-trip
 
 `matrix --irap --format xlsx` emits a **protected** workbook an IRAP assessor
