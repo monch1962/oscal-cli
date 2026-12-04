@@ -95,6 +95,8 @@ func main() {
 		cmdLegacy(os.Args[2:])
 	case "fetch":
 		cmdFetch(os.Args[2:])
+	case "serve":
+		cmdServe(os.Args[2:])
 	case "help", "-h", "--help":
 		usage()
 	default:
@@ -140,6 +142,8 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
                        harvest a component-definition's hardening controls into an assessor scaffold workbook (xlsx requires --out)
    oscal-cli legacy   --input FILE [--threshold F] [--format text|json|controls]
    oscal-cli legacy   --connector xlsx|pdf --input FILE [--threshold F]
+   oscal-cli serve    [-addr HOST:PORT]
+                      serve every verb over HTTP (loopback by default, no auth)
    oscal-cli help
 
 Verbs:
@@ -155,6 +159,7 @@ Verbs:
   validate structural conformance check on an OSCAL catalog, SSP, component-definition or
            assessment-results document
   assess   harvest a component-definition's hardening controls into an assessor scaffold workbook
+  serve    expose every verb over HTTP (loopback by default, no auth)
   legacy     normalize adapter rows -> accepted/review-queue by confidence;
              with --connector xlsx|pdf, extract rows from the file first
              (the connector parses the file's structure; a file laid out
@@ -224,9 +229,7 @@ func emitControlList(controls []oscal.Control, format string) {
 		printJSON(render.ControlsJSON(controls))
 		return
 	}
-	for _, c := range controls {
-		fmt.Printf("%s\t%s\n", c.ID, c.Title)
-	}
+	writeApplyText(os.Stdout, controls)
 }
 
 // emitTraceabilityMatrix prints rows as markdown text, JSON, or CSV.
@@ -342,16 +345,7 @@ func cmdDiff(args []string) {
 		printJSON(diff.ResultJSON(res))
 		return
 	}
-	fmt.Printf("added: %d, removed: %d, changed: %d\n", len(res.Added), len(res.Removed), len(res.Changed))
-	for _, id := range res.Added {
-		fmt.Printf("  + %s\n", id)
-	}
-	for _, id := range res.Removed {
-		fmt.Printf("  - %s\n", id)
-	}
-	for _, id := range res.Changed {
-		fmt.Printf("  ~ %s\n", id)
-	}
+	writeDiffText(os.Stdout, res)
 }
 
 func cmdMatrix(args []string) {
@@ -502,21 +496,7 @@ func cmdComponentDef(args []string) {
 // error, mirroring the other verbs' emit tails.
 func emitComponentDef(doc componentdef.Document, format string) {
 	if format == "text" {
-		var b strings.Builder
-		for _, c := range doc.ComponentDefinition.Components {
-			ids := []string{}
-			for _, ci := range c.ControlImps {
-				for _, r := range ci.ImplementedReqs {
-					ids = append(ids, r.ControlID)
-				}
-			}
-			supports := strings.Join(ids, ",")
-			if supports == "" {
-				supports = "none"
-			}
-			fmt.Fprintf(&b, "component %s (%s) supports: %s\n", c.Title, c.UUID, supports)
-		}
-		fmt.Print(b.String())
+		writeComponentDefText(os.Stdout, doc)
 		return
 	}
 	if format == "jsonl" {
@@ -675,21 +655,7 @@ func cmdFindings(args []string) {
 // finding. It only echoes the recorded statuses — never a synthetic pass/fail.
 // An absent status (the scaffold left blank) is shown as 'Not Assessed'.
 func emitFindingsText(findings []ar.Finding) {
-	counts := map[string]int{}
-	for _, f := range findings {
-		counts[displayStatus(f.AssessorStatus)]++
-	}
-	fmt.Printf("total findings: %d\n", len(findings))
-	fmt.Println("assessor status counts:")
-	for _, s := range []string{"Satisfied", "Partially Satisfied", "Not Satisfied", "Not Assessed"} {
-		if n := counts[s]; n > 0 {
-			fmt.Printf("  %s: %d\n", s, n)
-		}
-	}
-	fmt.Println("by control:")
-	for _, f := range findings {
-		fmt.Printf("  %s: %s\n", f.ControlID, displayStatus(f.AssessorStatus))
-	}
+	writeFindingsText(os.Stdout, findings)
 }
 
 // displayStatus renders an AssessorStatus for the text summary; an empty
@@ -741,16 +707,7 @@ func cmdComponents(args []string) {
 		printJSON(components.ResultJSON(res))
 		return
 	}
-	fmt.Printf("stale: %d, unmapped: %d, changed: %d\n", len(res.Stale), len(res.Unmapped), len(res.Changed))
-	for _, name := range res.Stale {
-		fmt.Printf("  - %s%s  (in register, absent from IaC)\n", name, addrSuffix(res.AddressByKey[name]))
-	}
-	for _, name := range res.Unmapped {
-		fmt.Printf("  + %s%s  (in IaC, not in register)\n", name, addrSuffix(res.AddressByKey[name]))
-	}
-	for _, name := range res.Changed {
-		fmt.Printf("  ~ %s%s  (type drift between register and IaC)\n", name, addrSuffix(res.AddressByKey[name]))
-	}
+	writeComponentsText(os.Stdout, res)
 }
 
 // addrSuffix renders an "(address: ...)" suffix, or an empty string when the
@@ -853,16 +810,7 @@ func cmdAssess(args []string) {
 		}
 		fmt.Fprintf(os.Stderr, "wrote assessor scaffold workbook to %s (%d controls)\n", *out, len(reqs))
 	default:
-		for _, r := range reqs {
-			// An authored document may carry no source-id (a flat manifest lists
-			// control ids, not benchmark numbering), so print the parenthetical
-			// only when there is something in it.
-			if r.SourceID == "" {
-				fmt.Printf("[%s] %s — %s\n", r.Domain, r.ControlID, r.Description)
-				continue
-			}
-			fmt.Printf("[%s] %s (%s) — %s\n", r.Domain, r.ControlID, r.SourceID, r.Description)
-		}
+		writeAssessText(os.Stdout, reqs)
 	}
 }
 
@@ -915,18 +863,7 @@ func cmdLegacy(args []string) {
 		fmt.Println(out.JSON())
 		return
 	}
-	fmt.Printf("accepted: %d   review queue: %d (threshold %.2f)\n",
-		len(out.Accepted), len(out.ReviewQueue), *threshold)
-	if len(out.Accepted) > 0 {
-		fmt.Println("\naccepted:")
-		for _, r := range out.Accepted {
-			fmt.Printf("  acc  %s  %s  %s\n", r.System, r.ControlID, legacy.OrDash(r.Status))
-		}
-	}
-	if len(out.ReviewQueue) > 0 {
-		fmt.Println("\nreview queue (decide before any of these become load-bearing):")
-		fmt.Print(out.ReviewText())
-	}
+	writeLegacyText(os.Stdout, out, *threshold)
 }
 
 // runConnector extracts RawRow claims from a legacy file via the reference
@@ -1109,4 +1046,103 @@ func resolveStamp(explicit string, emit bool) string {
 func fatal(err error) {
 	fmt.Fprintln(os.Stderr, "error:", err)
 	os.Exit(1)
+}
+
+// ---- shared text renderers ----
+//
+// The human-readable text output of each verb is written through these
+// io.Writer helpers, used by both the CLI (os.Stdout) and the serve API
+// (a strings.Builder), so the two front ends cannot drift apart.
+
+func writeApplyText(w io.Writer, controls []oscal.Control) {
+	for _, c := range controls {
+		fmt.Fprintf(w, "%s\t%s\n", c.ID, c.Title)
+	}
+}
+
+func writeDiffText(w io.Writer, res diff.Result) {
+	fmt.Fprintf(w, "added: %d, removed: %d, changed: %d\n", len(res.Added), len(res.Removed), len(res.Changed))
+	for _, id := range res.Added {
+		fmt.Fprintf(w, "  + %s\n", id)
+	}
+	for _, id := range res.Removed {
+		fmt.Fprintf(w, "  - %s\n", id)
+	}
+	for _, id := range res.Changed {
+		fmt.Fprintf(w, "  ~ %s\n", id)
+	}
+}
+
+func writeFindingsText(w io.Writer, findings []ar.Finding) {
+	counts := map[string]int{}
+	for _, f := range findings {
+		counts[displayStatus(f.AssessorStatus)]++
+	}
+	fmt.Fprintf(w, "total findings: %d\n", len(findings))
+	fmt.Fprintln(w, "assessor status counts:")
+	for _, s := range []string{"Satisfied", "Partially Satisfied", "Not Satisfied", "Not Assessed"} {
+		if n := counts[s]; n > 0 {
+			fmt.Fprintf(w, "  %s: %d\n", s, n)
+		}
+	}
+	fmt.Fprintln(w, "by control:")
+	for _, f := range findings {
+		fmt.Fprintf(w, "  %s: %s\n", f.ControlID, displayStatus(f.AssessorStatus))
+	}
+}
+
+func writeComponentsText(w io.Writer, res components.Result) {
+	fmt.Fprintf(w, "stale: %d, unmapped: %d, changed: %d\n", len(res.Stale), len(res.Unmapped), len(res.Changed))
+	for _, name := range res.Stale {
+		fmt.Fprintf(w, "  - %s%s  (in register, absent from IaC)\n", name, addrSuffix(res.AddressByKey[name]))
+	}
+	for _, name := range res.Unmapped {
+		fmt.Fprintf(w, "  + %s%s  (in IaC, not in register)\n", name, addrSuffix(res.AddressByKey[name]))
+	}
+	for _, name := range res.Changed {
+		fmt.Fprintf(w, "  ~ %s%s  (type drift between register and IaC)\n", name, addrSuffix(res.AddressByKey[name]))
+	}
+}
+
+func writeComponentDefText(w io.Writer, doc componentdef.Document) {
+	for _, c := range doc.ComponentDefinition.Components {
+		ids := []string{}
+		for _, ci := range c.ControlImps {
+			for _, r := range ci.ImplementedReqs {
+				ids = append(ids, r.ControlID)
+			}
+		}
+		supports := strings.Join(ids, ",")
+		if supports == "" {
+			supports = "none"
+		}
+		fmt.Fprintf(w, "component %s (%s) supports: %s\n", c.Title, c.UUID, supports)
+	}
+}
+
+func writeAssessText(w io.Writer, reqs []componentdef.ControlReq) {
+	for _, r := range reqs {
+		// An authored document may carry no source-id (a flat manifest lists
+		// control ids, not benchmark numbering), so print the parenthetical
+		// only when there is something in it.
+		if r.SourceID == "" {
+			fmt.Fprintf(w, "[%s] %s — %s\n", r.Domain, r.ControlID, r.Description)
+			continue
+		}
+		fmt.Fprintf(w, "[%s] %s (%s) — %s\n", r.Domain, r.ControlID, r.SourceID, r.Description)
+	}
+}
+
+func writeLegacyText(w io.Writer, out legacy.Normalized, threshold float64) {
+	fmt.Fprintf(w, "accepted: %d   review queue: %d (threshold %.2f)\n", len(out.Accepted), len(out.ReviewQueue), threshold)
+	if len(out.Accepted) > 0 {
+		fmt.Fprintln(w, "\naccepted:")
+		for _, r := range out.Accepted {
+			fmt.Fprintf(w, "  acc  %s  %s  %s\n", r.System, r.ControlID, legacy.OrDash(r.Status))
+		}
+	}
+	if len(out.ReviewQueue) > 0 {
+		fmt.Fprintln(w, "\nreview queue (decide before any of these become load-bearing):")
+		fmt.Fprint(w, out.ReviewText())
+	}
 }

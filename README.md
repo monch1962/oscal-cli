@@ -290,11 +290,36 @@ the included flat fixtures; for the live regulator-shipped baseline the resolved
 profile catalog *already IS* the selected baseline (it uses `applicability` props,
 not `au:*`), so `--mirror` lists all its controls.
 
+## REST API (`serve`)
+
+Every verb is also exposed over HTTP by `oscal-cli serve`, so a pipeline can
+drive the same toolchain without a shell. It binds to `127.0.0.1:8080` by
+default and has no auth — it is a demo-grade API, not a hardened service.
+Inputs are documents, not paths: catalogs, control arrays and policies travel
+as JSON in the request body (workbooks as base64).
+
+```bash
+./bin/oscal-cli serve -addr 127.0.0.1:8080     # loopback by default
+
+# POST JSON to any endpoint; the document is the body, the format is a field.
+curl -s localhost:8080/validate -d '{"document": {"catalog": {...}}}'
+curl -s localhost:8080/ssp -d '{"controls": [...], "system": "core-banking", "profile": "#ISM_PROTECTED"}'
+curl -s localhost:8080/fetch?classification=PROTECTED      # GET, returns the catalog JSON
+curl -s localhost:8080/ -o /dev/null                       # GET / lists every endpoint
+```
+
+Endpoints: `/apply` `/diff` `/matrix` `/matrix/irap` `/map` `/ssp` `/findings`
+`/components` `/component-def` `/assess` `/legacy` `/validate` `/fetch` — each
+mirrors the CLI verb of the same name, with a `format` field selecting
+`text|csv|jsonl|xlsx` (default `json`). A request body is capped at 64 MB and
+an unrecognised `format` is a 400, never a silent fallback.
+
 ## Run it in a container
 
 `Dockerfile` builds a **scratch-with-certs** image: the static binary dropped
 into an empty `scratch` base (~24 MB) with the CA certificate bundle copied
-in so HTTPS still works. It is a pipe-friendly CLI, not a server, so ingest
+in so HTTPS still works. It is a pipe-friendly CLI (with an opt-in loopback
+`serve` verb), so ingest
 stdin with `-i` and read results from stdout. The same image is consumed by
 both Podman and Docker (they share the OCI format).
 
