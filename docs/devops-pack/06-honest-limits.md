@@ -130,3 +130,13 @@ The first run of this check found two real defects in the POA&M the tool had bee
 emitting: `system-id` was a bare string where the model requires an object, and
 `risk` was missing its required `statement`. Both are fixed; the point is that
 nothing had looked.
+
+## PDF reproducibility is engine-specific
+
+The renderer replaces the browser's wall-clock stamps with a fixed date, which
+makes two runs byte-identical — on the browser build where that was measured
+(macOS Chrome, 2026). A different Chromium build may stamp metadata the
+normaliser does not know about, so CI asserts the structure instead: a real PDF
+with the same page count. The byte-identical claim is re-run with
+`OSCAL_PDF_BYTE_IDENTICAL=1` on a machine whose engine has been checked. Calling
+that "reproducible" without the qualifier is how a gate becomes a lie.
