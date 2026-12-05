@@ -813,81 +813,76 @@ func cmdFindings(args []string) {
 
 	*format = formatAllowed("findings", *format, "json", "text")
 
-	// Exactly one of --controls / --catalog, plus --system and --input.
 	both := *controls != "" && *catalog != ""
 	require((*controls != "" || *catalog != "") && !both && *system != "" && *input != "", fs)
 	if *excludeInherited && *sspPath == "" {
 		require(false, fs) // needs the document that records inheritance
 	}
 
-	// The inventory id set is what Assemble validates findings against.
-	sourceBytes, mu, err := readInventory(*catalog, *controls)
+	// Resolve every input first: the pipeline works on bytes, so both surfaces
+	// (CLI and HTTP) hand it the same shape.
+	var catalogBytes, controlsBytes []byte
+	var err error
+	if *catalog != "" {
+		catalogBytes, err = resolveInput(*catalog)
+	} else {
+		controlsBytes, err = resolveInput(*controls)
+	}
 	if err != nil {
 		fatal(err)
 	}
-	data, findings, err := loadWorkbook(*input)
+	workbook, err := resolveInput(*input)
 	if err != nil {
-		fatal(err)
+		fatal(fmt.Errorf("read workbook: %w", err))
 	}
-	stamp := resolveStamp(*lastModified, *format == "json")
-
-	// An inherited control is the provider's to evidence, so it can be left out —
-	// but the exclusion is reported, never silent.
-	if *excludeInherited {
-		var dropped []string
-		findings, dropped = dropInherited(findings, *sspPath)
-		if len(dropped) > 0 {
-			fmt.Fprintf(os.Stderr, "note: excluded %d inherited control(s): %s\n",
-				len(dropped), strings.Join(dropped, ", "))
-		}
-	}
-
-	// With a plan, the workbook must stay inside its scope: an out-of-scope
-	// finding is a scope breach, not a formatting choice.
-	importAP := ""
+	var planBytes, sspBytes []byte
 	if *planPath != "" {
-		if importAP, err = applyPlanScope(findings, *planPath); err != nil {
-			fatal(err)
+		if planBytes, err = resolveInput(*planPath); err != nil {
+			fatal(fmt.Errorf("read plan: %w", err))
 		}
 	}
-
-	inputs, err := inputDigests(data, sourceBytes, *catalog != "", *planPath)
+	if *sspPath != "" {
+		if sspBytes, err = resolveInput(*sspPath); err != nil {
+			fatal(fmt.Errorf("read ssp: %w", err))
+		}
+	}
+	source := catalogBytes
+	if *catalog == "" {
+		source = controlsBytes
+	}
+	inputs, err := inputDigests(workbook, source, *catalog != "", *planPath)
 	if err != nil {
 		fatal(err)
 	}
-	evidenceHashes, err := hashesFor(*evidenceDir, findings)
+
+	res, err := runFindings(findingsInput{
+		Catalog:          catalogBytes,
+		Controls:         controlsBytes,
+		Workbook:         workbook,
+		WorkbookName:     *input,
+		System:           *system,
+		Title:            *title,
+		Version:          *version,
+		Stamp:            resolveStamp(*lastModified, *format == "json"),
+		Plan:             planBytes,
+		PlanHref:         *planPath,
+		SSP:              sspBytes,
+		ExcludeInherited: *excludeInherited,
+		EvidenceDir:      *evidenceDir,
+		Inputs:           inputs,
+		POAM:             *poamOut,
+	})
 	if err != nil {
 		fatal(err)
 	}
-
-	arOpts := ar.Options{
-		SystemUUID:     *system,
-		ControlUUIDs:   mu,
-		ControlIDs:     idsOf(mu),
-		Title:          *title,
-		Version:        *version,
-		ImportAP:       importAP,
-		Findings:       findings,
-		LastModified:   stamp,
-		Start:          stamp,
-		EvidenceHashes: evidenceHashes,
-		Inputs:         inputs,
+	for _, note := range res.Notes {
+		fmt.Fprintf(os.Stderr, "note: %s\n", note)
 	}
-
-	if *poamOut {
-		emitPOAM(*system, *title, *version, stamp, arOpts, findings)
+	if *format == "json" || *poamOut {
+		fmt.Println(string(res.Document))
 		return
 	}
-
-	arBytes, err := ar.Assemble(arOpts)
-	if err != nil {
-		fatal(err)
-	}
-	if *format == "json" {
-		fmt.Println(string(arBytes))
-		return
-	}
-	emitFindingsText(findings)
+	fmt.Print(res.Text)
 }
 
 // loadWorkbook reads the filled workbook and returns its bytes (for the input
@@ -1128,60 +1123,31 @@ func inheritedControls(path string) (map[string]bool, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read ssp: %w", err)
 	}
-	var doc struct {
-		SSP struct {
-			CI struct {
-				ImplementedRequirements []struct {
-					ControlID    string `json:"control-id"`
-					ByComponents []struct {
-						Props []oscal.Prop `json:"props"`
-					} `json:"by-components"`
-				} `json:"implemented-requirements"`
-			} `json:"control-implementation"`
-		} `json:"system-security-plan"`
-	}
-	if err := json.Unmarshal(data, &doc); err != nil {
-		return nil, fmt.Errorf("ssp is not JSON: %w", err)
-	}
-	out := map[string]bool{}
-	for _, r := range doc.SSP.CI.ImplementedRequirements {
-		for _, bc := range r.ByComponents {
-			if oscal.HasProp(bc.Props, "au:inheritance") {
-				out[r.ControlID] = true
-			}
-		}
-	}
-	return out, nil
+	return inheritedControlsBytes(data)
 }
 
 // readInventory reads the control inventory once and returns both its bytes
 // (for the digest the results record) and the id set Assemble validates against.
 func readInventory(catalogPath, controlsPath string) ([]byte, map[string]string, error) {
-	mu := map[string]string{}
-	if catalogPath != "" {
-		data, err := resolveInput(catalogPath)
-		if err != nil {
+	source := catalogPath
+	if source == "" {
+		source = controlsPath
+	}
+	data, err := resolveInput(source)
+	if err != nil {
+		if catalogPath != "" {
 			return nil, nil, fmt.Errorf("read catalogue: %w", err)
 		}
-		cat, err := ingest.CatalogFromBytes(data)
-		if err != nil {
-			return nil, nil, err
-		}
-		for _, c := range cat.Catalog.Controls {
-			mu[c.ID] = c.ID
-		}
-		return data, mu, nil
-	}
-	data, err := resolveInput(controlsPath)
-	if err != nil {
 		return nil, nil, fmt.Errorf("read controls: %w", err)
 	}
-	var cs []oscal.Control
-	if err := json.Unmarshal(data, &cs); err != nil {
-		return nil, nil, fmt.Errorf("controls are not a JSON array: %w", err)
+	var mu map[string]string
+	if catalogPath != "" {
+		mu, err = inventoryFrom(data, nil)
+	} else {
+		mu, err = inventoryFrom(nil, data)
 	}
-	for _, c := range cs {
-		mu[c.ID] = c.ID
+	if err != nil {
+		return nil, nil, err
 	}
 	return data, mu, nil
 }
@@ -1229,32 +1195,7 @@ func planScope(path string) (map[string]bool, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read plan: %w", err)
 	}
-	var doc struct {
-		Plan struct {
-			ReviewedControls struct {
-				ControlSelections []struct {
-					IncludeControls []struct {
-						ControlID string `json:"control-id"`
-					} `json:"include-controls"`
-				} `json:"control-selections"`
-			} `json:"reviewed-controls"`
-		} `json:"assessment-plan"`
-	}
-	if err := json.Unmarshal(data, &doc); err != nil {
-		return nil, fmt.Errorf("plan is not JSON: %w", err)
-	}
-	scope := map[string]bool{}
-	for _, sel := range doc.Plan.ReviewedControls.ControlSelections {
-		for _, c := range sel.IncludeControls {
-			if c.ControlID != "" {
-				scope[c.ControlID] = true
-			}
-		}
-	}
-	if len(scope) == 0 {
-		return nil, fmt.Errorf("plan %s carries no controls in scope", path)
-	}
-	return scope, nil
+	return planScopeBytes(data, path)
 }
 
 // evidenceSlug renders an evidence label as a filename stem: lower-case

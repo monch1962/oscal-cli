@@ -509,7 +509,7 @@ curl -s localhost:8080/ -o /dev/null                       # GET / lists every e
 ```
 
 Endpoints: `/apply` `/diff` `/matrix` `/matrix/irap` `/map` `/ssp` `/findings`
-`/components` `/component-def` `/assess` `/legacy` `/validate` `/plan` `/rollup`
+`/report` `/components` `/component-def` `/assess` `/legacy` `/validate` `/plan` `/rollup`
 `/stale` `/version` `/fetch` — each mirrors the CLI verb of the same name, with
 a `format` field selecting `text|csv|jsonl|xlsx` (default `json`). A request
 body is capped at 64 MB and an unrecognised `format` is a 400, never a silent
@@ -522,6 +522,13 @@ a 5xx body is a stable message (`upstream fetch failed`, `internal error`) and t
 detail goes to the server's stderr, so internal paths never reach a client.
 Browser-initiated requests (any `Origin` header) are refused, and while bound to
 loopback a non-loopback `Host` is refused too.
+
+The API and the CLI share one findings pipeline, so the API enforces the same
+plan-scope and inheritance rules — a document is not more trustworthy for having
+arrived over HTTP. `POST /report` returns the report model; there is no
+`/publish` endpoint on purpose, because publishing writes to a system the firm
+does not own, with a credential, and that stays an act at a laptop.
+
 
 ## Run it in a container
 

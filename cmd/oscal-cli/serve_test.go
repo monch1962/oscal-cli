@@ -924,3 +924,80 @@ func TestErrorBodyDoesNotLeakInternalDetail(t *testing.T) {
 		t.Errorf("400 body = %s, want the caller's own error to survive", rec.Body.String())
 	}
 }
+
+// The CLI refuses a workbook whose rows fall outside the plan it answers. The
+// API accepted them, which made the two surfaces disagree about what an
+// assessment-results document may contain.
+func TestServeFindingsRejectsRowsOutsideThePlanScope(t *testing.T) {
+	rows := []render.IRAPRow{
+		{ControlID: "ism-0009", Label: "NC", Title: "Control: ism-0009", Statement: "st.",
+			Implementation: "implemented", Evidence: "evidence", AssessorFinding: "Satisfied"},
+	}
+	wb, err := render.IRAPXLSX(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := map[string]any{"assessment-plan": map[string]any{
+		"uuid":       "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+		"metadata":   map[string]any{"title": "plan", "last-modified": "1970-01-01T00:00:00Z", "version": "1", "oscal-version": "1.2.3"},
+		"import-ssp": map[string]any{"href": "./meridian.ssp.json"},
+		"reviewed-controls": map[string]any{
+			"control-selections": []any{map[string]any{
+				"include-controls": []any{map[string]any{"control-id": "ism-0043"}},
+			}},
+		},
+	}}
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/findings", map[string]any{
+		"catalog":  catalog(t, "testdata/ism-catalog-irap.json"),
+		"system":   "core-banking",
+		"workbook": base64.StdEncoding.EncodeToString(wb),
+		"plan":     plan,
+	})
+	if resp.StatusCode != 400 {
+		t.Fatalf("status = %d, want 400 (rows outside the plan's scope); body: %s", resp.StatusCode, body)
+	}
+	if !strings.Contains(string(body), "outside the plan's scope") {
+		t.Errorf("error does not name the breach: %s", body)
+	}
+}
+
+func TestServeReportJSON(t *testing.T) {
+	ar, err := os.ReadFile(filepath.Join("..", "..", "demo", "docs", "meridian.assessment-results.oscal.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/report", map[string]any{
+		"ar": json.RawMessage(ar), "client": "Example Client", "marking": "PROTECTED",
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, body: %s", resp.StatusCode, body)
+	}
+	var m struct {
+		SchemaVersion int `json:"schema-version"`
+		Report        struct {
+			Client     string `json:"client"`
+			Exceptions []any  `json:"exceptions"`
+			Appendix   []any  `json:"appendix"`
+			Summary    struct {
+				Scope int `json:"scope"`
+			} `json:"summary"`
+			Notice string `json:"notice"`
+		} `json:"report"`
+	}
+	if err := json.Unmarshal(body, &m); err != nil {
+		t.Fatalf("not a report model: %v: %s", err, body)
+	}
+	if m.SchemaVersion != 1 || m.Report.Client != "Example Client" || m.Report.Notice == "" {
+		t.Errorf("model = %+v", m)
+	}
+	if m.Report.Summary.Scope != len(m.Report.Appendix) {
+		t.Errorf("appendix (%d) does not cover the scope (%d)", len(m.Report.Appendix), m.Report.Summary.Scope)
+	}
+
+	resp, _ = postJSON(t, srv, "/report", map[string]any{"format": "json"})
+	if resp.StatusCode != 400 {
+		t.Errorf("missing ar: status = %d, want 400", resp.StatusCode)
+	}
+}

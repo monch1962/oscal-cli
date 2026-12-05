@@ -15,6 +15,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/monch1962/oscal-cli/internal/report"
 	"io"
 	"net"
 	"net/http"
@@ -25,18 +26,15 @@ import (
 	"time"
 
 	"github.com/monch1962/oscal-cli/internal/ap"
-	"github.com/monch1962/oscal-cli/internal/ar"
 	"github.com/monch1962/oscal-cli/internal/componentdef"
 	"github.com/monch1962/oscal-cli/internal/components"
 	"github.com/monch1962/oscal-cli/internal/diff"
-	"github.com/monch1962/oscal-cli/internal/findingsxlsx"
 	"github.com/monch1962/oscal-cli/internal/ingest"
 	"github.com/monch1962/oscal-cli/internal/legacy"
 	"github.com/monch1962/oscal-cli/internal/mapping"
 	"github.com/monch1962/oscal-cli/internal/mirror"
 	"github.com/monch1962/oscal-cli/internal/oscal"
 	"github.com/monch1962/oscal-cli/internal/oscalmeta"
-	"github.com/monch1962/oscal-cli/internal/poam"
 	"github.com/monch1962/oscal-cli/internal/render"
 	"github.com/monch1962/oscal-cli/internal/resolve"
 	"github.com/monch1962/oscal-cli/internal/rollup"
@@ -191,6 +189,7 @@ func serveMux() *http.ServeMux {
 	mux.HandleFunc("POST /map", handleMap)
 	mux.HandleFunc("POST /ssp", handleSSP)
 	mux.HandleFunc("POST /findings", handleFindings)
+	mux.HandleFunc("POST /report", handleReport)
 	mux.HandleFunc("POST /components", handleComponents)
 	mux.HandleFunc("POST /component-def", handleComponentDef)
 	mux.HandleFunc("POST /assess", handleAssess)
@@ -348,7 +347,7 @@ func handleIndex(w http.ResponseWriter, r *http.Request) {
 	for _, ep := range []string{
 		"/apply", "/diff", "/matrix", "/matrix/irap", "/map", "/ssp",
 		"/findings", "/components", "/component-def", "/assess", "/legacy",
-		"/validate", "/plan", "/rollup", "/stale", "/version", "/fetch",
+		"/validate", "/plan", "/rollup", "/stale", "/version", "/fetch", "/report",
 	} {
 		fmt.Fprintln(w, "  "+ep)
 	}
@@ -674,7 +673,13 @@ type findingsReq struct {
 	Version      string          `json:"version"`
 	LastModified string          `json:"last_modified"`
 	Poam         bool            `json:"poam"` // emit a plan of action and milestones
-	Format       string          `json:"format"`
+	// The assessment plan the workbook answers. Given, it constrains the rows
+	// exactly as the CLI's --plan does; plan_href additionally records import-ap.
+	Plan             json.RawMessage `json:"plan"`
+	PlanHref         string          `json:"plan_href"`
+	SSP              json.RawMessage `json:"ssp"`
+	ExcludeInherited bool            `json:"exclude_inherited"`
+	Format           string          `json:"format"`
 }
 
 func handleFindings(w http.ResponseWriter, r *http.Request) {
@@ -687,91 +692,47 @@ func handleFindings(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-
-	// Map every control id to itself: Assemble only needs the keys to validate
-	// scope, and the values are never emitted.
-	mu := map[string]string{}
-	switch {
-	case len(req.Catalog) > 0:
-		cat, err := ingest.CatalogFromBytes(req.Catalog)
-		if err != nil {
-			apiError(w, http.StatusBadRequest, err)
-			return
-		}
-		for _, c := range cat.Catalog.Controls {
-			mu[c.ID] = c.ID
-		}
-	case len(req.Controls) > 0:
-		controls, err := controlDoc(req.Controls)
-		if err != nil {
-			apiError(w, http.StatusBadRequest, err)
-			return
-		}
-		for _, c := range controls {
-			mu[c.ID] = c.ID
-		}
-	default:
-		apiError(w, http.StatusBadRequest, errors.New("need catalog or controls"))
-		return
-	}
-
 	wb, err := base64.StdEncoding.DecodeString(req.Workbook)
 	if err != nil {
 		apiError(w, http.StatusBadRequest, fmt.Errorf("workbook is not base64: %w", err))
 		return
-	}
-	findings, err := findingsxlsx.Extract(wb, "api")
-	if err != nil {
-		apiError(w, http.StatusBadRequest, err)
-		return
-	}
-	scope := make([]string, 0, len(mu))
-	for id := range mu {
-		scope = append(scope, id)
 	}
 	stamp, err := serveStamp(req.LastModified)
 	if err != nil {
 		apiError(w, http.StatusBadRequest, err)
 		return
 	}
-	arOpts := ar.Options{
-		SystemUUID:   req.System,
-		ControlUUIDs: mu,
-		ControlIDs:   scope,
-		Title:        req.Title,
-		Version:      req.Version,
-		Findings:     findings,
-		LastModified: stamp,
-		Start:        stamp,
-	}
-	if req.Poam {
-		out, err := poam.Build(poam.Options{
-			SystemID:              req.System,
-			Title:                 req.Title,
-			Version:               req.Version,
-			LastModified:          stamp,
-			AssessmentResultsUUID: ar.UUID(arOpts),
-			Items:                 remediationItems(findings),
-		})
-		if err != nil {
-			apiError(w, http.StatusBadRequest, err)
-			return
-		}
-		writeResult(w, "json", out)
-		return
-	}
-	data, err := ar.Assemble(arOpts)
+
+	// One pipeline, shared with the CLI: the API enforces the same plan scope
+	// and inheritance rules, because a document is not more trustworthy for
+	// having arrived over HTTP.
+	res, err := runFindings(findingsInput{
+		Catalog:          req.Catalog,
+		Controls:         req.Controls,
+		Workbook:         wb,
+		WorkbookName:     "api",
+		System:           req.System,
+		Title:            req.Title,
+		Version:          req.Version,
+		Stamp:            stamp,
+		Plan:             req.Plan,
+		PlanHref:         req.PlanHref,
+		SSP:              req.SSP,
+		ExcludeInherited: req.ExcludeInherited,
+		POAM:             req.Poam,
+	})
 	if err != nil {
 		apiError(w, http.StatusBadRequest, err)
 		return
 	}
-	if format == "text" {
-		var b strings.Builder
-		writeFindingsText(&b, findings)
-		writeResult(w, format, []byte(b.String()))
+	for _, note := range res.Notes {
+		w.Header().Add("X-Oscal-Note", note)
+	}
+	if req.Poam || format == "json" {
+		writeResult(w, "json", res.Document)
 		return
 	}
-	writeResult(w, format, data)
+	writeResult(w, format, []byte(res.Text))
 }
 
 type componentsReq struct {
@@ -1165,4 +1126,45 @@ func handleFetch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeResult(w, "json", data)
+}
+
+// reportReq is the report model's inputs. There is deliberately no /publish:
+// publishing writes to a system the firm does not own, with a credential, so it
+// stays an act somebody performs at a laptop rather than a route a token can
+// reach.
+type reportReq struct {
+	AR      json.RawMessage `json:"ar"`
+	Client  string          `json:"client"`
+	Marking string          `json:"marking"`
+	Title   string          `json:"title"`
+	Format  string          `json:"format"`
+}
+
+func handleReport(w http.ResponseWriter, r *http.Request) {
+	var req reportReq
+	if err := decodeJSON(w, r, &req); err != nil {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("decode: %w", err))
+		return
+	}
+	if _, ok := reqFormat(w, req.Format, "json"); !ok {
+		return
+	}
+	if len(req.AR) == 0 {
+		apiError(w, http.StatusBadRequest, errors.New("need ar: the assessment-results document"))
+		return
+	}
+	m, err := report.Build(report.Options{
+		AR: req.AR, ARName: "api",
+		Client: req.Client, Marking: req.Marking, Title: req.Title,
+	})
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	out, err := json.Marshal(m)
+	if err != nil {
+		apiError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeResult(w, "json", out)
 }
