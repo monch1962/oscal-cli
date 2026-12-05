@@ -146,7 +146,7 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
   oscal-cli matrix --irap --catalog FILE [--format text|json|csv|xlsx] [--out PATH]
   oscal-cli matrix --irap --controls FILE [--format text|json|csv|xlsx] [--out PATH]
   oscal-cli map      --controls FILE --policy FILE [--format text|json|csv]
-   oscal-cli ssp      --controls FILE --system NAME --profile HREF [--title T] [--version V]
+  oscal-cli ssp      --controls FILE --system NAME --profile HREF [--title T] [--version V]
                        [--components name=uuid,...] [--format text|json]
                        [--component-def FILE [--capability NAME]] [--last-modified TS]
                        [--baseline-version V]
@@ -156,21 +156,21 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
                        [--evidence-dir DIR] [--plan FILE] [--ssp FILE --exclude-inherited]
                        ingest a populated IRAP scaffold workbook -> OSCAL assessment-results
                        (--poam instead emits the plan of action and milestones for what failed)
-   oscal-cli components --register FILE --state FILE [--format text|json]
+  oscal-cli components --register FILE --state FILE [--format text|json]
                        diff a governed component register against an IaC snapshot
-   oscal-cli component-def --dir TREE [--provider NAME] [--source URI] [--last-modified TS]
+  oscal-cli component-def --dir TREE [--provider NAME] [--source URI] [--last-modified TS]
                        [--format json|jsonl|text]
                        author a component-definition per provider from a service-type tree
                        (json is one array document; jsonl is one record per line)
                        --source is the control source URI for services that omit their own
-   oscal-cli component-def --manifest FILE [--source URI] [--last-modified TS]
+  oscal-cli component-def --manifest FILE [--source URI] [--last-modified TS]
                        [--format json|jsonl|text]
                        (compatibility) author from a flat manifest array
-   oscal-cli fetch   --classification C [--essential-eight ML] [--version TAG]
+  oscal-cli fetch   --classification C [--essential-eight ML] [--version TAG]
                       [--out DIR] [--base URL]
-   oscal-cli fetch   --aescsf [--out DIR] [--update] [--from XLSX]
+  oscal-cli fetch   --aescsf [--out DIR] [--update] [--from XLSX]
                       derive the AESCSF catalog from AEMO's published workbook
-    oscal-cli rollup   --ar FILE [--ar FILE ...] [--format text|csv|json]
+  oscal-cli rollup   --ar FILE [--ar FILE ...] [--format text|csv|json]
                       one row per system: scope, satisfied, not-satisfied, undetermined
   oscal-cli report   --ar FILE [--poam FILE] [--client NAME] [--marking M]
                       [--title T] [--format json|text|md|docx|pdf|html] [--brand PACK]
@@ -187,11 +187,12 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
                       [--state FILE] [--email E] [--token-env VAR] [--dry-run]
                       publish the report as a Confluence Cloud page. Only pages this
                       tool created are updated; the record beside the report says which
-   oscal-cli plan     --controls FILE | --catalog FILE --system NAME --ssp HREF
+  oscal-cli plan     --controls FILE | --catalog FILE --system NAME --ssp HREF
                       [--title T] [--version V] [--last-modified TS] [--format json|text]
                       issue the assessment scope (an OSCAL assessment-plan) before the workbook goes out
-   oscal-cli stale    --ssp FILE --latest VERSION [--format text|json]
+  oscal-cli stale    --ssp FILE --latest VERSION [--format text|json]
                       report whether the plan's recorded baseline version is still current
+                      (exits 1 when the plan is behind, or records no version at all)
   oscal-cli trend    --old FILE --new FILE [--format text|json]
                       compare two assessment-results snapshots: what closed, what
                       reopened, what is new, and what left the scope
@@ -199,44 +200,46 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
                       [--last-modified TS] [--format text|json]
                       merge a client's remediation response into the POA&M: append-only
                       risk-log entries, forward transitions, closing needs evidence
-                      (exits 1 when the plan is behind, or records no version at all)
-   oscal-cli validate --file FILE [--format text|json]
-    oscal-cli assess   --component-def FILE [--format xlsx|json|text] [--out PATH]
+  oscal-cli validate --file FILE [--format text|json]
+  oscal-cli assess   --component-def FILE [--format xlsx|json|text] [--out PATH]
                        harvest a component-definition's hardening controls into an assessor scaffold workbook (xlsx requires --out)
-   oscal-cli legacy   --input FILE [--threshold F] [--format text|json|controls]
-   oscal-cli legacy   --connector xlsx|pdf --input FILE [--threshold F]
-   oscal-cli serve    [-addr HOST:PORT] [-token TOKEN]
+  oscal-cli legacy   --input FILE [--threshold F] [--format text|json|controls]
+  oscal-cli legacy   --connector xlsx|pdf --input FILE [--threshold F]
+  oscal-cli serve    [-addr HOST:PORT] [-token TOKEN]
                       serve every verb over HTTP (loopback by default; a token is required beyond loopback)
-   oscal-cli version  print the build version and the OSCAL model version
-   oscal-cli help
+  oscal-cli version  print the build version and the OSCAL model version
+  oscal-cli help
 
 Verbs:
-  apply    list the ISM controls in a catalog (or the live mirror) in scope for a baseline
-  diff     control-level change set between two ISM catalog releases
-  matrix   render a markdown traceability matrix for in-scope controls
-  map      evaluate a Rego overlay policy and render the matrix with mapped frameworks
-  ssp      emit an OSCAL System Security Plan from a control inventory
-  findings ingest a populated IRAP scaffold workbook and emit an OSCAL assessment-results document
-  components diff a governed component register against an IaC state snapshot (change signal only)
-  component-def author an OSCAL component-definition per provider from a service-type tree
-  fetch    download a resolved ISM catalog from the ASD GitHub mirror,
-           or derive the AESCSF catalog from AEMO's published workbook (--aescsf)
-  validate structural conformance check on an OSCAL catalog, SSP, component-definition or
-           assessment-results document
-  assess   harvest a component-definition's hardening controls into an assessor scaffold workbook
-  plan     issue an assessment plan: the scope and the system security plan it assesses
-  rollup   summarise several assessment-results documents, one row per system
-  stale    compare a plan's recorded baseline with the version now current
-  version  print the toolchain build
-  serve    expose every verb over HTTP (loopback by default, no auth)
-  version  print the build version and the OSCAL model version it authors to
-  stale    report whether a plan's recorded baseline version is still current
-  plan     issue an assessment plan (the scope) that the results document can import
-  rollup   one row per system across several assessment-results documents
-  legacy     normalize adapter rows -> accepted/review-queue by confidence;
-             with --connector xlsx|pdf, extract rows from the file first
-             (the connector parses the file's structure; a file laid out
-             differently needs the connector's parsing adjusted)
+  apply          list the ISM controls in a catalog (or the live mirror) in scope for a baseline
+  assess         harvest a component-definition's hardening controls into an assessor scaffold workbook
+  component-def  author an OSCAL component-definition per provider from a service-type tree
+  components     diff a governed component register against an IaC state snapshot (change signal only)
+  diff           control-level change set between two ISM catalog releases
+  fetch          download a resolved ISM catalog from the ASD GitHub mirror,
+                 or derive the AESCSF catalog from AEMO's published workbook (--aescsf)
+  findings       ingest a populated IRAP scaffold workbook and emit an OSCAL assessment-results document
+  help           print this reference, or one verb's flags (help VERB)
+  legacy         normalize adapter rows -> accepted/review-queue by confidence;
+                 with --connector xlsx|pdf, extract rows from the file first
+                 (the connector parses the file's structure; a file laid out
+                 differently needs the connector's parsing adjusted)
+  map            evaluate a Rego overlay policy and render the matrix with mapped frameworks
+  matrix         render a markdown traceability matrix for in-scope controls,
+                 or an IRAP control-matrix scaffold with --irap
+  plan           issue an assessment plan: the scope and the system security plan it assesses
+  publish        publish the report as a Confluence page; only pages this tool created are updated
+  remediate      merge a client's remediation response into the POA&M, append-only
+  report         build the report model (exceptions, summary, appendix) that every rendered
+                 format is a view of: json, text, md, docx, pdf, html
+  rollup         summarise several assessment-results documents, one row per system
+  serve          expose every verb over HTTP (loopback by default; a token is required beyond loopback)
+  ssp            emit an OSCAL System Security Plan from a control inventory
+  stale          compare a plan's recorded baseline with the version now current
+  trend          compare two assessment-results snapshots: what closed, reopened, still open, new, dropped
+  validate       structural conformance check on an OSCAL catalog, SSP, component-definition or
+                 assessment-results document
+  version        print the build version and the OSCAL model version it authors to
 
 Formats:
   text     human-readable (the default for most verbs)
