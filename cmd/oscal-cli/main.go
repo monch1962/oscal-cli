@@ -45,6 +45,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sort"
 	"strconv"
@@ -116,7 +117,7 @@ func main() {
 	case "rollup":
 		cmdRollup(os.Args[2:])
 	case "help", "-h", "--help":
-		usage()
+		usageFor(os.Args[2:])
 	default:
 		fmt.Fprintf(os.Stderr, "unknown verb %q\n\n", os.Args[1])
 		usage()
@@ -124,8 +125,7 @@ func main() {
 	}
 }
 
-func usage() {
-	fmt.Fprint(os.Stderr, `oscal-cli — OSCAL-for-Australia demo toolchain
+const usageText = `oscal-cli — OSCAL-for-Australia demo toolchain
 
 Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
   oscal-cli apply  --catalog FILE --classification C [--essential-eight ML] [--format text|json]
@@ -212,7 +212,104 @@ Formats:
   csv      RFC-4180 rows (matrix and map only)
   jsonl    one JSON record per line (component-def --dir without --provider)
   xlsx     protected IRAP scaffold workbook (matrix --irap only; requires --out)
-`)
+`
+
+// usage prints the full reference. It goes to stderr by this toolchain's
+// convention: usage text is diagnostics, so an accidental `oscal-cli` never
+// pollutes a stdout pipeline.
+func usage() { fmt.Fprint(os.Stderr, usageText) }
+
+var (
+	reUsageVerb = regexp.MustCompile(`oscal-cli\s+([a-z][a-z-]*)\b`)
+	reVerbRow   = regexp.MustCompile(`^  ([a-z][a-z-]*)\s+(.*)$`)
+	reVerbCont  = regexp.MustCompile(`^\s{2,}(.*)$`)
+)
+
+// helpBlock returns the usage lines for one verb. A verb may have several
+// blocks — `fetch` has the ISM and the --aescsf forms — so every block is
+// collected in document order.
+func helpBlock(verb string) []string {
+	var out []string
+	in := false
+	for _, line := range strings.Split(usageText, "\n") {
+		if m := reUsageVerb.FindStringSubmatch(line); m != nil {
+			in = m[1] == verb
+			if in {
+				out = append(out, line)
+			}
+			continue
+		}
+		if !in {
+			continue
+		}
+		// Continuation lines are indented; a blank line or a new section ends
+		// the block.
+		if strings.TrimSpace(line) == "" || !strings.HasPrefix(line, " ") {
+			in = false
+			continue
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
+// verbSummary returns the Verbs-table description for a verb, joining its
+// continuation lines onto one line.
+func verbSummary(verb string) string {
+	lines := strings.Split(usageText, "\n")
+	inVerbs := false
+	for i, line := range lines {
+		if strings.HasPrefix(line, "Verbs:") {
+			inVerbs = true
+			continue
+		}
+		if !inVerbs {
+			continue
+		}
+		m := reVerbRow.FindStringSubmatch(line)
+		if m == nil || m[1] != verb {
+			continue
+		}
+		desc := m[2]
+		for _, next := range lines[i+1:] {
+			cm := reVerbCont.FindStringSubmatch(next)
+			if cm == nil || reVerbRow.MatchString(next) {
+				break
+			}
+			desc += " " + strings.TrimSpace(cm[1])
+		}
+		return strings.Join(strings.Fields(desc), " ")
+	}
+	return ""
+}
+
+// usageFor prints the full reference with no argument, or one verb's block.
+// An unknown verb is an error, not a silent fallback to the full reference.
+func usageFor(args []string) {
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		usage()
+		return
+	}
+	verb := args[0]
+	block := helpBlock(verb)
+	if len(block) == 0 {
+		fmt.Fprintf(os.Stderr, "error: unknown verb %q\n\n", verb)
+		usage()
+		os.Exit(2)
+	}
+	head := "oscal-cli " + verb
+	if s := verbSummary(verb); s != "" {
+		head += " — " + s
+	}
+	fmt.Fprintln(os.Stderr, head)
+	fmt.Fprintln(os.Stderr)
+	fmt.Fprintln(os.Stderr, "Usage:")
+	for _, line := range block {
+		fmt.Fprintln(os.Stderr, strings.TrimRight(line, " "))
+	}
+	fmt.Fprintln(os.Stderr)
+	fmt.Fprintln(os.Stderr, `Any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.`)
+	fmt.Fprintln(os.Stderr, "Run `oscal-cli help` for every verb.")
 }
 
 // cmdVersion prints what a pipeline needs before it trusts an emitted document:

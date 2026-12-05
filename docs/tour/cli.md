@@ -2,8 +2,8 @@
 
 Every verb, in the order a compliance year uses them, with the flags that
 matter and a sample of what comes out. This is the long form of the
-[README](../README.md); `oscal-cli help` prints the full flag reference for
-every verb in one place.
+[README](../README.md); `oscal-cli help <verb>` prints that verb's flags, and
+`oscal-cli help` prints every verb in one block.
 
 <!-- docs-guard: every dispatch verb must appear below as `oscal-cli <verb>`.
      cmd/oscal-cli/docs_guard_test.go enforces it. -->
@@ -105,7 +105,8 @@ every verb in one place.
 # Which build produced a document
 ./bin/oscal-cli version
 
-# The flag reference for every verb
+# The flag reference: one verb, or all of them
+./bin/oscal-cli help plan
 ./bin/oscal-cli help
 ```
 
