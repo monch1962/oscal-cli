@@ -358,3 +358,25 @@ document a client receives names who owns the fix, by when, and how bad it is:
 The report shows them in the exceptions table. If a workbook records none, the
 column is empty rather than filled with a default: the tool does not invent a
 severity, because a rating nobody made is worse than a blank.
+
+## What is overdue, and who owns it
+
+The POA&M carries the deadline and the owner, so the short list is one command:
+
+```bash
+oscal-cli overdue --poam meridian.poam.json --as-of 2026-06-30
+```
+
+It prints the risks past their deadline, most late first, with owner, severity
+and days late. It exits 1 when anything is late, so a weekly job can fail on it.
+`--as-of` defaults to today (or to `SOURCE_DATE_EPOCH` when set), and the date
+used is printed — a report that does not say what it judged against is a guess.
+
+## A previous assessor's documents
+
+If the client already has an assessment in Word, Excel, PDF or Markdown, the
+extraction prompt in [`docs/prompts/legacy-extraction.v1.md`](../prompts/legacy-extraction.v1.md)
+recovers the control-level facts into JSON: one row per claim, each with a
+verbatim quote and a location. It runs on a local model, and every row is
+reviewed before it becomes part of the record — the model finds the sentence,
+the assessor decides what it means.

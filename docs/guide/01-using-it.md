@@ -1,0 +1,121 @@
+# Using it: formats, streams and surfaces
+
+Every input and output, the exit codes a pipeline can branch on, the prop namespace, and the two ways to run the tool other than the CLI.
+
+## Formats, inputs and streams
+
+Every verb except `fetch` takes `--format`; an unrecognised value is a usage
+error, never a silent fallback.
+
+| Verb | Default | Also |
+|---|---|---|
+| `apply` `diff` `matrix` `map` `components` `legacy` `validate` `stale` `rollup` | `text` | `json`; `matrix`/`map` add `csv`; `matrix --irap` adds `xlsx` |
+| `ssp` `plan` `findings` `component-def` | `json` | `text` (a human summary); `component-def --dir` adds `jsonl` |
+| `assess` | `xlsx` | `text`, `json` |
+| `report` | `json` | `text`; `md`, `html`, `docx`, `pdf` need `--brand` (pdf also an engine) |
+
+Every document the tool authors carries the four metadata keys OSCAL requires —
+`title`, `last-modified`, `version`, `oscal-version` — with `last-modified`
+resolved in this order: `--last-modified` (RFC 3339 with a timezone), then
+`SOURCE_DATE_EPOCH`, then a fixed sentinel (`1970-01-01T00:00:00Z`) that keeps
+output byte-identical across runs. When the sentinel lands in a document the CLI
+says so on stderr, so a placeholder is never mistaken for the date it was
+written. `oscal-version` is stamped `1.2.3`, the model the fixtures and the ISM
+catalogs declare.
+
+Every input flag accepts a local path, `-` (stdin), or an `http(s)://` URL —
+catalogue, controls, policy, file, old/new and input alike — so a remote
+catalogue needs no download step and the verbs pipe together:
+
+```bash
+./bin/oscal-cli validate --file https://example.com/catalog.json
+curl -s https://example.com/catalog.json | ./bin/oscal-cli validate --file -
+```
+
+## Exit codes
+
+Every verb uses the same three codes, so a pipeline can branch on the result:
+
+| Code | Meaning | Typical cause |
+|---|---|---|
+| 0 | the verb did what was asked | a document written, a check passed |
+| 1 | the input was unusable | an invalid document, a fetch that failed, no controls in scope |
+| 2 | the invocation was wrong | unknown verb, missing required flag, unknown `--format` or `--version` |
+
+A 2 means fix the job; a 1 means look at the data.
+
+## Namespaced props
+
+Every prop this toolchain invents is namespaced. That is not decoration: a bare
+`props[].name` is constrained by the model it sits in, and a name outside the
+allowed set invalidates the whole document. Measured against OSCAL 1.2.3, the
+constraints we have hit are:
+
+| Where | Allowed bare names | Our props |
+|---|---|---|
+| `metadata.props` | `keywords`, `marking` | `generator`, `system-id`, `baseline-version`, `input-*` |
+| finding `props` | `marking` | `implementation`, `evidence`, `assessor-status`, `assessor-finding` |
+| component `props` | a fixed asset list (`inherited-uuid`, `label`, `asset-id`, …) | `capability` |
+| catalog control `props` | `alt-identifier`, `label`, `marking`, `sort-id`, `status` | (none — provenance lives on the component-definition) |
+| `poam-item.props` | `marking` | `control-id`, `owner`, `due`, `assessor-status`, `evidence`, `assessment-results-uuid` |
+| `by-component.props` | `marking` | `inheritance` |
+
+All of those are emitted as `{"name": "<local>", "ns": "https://github.com/monch1962/oscal-cli/ns/au"}`
+and read back as `au:<local>` internally, because OSCAL prop names are tokens and
+a colon is not allowed in one. Six separate defects came from getting this wrong;
+treat the rule as a load-bearing invariant, not a style choice.
+
+## REST API (`serve`)
+
+Every verb is also exposed over HTTP by `oscal-cli serve`, so a pipeline can
+drive the same toolchain without a shell. It binds to `127.0.0.1:8080` by
+default; binding beyond loopback **requires** `--token`, because the token is
+the only access control it has. Inputs are documents, not paths: catalogs,
+control arrays and policies travel as JSON in the request body (workbooks as
+base64).
+
+```bash
+./bin/oscal-cli serve -addr 127.0.0.1:8080                          # loopback, no token needed
+./bin/oscal-cli serve -addr 0.0.0.0:8080 --token "$SERVE_TOKEN"     # beyond loopback: token required
+curl -s -H "Authorization: Bearer $SERVE_TOKEN" localhost:8080/validate -d '{"document": {...}}
+
+# POST JSON to any endpoint; the document is the body, the format is a field.
+curl -s localhost:8080/validate -d '{"document": {"catalog": {...}}}'
+curl -s localhost:8080/ssp -d '{"controls": [...], "system": "core-banking", "profile": "#ISM_PROTECTED"}'
+curl -s localhost:8080/plan -d '{"controls": [...], "system": "core-banking", "ssp": "meridian.ssp.oscal.json"}'
+curl -s localhost:8080/rollup -d '{"ars": [{"name": "a.json", "data": {...}}]}'
+curl -s localhost:8080/stale -d '{"ssp": {...}, "latest": "v2026.09.4"}'
+curl -s localhost:8080/fetch?classification=PROTECTED      # GET, returns the catalog JSON
+curl -s localhost:8080/version                             # GET, names the build
+curl -s localhost:8080/ -o /dev/null                       # GET / lists every endpoint
+```
+
+Endpoints: `/apply` `/diff` `/matrix` `/matrix/irap` `/map` `/ssp` `/findings`
+`/report` `/components` `/component-def` `/assess` `/legacy` `/validate` `/plan` `/rollup`
+`/stale` `/version` `/fetch` — each mirrors the CLI verb of the same name, with
+a `format` field selecting `text|csv|jsonl|xlsx` (default `json`). A request
+body is capped at 64 MB and an unrecognised `format` is a 400, never a silent
+fallback.
+
+When `--token` is set, every request needs `Authorization: Bearer <token>`
+(compared in constant time); a missing or wrong token is a 401 with
+`WWW-Authenticate`. A 4xx body quotes your own error so you can fix the request;
+a 5xx body is a stable message (`upstream fetch failed`, `internal error`) and the
+detail goes to the server's stderr, so internal paths never reach a client.
+Browser-initiated requests (any `Origin` header) are refused, and while bound to
+loopback a non-loopback `Host` is refused too.
+
+The API and the CLI share one findings pipeline, so the API enforces the same
+plan-scope and inheritance rules — a document is not more trustworthy for having
+arrived over HTTP. `POST /report` returns the report model; there is no
+`/publish` endpoint on purpose, because publishing writes to a system the firm
+does not own, with a credential, and that stays an act at a laptop.
+
+
+## Run it in a container
+
+The image is a scratch build with the binary and CA certificates, no shell; the
+Dockerfile is engine-agnostic. [Build and use it](docs/tour/container.md) —
+including what the image deliberately does not carry.
+
+Back to the [README](../../README.md).
