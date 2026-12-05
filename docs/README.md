@@ -69,7 +69,7 @@ who actually decides.
 Four standalone documents sit at the top level of `docs/`:
 
 - [`frameworks.md`](frameworks.md): the authoritative coverage table — all 23
-  overlay ids across 15 Australian frameworks, their trigger props, support
+  overlay ids across 16 Australian frameworks, their trigger props, support
   class (spine-native / overlay-mappable / metadata-only), version, and the
   frameworks deliberately not covered with the reason. Read this before claiming
   the tool "supports" a framework.
