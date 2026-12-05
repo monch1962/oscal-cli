@@ -40,6 +40,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/monch1962/oscal-cli/internal/confluence"
 	"github.com/monch1962/oscal-cli/internal/digest"
 	"github.com/monch1962/oscal-cli/internal/docx"
 	"github.com/monch1962/oscal-cli/internal/pdf"
@@ -121,6 +122,8 @@ func main() {
 		cmdRollup(os.Args[2:])
 	case "report":
 		cmdReport(os.Args[2:])
+	case "publish":
+		cmdPublish(os.Args[2:])
 	case "help", "-h", "--help":
 		usageFor(os.Args[2:])
 	default:
@@ -168,13 +171,17 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
     oscal-cli rollup   --ar FILE [--ar FILE ...] [--format text|csv|json]
                       one row per system: scope, satisfied, not-satisfied, undetermined
   oscal-cli report   --ar FILE [--poam FILE] [--client NAME] [--marking M]
-                      [--title T] [--format json|text|md|docx|pdf] [--brand PACK]
+                      [--title T] [--format json|text|md|docx|pdf|html] [--brand PACK]
                       [--out FILE] [--pdf-engine auto|soffice|chromium|none] [--doctor]
                       build the report model (exceptions, summary, appendix) that
                       every rendered format is a view of. md/docx/pdf render it
                       through a brand pack in report/brand/<pack>/; PDF converts the
                       DOCX with libreoffice or prints the HTML with a browser;
                       --doctor says whether this machine can render
+  oscal-cli publish  --ar FILE --brand PACK --space KEY --base URL [--title T]
+                      [--state FILE] [--email E] [--token-env VAR] [--dry-run]
+                      publish the report as a Confluence Cloud page. Only pages this
+                      tool created are updated; the record beside the report says which
    oscal-cli plan     --controls FILE | --catalog FILE --system NAME --ssp HREF
                       [--title T] [--version V] [--last-modified TS] [--format json|text]
                       issue the assessment scope (an OSCAL assessment-plan) before the workbook goes out
@@ -1917,7 +1924,7 @@ func cmdReport(args []string) {
 	outPath := fs.String("out", "", "write the rendered document here (required for --format docx|pdf)")
 	pdfEngine := fs.String("pdf-engine", pdf.Auto, "PDF engine: auto | soffice | chromium | none")
 	doctor := fs.Bool("doctor", false, "report which renderers this machine can use")
-	format := fs.String("format", "json", "output format: json | text | md | docx | pdf")
+	format := fs.String("format", "json", "output format: json | text | md | docx | pdf | html")
 	fs.Parse(args)
 
 	if *doctor {
@@ -1925,10 +1932,10 @@ func cmdReport(args []string) {
 		fmt.Println(pdf.Doctor())
 		return
 	}
-	*format = formatAllowed("report", *format, "json", "text", "md", "docx", "pdf")
+	*format = formatAllowed("report", *format, "json", "text", "md", "docx", "pdf", "html")
 	require(*arPath != "", fs)
 	switch *format {
-	case "md":
+	case "md", "html":
 		require(*brandPath != "", fs)
 	case "docx", "pdf":
 		require(*brandPath != "" && *outPath != "", fs)
@@ -1959,7 +1966,7 @@ func cmdReport(args []string) {
 		fatal(err)
 	}
 
-	if *format == "md" || *format == "docx" || *format == "pdf" {
+	if *format == "md" || *format == "html" || *format == "docx" || *format == "pdf" {
 		b, err := docx.LoadBrand(*brandPath)
 		if err != nil {
 			fatal(err)
@@ -1967,19 +1974,25 @@ func cmdReport(args []string) {
 		m.Report.Provenance.Renderer = docx.Engine()
 		m.Report.Provenance.Template = &report.Template{ID: b.ID, SHA256: refDigest(b.ReferenceDoc)}
 
-		if *format == "md" {
-			md, err := docx.Markdown(m, b)
+		if *format == "md" || *format == "html" {
+			var data []byte
+			var err error
+			if *format == "md" {
+				data, err = docx.Markdown(m, b)
+			} else {
+				data, err = docx.HTML(m, b)
+			}
 			if err != nil {
 				fatal(err)
 			}
 			if *outPath == "" {
-				os.Stdout.Write(md)
+				os.Stdout.Write(data)
 				return
 			}
-			if err := os.WriteFile(*outPath, md, 0o644); err != nil {
+			if err := os.WriteFile(*outPath, data, 0o644); err != nil {
 				fatal(fmt.Errorf("write %s: %w", *outPath, err))
 			}
-			fmt.Fprintf(os.Stderr, "wrote %s (%d bytes, template %s)\n", *outPath, len(md), b.ID)
+			fmt.Fprintf(os.Stderr, "wrote %s (%d bytes, template %s)\n", *outPath, len(data), b.ID)
 			return
 		}
 
@@ -2077,4 +2090,82 @@ func refDigest(path string) string {
 		return ""
 	}
 	return sum
+}
+
+// cmdPublish sends the report to Confluence. The dangerous failure is not a
+// failed request, it is a successful one against somebody else's page, so the
+// record of what this tool created is the gate.
+func cmdPublish(args []string) {
+	fs := flag.NewFlagSet("publish", flag.ExitOnError)
+	arPath := fs.String("ar", "", "path/URL to the assessment-results document")
+	brandPath := fs.String("brand", "", "brand pack (report/brand/<pack>/brand.json)")
+	space := fs.String("space", "", "Confluence space key")
+	base := fs.String("base", "", "Confluence base URL, e.g. https://acme.atlassian.net")
+	email := fs.String("email", "", "Atlassian account email (or CONFLUENCE_EMAIL)")
+	title := fs.String("title", "", "page title (default: the report title)")
+	state := fs.String("state", "", "publish record (default: <ar>.confluence.json beside a local AR)")
+	tokenEnv := fs.String("token-env", "CONFLUENCE_TOKEN", "environment variable holding the API token")
+	dry := fs.Bool("dry-run", false, "print what would be published, and stop")
+	fs.Parse(args)
+
+	require(*arPath != "" && *brandPath != "" && *space != "" && *base != "", fs)
+
+	arData, err := resolveInput(*arPath)
+	if err != nil {
+		fatal(fmt.Errorf("read assessment results: %w", err))
+	}
+	m, err := report.Build(report.Options{AR: arData, ARName: *arPath})
+	if err != nil {
+		fatal(err)
+	}
+	b, err := docx.LoadBrand(*brandPath)
+	if err != nil {
+		fatal(err)
+	}
+	body, err := docx.Fragment(m, b)
+	if err != nil {
+		fatal(err)
+	}
+
+	if *title == "" {
+		*title = m.Report.Title
+	}
+	if *state == "" {
+		if strings.HasPrefix(*arPath, "http://") || strings.HasPrefix(*arPath, "https://") || *arPath == "-" {
+			fatal(fmt.Errorf("--state is required when the assessment results are not a local file"))
+		}
+		*state = *arPath + ".confluence.json"
+	}
+
+	if *dry {
+		fmt.Printf("would publish %q to space %s at %s\n  body: %d bytes, sha256 %s\n  record: %s\n",
+			*title, *space, strings.TrimRight(*base, "/"), len(body), digest.Bytes(body)[:12], *state)
+		return
+	}
+
+	token := os.Getenv(*tokenEnv)
+	if token == "" {
+		fatal(fmt.Errorf("no API token: set %s (a Confluence API token, paired with the account email)", *tokenEnv))
+	}
+	if *email == "" {
+		*email = os.Getenv("CONFLUENCE_EMAIL")
+	}
+	if *email == "" {
+		fatal(fmt.Errorf("no account email: pass --email or set CONFLUENCE_EMAIL"))
+	}
+
+	out, err := confluence.Publish(confluence.Client{Base: *base, Email: *email, Token: token}, confluence.Request{
+		Space: *space, Title: *title, Body: string(body), State: *state,
+	})
+	if err != nil {
+		fatal(err)
+	}
+	fmt.Printf("%s: page %s%s\n", out.Action, out.PageID, prefixIf(out.URL, " ", out.URL))
+}
+
+func prefixIf(sep, when, s string) string {
+	if s == "" {
+		return ""
+	}
+	return sep + s
 }

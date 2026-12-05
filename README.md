@@ -79,6 +79,7 @@ as fresh. The long form, with every flag and a sample of each output, is
 | `component-def` | A component definition as a catalogue or OSCAL view, per provider with `--dir` |
 | `legacy` | Normalise PDF/Word/Excel/Confluence extractions into the spine |
 | `validate` | Structural conformance, and an explicit note on what it skips |
+| `publish` | The report as a Confluence Cloud page, updating only pages it created |
 | `serve` | The same verbs over HTTP, with a token |
 | `version` | Which build produced a document |
 | `help` | The flag reference: one verb with `help <verb>`, or every verb |
@@ -168,6 +169,27 @@ scope — it fails, naming the control ids. Without `--plan` nothing changes.
 The plan deliberately carries scope and nothing else: no tasks, assessment
 platforms or evidence expectations, because this toolchain does not hold those
 facts. Its remarks say so.
+
+## Publishing to Confluence (`publish`)
+
+The same report model becomes a wiki page:
+
+```bash
+./bin/oscal-cli publish --ar meridian.assessment-results.json \
+  --brand report/brand/standard/brand.json \
+  --space SEC --base https://acme.atlassian.net --dry-run
+```
+
+`--dry-run` says what would be sent — title, space, body size, digest, record
+path — without a token or a request. A real publish takes the API token from
+`CONFLUENCE_TOKEN` and the account email from `--email` or `CONFLUENCE_EMAIL`.
+
+The safety rule is narrow on purpose: **the tool updates only pages it created.**
+A record (`<ar>.confluence.json`, or `--state`) stores the space, title, page id
+and content digest. On the next publish, identical content is a no-op; changed
+content updates that page and bumps its version; and a page with the same title
+that has no record is refused rather than overwritten, because a title collision
+is how one client's findings end up in another client's wiki.
 
 ## IRAP round-trip
 
@@ -343,7 +365,8 @@ of the directory with its own branding — a commit, not a build. Rendering uses
 the machine can render, and the output is byte-identical across runs because the
 renderer sets `SOURCE_DATE_EPOCH`.
 
-`--format md` gives that same layout as Markdown, and `--format pdf` renders it
+`--format md` gives that same layout as Markdown, `--format html` as a standalone
+page, and `--format pdf` renders it
 through whichever engine the machine has — LibreOffice converting the DOCX (best
 fidelity) or a Chromium browser printing the HTML:
 

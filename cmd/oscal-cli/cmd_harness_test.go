@@ -2041,3 +2041,49 @@ func TestReportPDFNeedsAnOutputAndHonoursNone(t *testing.T) {
 		t.Errorf("--pdf-engine none: exit = %d, stderr = %s", code, se)
 	}
 }
+
+func TestReportWritesStandaloneHTML(t *testing.T) {
+	so, se, code := run(t, []string{
+		"report", "--ar", fixture("demo/docs/meridian.assessment-results.oscal.json"),
+		"--format", "html", "--brand", fixture("report/brand/standard/brand.json"),
+	}, "")
+	if code != 0 {
+		t.Fatalf("report --format html exit = %d: %s", code, se)
+	}
+	for _, want := range []string{"<!DOCTYPE html>", "Security assessment — meridian", "<table>"} {
+		if !strings.Contains(so, want) {
+			t.Errorf("html missing %q", want)
+		}
+	}
+}
+
+// The dry run is the rehearsal: it must describe the publish without a token,
+// and the record path must be beside the report rather than in a shared file.
+func TestPublishDryRunNeedsNoToken(t *testing.T) {
+	t.Setenv("CONFLUENCE_TOKEN", "")
+	so, se, code := run(t, []string{
+		"publish", "--ar", fixture("demo/docs/meridian.assessment-results.oscal.json"),
+		"--brand", fixture("report/brand/standard/brand.json"),
+		"--space", "SEC", "--base", "https://acme.atlassian.net", "--dry-run",
+	}, "")
+	if code != 0 {
+		t.Fatalf("dry run exit = %d: %s", code, se)
+	}
+	for _, want := range []string{"would publish", "space SEC", ".confluence.json", "sha256"} {
+		if !strings.Contains(so, want) {
+			t.Errorf("dry run missing %q:\n%s", want, so)
+		}
+	}
+}
+
+func TestPublishNamesTheMissingToken(t *testing.T) {
+	t.Setenv("CONFLUENCE_TOKEN", "")
+	_, se, code := run(t, []string{
+		"publish", "--ar", fixture("demo/docs/meridian.assessment-results.oscal.json"),
+		"--brand", fixture("report/brand/standard/brand.json"),
+		"--space", "SEC", "--base", "https://acme.atlassian.net", "--email", "a@b.test",
+	}, "")
+	if code != 1 || !strings.Contains(se, "CONFLUENCE_TOKEN") {
+		t.Errorf("exit = %d, stderr = %s", code, se)
+	}
+}

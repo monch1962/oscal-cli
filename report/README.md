@@ -95,3 +95,20 @@ bytes before, 0 after).
 The HTML path applies a small print stylesheet (A4, 20 mm margins, bordered
 tables with navy headers). It is deliberately plain: a PDF that must match the
 branded DOCX exactly should be produced with `soffice`.
+
+## HTML and Confluence
+
+`--format html` writes a standalone page with an embedded stylesheet (review
+copy, email attachment). `publish` sends the same body to a Confluence Cloud
+space in storage format:
+
+```bash
+oscal-cli publish --ar ar.json --brand report/brand/<pack>/brand.json \
+  --space SEC --base https://acme.atlassian.net
+```
+
+It reads `CONFLUENCE_TOKEN` and `--email`/`CONFLUENCE_EMAIL`, keeps a publish
+record (`<ar>.confluence.json`) with the page id and content digest, and refuses
+to write to a page the record does not own. Identical content is a no-op; a
+change updates that page and bumps the version. `--dry-run` prints the plan
+without a token or a request.

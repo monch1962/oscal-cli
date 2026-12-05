@@ -122,26 +122,15 @@ func Render(m report.Model, b Brand) ([]byte, error) {
 		return nil, err
 	}
 	defer os.RemoveAll(dir)
-	in := filepath.Join(dir, "report.md")
 	out := filepath.Join(dir, "report.docx")
-	if err := os.WriteFile(in, md, 0o600); err != nil {
-		return nil, err
+	if _, err := os.Stat(out); err == nil {
+		os.Remove(out)
 	}
-
-	cmd := exec.Command("pandoc",
-		"--from=markdown", "--to=docx",
-		"--reference-doc="+b.ReferenceDoc,
-		"--output="+out, in)
-	// Determinism: pandoc stamps the package entries and the core properties
-	// from the clock unless this is set. Measured: two runs differ without it,
-	// byte-identical with it.
-	cmd.Env = append(envWithout("SOURCE_DATE_EPOCH"), "SOURCE_DATE_EPOCH=0")
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("pandoc (required for --format docx; install it or use --format json): %w: %s", err, strings.TrimSpace(stderr.String()))
+	data, err := runPandoc(md, dir, "report.docx", "--from=markdown", "--to=docx", "--reference-doc="+b.ReferenceDoc)
+	if err != nil {
+		return nil, fmt.Errorf("%w (pandoc is required for --format docx; install it or use --format json)", err)
 	}
-	return os.ReadFile(out)
+	return data, nil
 }
 
 // Engine names the converter and its version, for the report's provenance.
@@ -173,4 +162,68 @@ func envWithout(key string) []string {
 		}
 	}
 	return out
+}
+
+// HTML renders the report as a standalone page: a review copy, or something to
+// email. The stylesheet is embedded so the file stands alone.
+func HTML(m report.Model, b Brand) ([]byte, error) {
+	md, err := Markdown(m, b)
+	if err != nil {
+		return nil, err
+	}
+	dir, err := os.MkdirTemp("", "oscal-html")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	style := filepath.Join(dir, "style.html")
+	// Confluence's editor and a browser disagree about nothing here, but a
+	// standalone page needs its own typography.
+	if err := os.WriteFile(style, []byte(`<style>
+body { font-family: -apple-system, Segoe UI, Helvetica, Arial, sans-serif; max-width: 46rem; margin: 2rem auto; line-height: 1.45; color: #1a1a1a }
+table { border-collapse: collapse; width: 100%; margin: 1rem 0 }
+th, td { border: 1px solid #bbb; padding: 4px 8px; text-align: left; vertical-align: top }
+th { background: #1F3864; color: #fff }
+blockquote { border-left: 3px solid #999; margin-left: 0; padding-left: 1rem; color: #444 }
+</style>`), 0o600); err != nil {
+		return nil, err
+	}
+	return runPandoc(md, dir, "report.html",
+		"--from=markdown", "--to=html5", "--standalone",
+		"--metadata=title:"+m.Report.Title, "--include-in-header="+style)
+}
+
+// Fragment is the same document as an HTML body, for Confluence's storage
+// format: no <html> wrapper, no stylesheet (the page supplies those).
+func Fragment(m report.Model, b Brand) ([]byte, error) {
+	md, err := Markdown(m, b)
+	if err != nil {
+		return nil, err
+	}
+	dir, err := os.MkdirTemp("", "oscal-frag")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	return runPandoc(md, dir, "report.html", "--from=markdown", "--to=html5")
+}
+
+// runPandoc writes md, runs pandoc with the given flags plus an output file,
+// and returns the bytes. SOURCE_DATE_EPOCH is set for every conversion: DOCX
+// needs it, and carrying one rule is simpler than remembering which formats do.
+func runPandoc(md []byte, dir, outName string, args ...string) ([]byte, error) {
+	in := filepath.Join(dir, "report.md")
+	out := filepath.Join(dir, outName)
+	if err := os.WriteFile(in, md, 0o600); err != nil {
+		return nil, err
+	}
+	full := append(append([]string{}, args...), "--output="+out, in)
+	cmd := exec.Command("pandoc", full...)
+	cmd.Env = append(envWithout("SOURCE_DATE_EPOCH"), "SOURCE_DATE_EPOCH=0")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return nil, fmt.Errorf("pandoc: %w: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	return os.ReadFile(out)
 }

@@ -113,6 +113,10 @@ matter and a sample of what comes out. This is the long form of the
   --marking PROTECTED --format json
 ./bin/oscal-cli report --ar meridian.assessment-results.json --format text
 
+# ...as a standalone page, or as a Confluence page (see publish below)
+./bin/oscal-cli report --ar meridian.assessment-results.json --format html \
+  --brand report/brand/standard/brand.json --out meridian-report.html
+
 # ...or the client document, through a brand pack (pandoc required)
 ./bin/oscal-cli report --ar meridian.assessment-results.json --client "Example Client" \
   --marking PROTECTED --format docx --brand report/brand/standard/brand.json \
@@ -122,6 +126,11 @@ matter and a sample of what comes out. This is the long form of the
 ./bin/oscal-cli report --ar meridian.assessment-results.json --format pdf \
   --brand report/brand/standard/brand.json --out meridian-report.pdf
 ./bin/oscal-cli report --doctor
+
+# The report model as a Confluence Cloud page; the dry run needs no token
+./bin/oscal-cli publish --ar meridian.assessment-results.json \
+  --brand report/brand/standard/brand.json --space SEC \
+  --base https://acme.atlassian.net --dry-run
 
 ```
 
