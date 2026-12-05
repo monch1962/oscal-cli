@@ -42,7 +42,7 @@ belongs to the assessor and the authorising officer, on evidence.
 | `au-ai-guidance` | NAIC Guidance for AI Adoption / DTA AI policy | DISR / DTA | B | `au:ai-practice` present | Oct 2025 / Sep 2024 |
 | `teqsa` | TEQSA HESF cyber requirements | TEQSA | B | `au:sector: education` | HESF |
 | `soci-sons` | SOCI Systems of National Significance (ECSO) | CISC | B | `au:sons` present | 2024 |
-| `aescsf` | AESCSF (energy sector) | AEMO | A+B | `au:sector: energy`, or `au:aescsf` present | v2 Lite 2023 |
+| `aescsf` | AESCSF (energy sector) | AEMO | A+B | `au:sector: energy`, or `au:aescsf` present | v2 Lite 2023, derived by `fetch --aescsf` |
 
 ## Prop vocabulary
 
@@ -68,19 +68,26 @@ belongs to the assessor and the authorising officer, on evidence.
 
 ## AESCSF catalog
 
-`data/aescsf/aescsf-v2-lite-catalog.oscal.json` is an OSCAL catalog built from
-AEMO's published AESCSF v2 Lite practice set (11 domains, 148 practice options).
-It validates and renders an IRAP-style scaffold:
+The AESCSF catalogue is **derived at fetch time, not committed**. AEMO's source
+is an XLSX self-assessment workbook; `fetch --aescsf` downloads it (conditionally,
+by ETag), verifies the digest against `data/aescsf/source.lock`, extracts the
+practices, and caches the OSCAL catalog by digest under `build/aescsf/`:
 
 ```bash
-./bin/oscal-cli validate --file data/aescsf/aescsf-v2-lite-catalog.oscal.json
-./bin/oscal-cli matrix --irap --catalog data/aescsf/aescsf-v2-lite-catalog.oscal.json --format csv
+./bin/oscal-cli fetch --aescsf
+./bin/oscal-cli validate --file build/aescsf/current/aescsf-v2-lite-catalog.oscal.json
+./bin/oscal-cli matrix --irap --catalog build/aescsf/current/aescsf-v2-lite-catalog.oscal.json --format csv
 ```
+
+The committed artefacts are the extractor (`internal/aescsf/`), the digest lock
+(`data/aescsf/source.lock`), and a 5-practice fixture (`testdata/aescsf-fixture.json`)
+so tests and offline walkthroughs need no network. The full catalogue is not
+redistributed: AESCSF is AEMO's and is outside this repository's MIT licence.
 
 Security Profile selection (SP-1/2/3) is decided by the E-CAT/G-CAT/L-CAT
 criticality assessment and is **not applied** in the catalog; every control
 carries `aescsf:security-profile: not-applied`. See `data/aescsf/README.md` for
-provenance and the licence boundary.
+provenance, change control and the licence boundary.
 
 ## Not covered, and why
 
@@ -101,5 +108,7 @@ All 23 overlay ids are exercised by `testdata/controls-au-frameworks.json`, and
 (an over-mapping fails the test as readily as a missing one).
 
 Fixtures are still thinner than production: the original fixtures exercise only
-the `finance` sector, `asd`/`apra` regulators and ML2. The AESCSF catalog is the
-exception — it carries real regulator-published content, not a fixture.
+the `finance` sector, `asd`/`apra` regulators and ML2. The AESCSF catalogue is the
+exception — it is derived from AEMO's published workbook, so it carries real
+regulator-published content rather than a fixture, and it is deliberately not
+committed (see `data/aescsf/README.md`).

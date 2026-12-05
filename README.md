@@ -251,6 +251,19 @@ from ASD's public mirror and caches it under `build/<version>/` (`build/` = late
 ./bin/oscal-cli fetch --essential-eight ML1                # 47 controls
 ```
 
+`fetch --aescsf` derives the AESCSF catalogue from AEMO's published workbook
+instead of downloading an OSCAL artifact: it verifies the source digest against
+`data/aescsf/source.lock`, extracts the practices, and caches the catalog by
+digest under `build/aescsf/`. The catalogue is deliberately not committed
+(licence and drift); only the extractor, the lock and a small fixture are.
+
+```bash
+./bin/oscal-cli fetch --aescsf                                  # conditional GET, digest-verified
+./bin/oscal-cli fetch --aescsf --update                         # accept a changed upstream workbook
+./bin/oscal-cli fetch --aescsf --from AESCSF-Toolkit-V2.xlsx     # air-gapped, lock untouched
+./bin/oscal-cli matrix --irap --catalog build/aescsf/current/aescsf-v2-lite-catalog.oscal.json --format csv
+```
+
 The direct `apply --catalog` path (with `--essential-eight` re-filtering) works on
 the included flat fixtures; for the live regulator-shipped baseline the resolved
 profile catalog *already IS* the selected baseline (it uses `applicability` props,
@@ -321,7 +334,8 @@ never a separate control model. `data/au_mapping.rego` ships **23 overlay ids
 across 16 frameworks** (4 pre-existing, 11 added in 2026, plus AESCSF), in three support classes:
 
 - **A — spine-native** (a real OSCAL catalog): ISM, Essential Eight, and AESCSF
-  (`data/aescsf/`, built from AEMO's v2 Lite practice set).
+  (`fetch --aescsf`, derived from AEMO's workbook and cached by digest — not
+  committed).
 - **B — overlay-mappable**: PSPF, APRA CPS 234, SOCI CIRMP, Privacy Act/APPs,
   APRA CPS 230, the eight state/territory public-sector policies, Defence DSPF,
   Hosting Certification Framework, My Health Records s75, Digital ID
@@ -369,6 +383,7 @@ internal/render/      traceability matrix + IRAP scaffold (markdown text, JSON, 
 internal/mapping/     evaluate a Rego overlay policy over control props
 internal/ssp/         emit an OSCAL System Security Plan (deterministic UUIDs)
 internal/ar/          assemble an OSCAL assessment-results document from findings
+internal/aescsf/      derive the AESCSF catalog from AEMO's workbook (digest-locked, cached)
 internal/findingsxlsx/ read a populated IRAP scaffold workbook back into findings
 internal/legacy/      normalize adapter rows -> accepted/review-queue by confidence
 internal/legacyxlsx/  reference XLSX connector (legacy --connector xlsx)
@@ -378,7 +393,7 @@ internal/validate/    structural conformance check on catalog / SSP / component-
 internal/mirror/      resolve + fetch resolved-profile catalogs from the ASD GitHub mirror
 testdata/             sample ISM catalog + controls for offline tests
 data/work/            committed fixtures for walkthroughs (SSP inventory, components, IRAP scaffold)
-data/aescsf/          AESCSF v2 Lite practice catalog (AEMO) + provenance/licence boundary
+data/aescsf/          AESCSF source lock + derivation notes (catalogue is fetched, not stored)
 docs/frameworks.md    framework coverage table: overlay ids, props, support classes, gaps
 ```
 
