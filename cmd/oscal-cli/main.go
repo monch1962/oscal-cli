@@ -43,6 +43,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/monch1962/oscal-cli/internal/aescsf"
 	"github.com/monch1962/oscal-cli/internal/ar"
 	"github.com/monch1962/oscal-cli/internal/componentdef"
 	"github.com/monch1962/oscal-cli/internal/components"
@@ -127,6 +128,8 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
                        (compatibility) author from a flat manifest array
    oscal-cli fetch   --classification C [--essential-eight ML] [--version TAG]
                       [--out DIR] [--base URL]
+   oscal-cli fetch   --aescsf [--out DIR] [--update] [--from XLSX]
+                      derive the AESCSF catalog from AEMO's published workbook
     oscal-cli validate --file FILE [--format text|json]
     oscal-cli assess   --component-def FILE [--format xlsx|json|text] [--out PATH]
                        harvest a component-definition's hardening controls into an assessor scaffold workbook (xlsx requires --out)
@@ -143,7 +146,8 @@ Verbs:
   findings ingest a populated IRAP scaffold workbook and emit an OSCAL assessment-results document
   components diff a governed component register against an IaC state snapshot (change signal only)
   component-def author an OSCAL component-definition per provider from a service-type tree
-  fetch    download a resolved ISM catalog from the ASD GitHub mirror
+  fetch    download a resolved ISM catalog from the ASD GitHub mirror,
+           or derive the AESCSF catalog from AEMO's published workbook (--aescsf)
   validate structural conformance check on an OSCAL catalog or SSP
   assess   harvest a component-definition's hardening controls into an assessor scaffold workbook
   legacy     normalize adapter rows -> accepted/review-queue by confidence;
@@ -260,16 +264,62 @@ func cmdMap(args []string) {
 func cmdFetch(args []string) {
 	fs := flag.NewFlagSet("fetch", flag.ExitOnError)
 	base := fs.String("base", defaultRawBase, "raw mirror base URL")
-	out := fs.String("out", filepath.Join("build", "ism"), "cache dir for downloads")
+	out := fs.String("out", "", "cache dir (default: build/ism for ISM fetches, build/aescsf for --aescsf)")
 	version := fs.String("version", "", "ISM git tag to fetch (e.g. v2026.09.4); empty = latest")
 	class := fs.String("classification", "", "target classification (e.g. PROTECTED)")
 	ee := fs.String("essential-eight", "", "target Essential Eight level (e.g. ML2)")
+	aes := fs.Bool("aescsf", false, "derive the AESCSF v2 Lite catalog from AEMO's published workbook")
+	update := fs.Bool("update", false, "accept a changed AESCSF upstream digest and rewrite the lock")
+	from := fs.String("from", "", "with --aescsf: extract from a local XLSX instead of downloading")
 	fs.Parse(args)
 
+	if !*aes && *from != "" {
+		fatal(fmt.Errorf("--from is only valid with --aescsf"))
+	}
+
+	if *aes {
+		if *class != "" || *ee != "" || *version != "" {
+			fatal(fmt.Errorf("--aescsf takes no --classification/--essential-eight/--version"))
+		}
+		cache := *out
+		if cache == "" {
+			cache = filepath.Join("build", "aescsf")
+		}
+		res, err := aescsf.Run(aescsf.Options{
+			CacheDir: cache,
+			Update:   *update,
+			FromPath: *from,
+		})
+		if err != nil {
+			fatal(err)
+		}
+		state := "derived"
+		if res.Cached {
+			state = "cached"
+		}
+		fmt.Printf("AESCSF %s: %d domains, %d practices, sha256 %s -> %s\n",
+			state, res.Domains, res.Practices, shortDigest(res.Digest), res.Path)
+		if res.Updated {
+			fmt.Println("updated data/aescsf/source.lock")
+		}
+		return
+	}
+
 	require(*class != "" || *ee != "", fs)
+	if *out == "" {
+		*out = filepath.Join("build", "ism")
+	}
 	if err := cmdFetchImpl(*base, *out, *class, *ee, *version); err != nil {
 		fatal(err)
 	}
+}
+
+// shortDigest abbreviates a hex digest for human-facing output.
+func shortDigest(d string) string {
+	if len(d) > 12 {
+		return d[:12]
+	}
+	return d
 }
 
 func cmdFetchImpl(base, out, class, ee, version string) error {
