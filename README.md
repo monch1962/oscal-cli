@@ -53,7 +53,7 @@ go build -o bin/oscal-cli ./cmd/oscal-cli
 # Evaluate the Rego cross-framework overlay (one ISM control satisfying several frameworks)
 ./bin/oscal-cli map --controls testdata/controls-protected.json --policy data/au_mapping.rego
 
-# Full AU coverage: 23 overlay ids across 15 frameworks, one fixture
+# Full AU coverage: 23 overlay ids across 16 frameworks, one fixture
 ./bin/oscal-cli map --controls testdata/controls-au-frameworks.json --policy data/au_mapping.rego
 
 # Emit an OSCAL System Security Plan from a control inventory
@@ -318,7 +318,7 @@ the right artifact IS the selection step. No client-side re-mapping needed.
 
 The spine is the ISM; every other Australian framework is an overlay over it,
 never a separate control model. `data/au_mapping.rego` ships **23 overlay ids
-across 15 frameworks**, in three support classes:
+across 16 frameworks** (4 pre-existing, 11 added in 2026, plus AESCSF), in three support classes:
 
 - **A — spine-native** (a real OSCAL catalog): ISM, Essential Eight, and AESCSF
   (`data/aescsf/`, built from AEMO's v2 Lite practice set).
