@@ -115,7 +115,7 @@ does not own, with a credential, and that stays an act at a laptop.
 ## Run it in a container
 
 The image is a scratch build with the binary and CA certificates, no shell; the
-Dockerfile is engine-agnostic. [Build and use it](docs/tour/container.md) —
+Dockerfile is engine-agnostic. [Build and use it](../tour/container.md) —
 including what the image deliberately does not carry.
 
 Back to the [README](../../README.md).

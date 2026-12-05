@@ -21,7 +21,7 @@ frameworks** in three classes:
 ./bin/oscal-cli map --controls testdata/controls-au-frameworks.json --policy data/au_mapping.rego
 ```
 
-[`docs/frameworks.md`](docs/frameworks.md) is the authoritative table: trigger
+[`docs/frameworks.md`](../frameworks.md) is the authoritative table: trigger
 props, custodian, version, and the frameworks deliberately not covered (TSSR's
 obligations ceased; the Scams Prevention Framework codes are not final).
 

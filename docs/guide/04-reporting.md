@@ -20,7 +20,7 @@ speaking. Every output format is a view of this model, so the summary, the
 appendix and the wiki page cannot disagree.
 
 `--format docx` renders it through a **brand pack** — three files in
-[report/brand/](report/brand/README.md), not compiled into the binary:
+[report/brand/](../../report/README.md), not compiled into the binary:
 
 ```bash
 ./bin/oscal-cli report --ar meridian.assessment-results.json \

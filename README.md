@@ -44,6 +44,21 @@ bytes), and describes or records rather than certifies.
   [staleness](docs/guide/05-catalogues.md#baseline-staleness)
 - Quality: [checked against the reference implementation](docs/guide/06-verification.md#checking-against-the-reference-implementation)
 
+## Build
+
+Go 1.27 or newer. Nothing else is needed for the core:
+
+```bash
+go build -o bin/oscal-cli ./cmd/oscal-cli
+go test ./...
+./bin/oscal-cli version
+```
+
+Reports need an optional engine, detected at runtime: `pandoc` for DOCX, and a
+Chromium browser or LibreOffice for PDF. `oscal-cli report --doctor` says what
+this machine can do, and never guesses. To run it without installing anything,
+see [the container](docs/guide/01-using-it.md#run-it-in-a-container).
+
 ## The chain in sixty seconds
 
 Seven verbs run the same story end to end — classify, plan, assess, record,
