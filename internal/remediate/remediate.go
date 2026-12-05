@@ -253,14 +253,15 @@ type systemID struct {
 }
 
 type risk struct {
-	UUID         string     `json:"uuid"`
-	Title        string     `json:"title"`
-	Description  string     `json:"description"`
-	Statement    string     `json:"statement"`
-	Status       string     `json:"status"`
-	Deadline     string     `json:"deadline,omitempty"`
-	Remediations []response `json:"remediations,omitempty"`
-	RiskLog      *riskLog   `json:"risk-log,omitempty"`
+	UUID         string       `json:"uuid"`
+	Title        string       `json:"title"`
+	Description  string       `json:"description"`
+	Statement    string       `json:"statement"`
+	Status       string       `json:"status"`
+	Deadline     string       `json:"deadline,omitempty"`
+	Props        []oscal.Prop `json:"props,omitempty"`
+	Remediations []response   `json:"remediations,omitempty"`
+	RiskLog      *riskLog     `json:"risk-log,omitempty"`
 }
 
 type response struct {

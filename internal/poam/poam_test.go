@@ -3,7 +3,9 @@ package poam
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"testing"
+	"time"
 )
 
 // A remediation item has to carry the three things an authorising officer acts
@@ -225,5 +227,87 @@ func TestBuildEmitsRisksAndLinksThem(t *testing.T) {
 	}
 	if string(again) != string(data) {
 		t.Error("two builds of the same items differ")
+	}
+}
+
+// The workbook's rating is the client's own risk number. The POA&M is the
+// document the client works from, so dropping the rating there means the
+// tracker cannot rank itself.
+func TestRiskCarriesTheRatingTheAssessorRecorded(t *testing.T) {
+	doc, err := Build(Options{
+		SystemID: "meridian", LastModified: "1970-01-01T00:00:00Z",
+		Items: []Item{{
+			ControlID: "ism-0043", AssessorStatus: "Not Satisfied", Finding: "timings unclear",
+			Severity: "High", Likelihood: "Likely", Impact: "Major",
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p struct {
+		Plan struct {
+			Risks []struct {
+				Props []struct{ Name, Value string } `json:"props"`
+			} `json:"risks"`
+		} `json:"plan-of-action-and-milestones"`
+	}
+	if err := json.Unmarshal(doc, &p); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, prop := range p.Plan.Risks[0].Props {
+		got[prop.Name] = prop.Value
+	}
+	for name, want := range map[string]string{"severity": "High", "likelihood": "Likely", "impact": "Major"} {
+		if got[name] != want {
+			t.Errorf("risk prop %q = %q, want %q", name, got[name], want)
+		}
+	}
+}
+
+func TestEmptyRatingIsOmittedNotInvented(t *testing.T) {
+	doc, err := Build(Options{
+		SystemID: "meridian", LastModified: "1970-01-01T00:00:00Z",
+		Items: []Item{{ControlID: "ism-0009", AssessorStatus: "Not Satisfied", Finding: "manual rotation"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"severity", "likelihood", "impact"} {
+		if strings.Contains(string(doc), `"name": "`+name+`"`) {
+			t.Errorf("a risk with no %s recorded still emitted a %s prop", name, name)
+		}
+	}
+}
+
+func TestOverdueRanksRisksByDaysLate(t *testing.T) {
+	doc, err := Build(Options{
+		SystemID: "meridian", LastModified: "1970-01-01T00:00:00Z",
+		Items: []Item{
+			{ControlID: "ism-0009", AssessorStatus: "Not Satisfied", Due: "2026-01-31", Owner: "alice", Severity: "High"},
+			{ControlID: "ism-0043", AssessorStatus: "Not Satisfied", Due: "2026-03-15", Owner: "bob"},
+			{ControlID: "ism-1405", AssessorStatus: "Not Satisfied", Due: "2027-01-01"},
+			{ControlID: "ism-2001", AssessorStatus: "Not Satisfied", Due: "2025-12-01"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	asOf := time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)
+	got, err := Overdue(doc, asOf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("overdue = %d, want 3 (the future one is not late): %+v", len(got), got)
+	}
+	if got[0].ControlID != "ism-2001" || got[1].ControlID != "ism-0009" || got[2].ControlID != "ism-0043" {
+		t.Errorf("order = %s, %s, %s; want most late first", got[0].ControlID, got[1].ControlID, got[2].ControlID)
+	}
+	if got[1].DaysLate != 60 {
+		t.Errorf("ism-0009 days late = %d, want 60", got[1].DaysLate)
+	}
+	if got[1].Owner != "alice" || got[1].Severity != "High" {
+		t.Errorf("owner/severity lost: %+v", got[1])
 	}
 }

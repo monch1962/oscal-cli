@@ -117,6 +117,11 @@ matter and a sample of what comes out. This is the long form of the
 ./bin/oscal-cli report --ar meridian.assessment-results.json --format html \
   --brand report/brand/standard/brand.json --out meridian-report.html
 
+# Read the plan of action back: what is past its deadline, most late first
+# (the demo workbook carries no due dates, so this reports none; a client
+# workbook that fills in due and severity lists them here)
+./bin/oscal-cli overdue --poam meridian.poam.json --as-of 2026-06-30
+
 # The client's remediation response, merged into the plan of action
 ./bin/oscal-cli remediate --poam meridian.poam.json \
   --input meridian.remediation-response.xlsx --out meridian.poam.json --by alice

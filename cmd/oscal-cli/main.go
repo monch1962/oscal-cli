@@ -122,6 +122,8 @@ func main() {
 		cmdTrend(os.Args[2:])
 	case "remediate":
 		cmdRemediate(os.Args[2:])
+	case "overdue":
+		cmdOverdue(os.Args[2:])
 	case "report":
 		cmdReport(os.Args[2:])
 	case "publish":
@@ -193,6 +195,8 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
   oscal-cli stale    --ssp FILE --latest VERSION [--format text|json]
                       report whether the plan's recorded baseline version is still current
                       (exits 1 when the plan is behind, or records no version at all)
+  oscal-cli overdue  --poam FILE [--as-of YYYY-MM-DD] [--format text|json]
+                      the risks past their deadline, most late first; exits 1 when any is late
   oscal-cli trend    --old FILE --new FILE [--format text|json]
                       compare two assessment-results snapshots: what closed, what
                       reopened, what is new, and what left the scope
@@ -228,6 +232,7 @@ Verbs:
   matrix         render a markdown traceability matrix for in-scope controls,
                  or an IRAP control-matrix scaffold with --irap
   plan           issue an assessment plan: the scope and the system security plan it assesses
+  overdue        the risks past their deadline, most late first (exits 1 when any is late)
   publish        publish the report as a Confluence page; only pages this tool created are updated
   remediate      merge a client's remediation response into the POA&M, append-only
   report         build the report model (exceptions, summary, appendix) that every rendered
@@ -1301,10 +1306,13 @@ func remediationItems(findings []ar.Finding) []poam.Item {
 			// raw assessor_finding cell is often just the status word, which tells
 			// the owner nothing; when there is no note, poam.Build says what is
 			// known rather than repeating the status as a description.
-			Finding:  f.Implementation,
-			Evidence: f.Evidence,
-			Owner:    f.Owner,
-			Due:      f.Due,
+			Finding:    f.Implementation,
+			Evidence:   f.Evidence,
+			Owner:      f.Owner,
+			Due:        f.Due,
+			Severity:   f.Severity,
+			Likelihood: f.Likelihood,
+			Impact:     f.Impact,
 		})
 	}
 	return items

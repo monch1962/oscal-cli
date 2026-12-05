@@ -13,6 +13,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/monch1962/oscal-cli/internal/poam"
 	"github.com/xuri/excelize/v2"
 	"net/http"
 	"net/http/httptest"
@@ -2268,5 +2269,40 @@ func TestRemediateClosesARiskEndToEnd(t *testing.T) {
 	}
 	if !strings.Contains(se, "closed 1") {
 		t.Errorf("summary does not report the closure: %s", se)
+	}
+}
+
+// overdue is a standing agenda item: it must name the late risk and exit 1.
+func TestOverdueNamesTheLateRisksAndExitsOne(t *testing.T) {
+	doc, err := poam.Build(poam.Options{
+		SystemID: "meridian", LastModified: "1970-01-01T00:00:00Z",
+		Items: []poam.Item{
+			{ControlID: "ism-0009", AssessorStatus: "Not Satisfied", Due: "2026-01-31", Owner: "alice", Severity: "High"},
+			{ControlID: "ism-0043", AssessorStatus: "Not Satisfied", Due: "2027-06-30"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "poam.json")
+	if err := os.WriteFile(path, doc, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	out, se, code := run(t, []string{"overdue", "--poam", path, "--as-of", "2026-04-01"}, "")
+	if code != 1 {
+		t.Fatalf("exit = %d, want 1 when a risk is late: %s", code, se)
+	}
+	for _, want := range []string{"ism-0009", "alice", "High", "60"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output does not name %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "ism-0043") {
+		t.Errorf("a risk due in 2027 was listed as late:\n%s", out)
+	}
+
+	if out, _, code := run(t, []string{"overdue", "--poam", path, "--as-of", "2026-01-01"}, ""); code != 0 {
+		t.Errorf("exit = %d before any deadline: %s", code, out)
 	}
 }

@@ -250,3 +250,41 @@ func TestReadResponsesNeedsTheHeader(t *testing.T) {
 		t.Fatal("ReadResponses accepted a sheet with no header")
 	}
 }
+
+// A merge must not strip the rating: it is the client's own number and the
+// reason they open the tracker.
+func TestMergeKeepsTheRiskRating(t *testing.T) {
+	base, err := poam.Build(poam.Options{
+		SystemID: "meridian", LastModified: "1970-01-01T00:00:00Z",
+		Items: []poam.Item{{
+			ControlID: "ism-0009", AssessorStatus: "Not Satisfied", Finding: "manual rotation",
+			Severity: "High", Owner: "alice",
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := Merge(Options{POAM: base, Stamp: stamp, Rows: []Row{
+		{ControlID: "ism-0009", Status: "investigating", Note: "owner engaged"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p struct {
+		Plan struct {
+			Risks []struct {
+				Props []struct{ Name, Value string } `json:"props"`
+			} `json:"risks"`
+		} `json:"plan-of-action-and-milestones"`
+	}
+	if err := json.Unmarshal(out, &p); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, prop := range p.Plan.Risks[0].Props {
+		got[prop.Name] = prop.Value
+	}
+	if got["severity"] != "High" || got["owner"] != "alice" || got["control-id"] != "ism-0009" {
+		t.Errorf("merge dropped the risk props: %+v", got)
+	}
+}

@@ -21,6 +21,9 @@ type Item struct {
 	Evidence       string // the artefact the finding rests on
 	Owner          string // who is expected to fix it (may be empty)
 	Due            string // when it is due, ISO date (may be empty)
+	Severity       string // the client's own rating (may be empty)
+	Likelihood     string
+	Impact         string
 }
 
 // Options is everything Build needs.
@@ -54,13 +57,14 @@ type systemID struct {
 }
 
 type risk struct {
-	UUID         string     `json:"uuid"`
-	Title        string     `json:"title"`
-	Description  string     `json:"description"`
-	Statement    string     `json:"statement"`
-	Status       string     `json:"status"`
-	Deadline     string     `json:"deadline,omitempty"`
-	Remediations []response `json:"remediations,omitempty"`
+	UUID         string       `json:"uuid"`
+	Title        string       `json:"title"`
+	Description  string       `json:"description"`
+	Statement    string       `json:"statement"`
+	Status       string       `json:"status"`
+	Deadline     string       `json:"deadline,omitempty"`
+	Props        []oscal.Prop `json:"props,omitempty"`
+	Remediations []response   `json:"remediations,omitempty"`
 }
 
 type response struct {
@@ -130,6 +134,21 @@ func Build(o Options) ([]byte, error) {
 		add("au:evidence", it.Evidence)
 		add("au:assessment-results-uuid", o.AssessmentResultsUUID)
 
+		// The rating is the client's, not ours: it goes on the risk so the
+		// document the client works from can rank its own risks.
+		var riskProps []oscal.Prop
+		for _, rp := range [][2]string{
+			{"au:control-id", it.ControlID},
+			{"au:owner", it.Owner},
+			{"au:severity", it.Severity},
+			{"au:likelihood", it.Likelihood},
+			{"au:impact", it.Impact},
+		} {
+			if rp[1] != "" {
+				riskProps = append(riskProps, oscal.Prop{Name: rp[0], Value: rp[1]})
+			}
+		}
+
 		riskUUID := oscal.DeriveUUID("risk", o.SystemID, it.ControlID)
 		var remediationProps []oscal.Prop
 		if it.Owner != "" {
@@ -145,6 +164,7 @@ func Build(o Options) ([]byte, error) {
 			// date can be promoted to one; "next quarter" stays a prop, because a
 			// fabricated instant would be worse than no deadline.
 			Deadline: isoDeadline(it.Due),
+			Props:    riskProps,
 			Remediations: []response{{
 				UUID:        oscal.DeriveUUID("remediation", o.SystemID, it.ControlID),
 				Lifecycle:   "planned",
