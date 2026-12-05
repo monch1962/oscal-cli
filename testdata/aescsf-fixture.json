@@ -1,0 +1,116 @@
+{
+  "catalog": {
+    "uuid": "b8f1c2d3-4e5f-4a69-8b7c-1d2e3f4a5b6c",
+    "metadata": {
+      "title": "AESCSF v2 Lite — fixture (5 practices, not the full set)",
+      "version": "0.0.1-fixture",
+      "props": [
+        {"name": "aescsf:source-url", "value": "https://www.aemo.com.au/initiatives/major-programs/cyber-security/aescsf-framework-and-resources"},
+        {"name": "aescsf:fixture", "value": "true"},
+        {"name": "aescsf:note", "value": "Hand-written subset for offline tests and walkthroughs. The full catalogue is derived at fetch time from AEMO's published workbook; it is deliberately not committed."}
+      ]
+    },
+    "groups": [
+      {
+        "uuid": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f",
+        "title": "Managing cyber security risks in your organisation",
+        "props": [{"name": "aescsf:domain", "value": "RISK"}],
+        "controls": [
+          {
+            "uuid": "d2e3f4a5-b6c7-4d8e-9f0a-1b2c3d4e5f60",
+            "id": "aescsf-risk-593aa9bf",
+            "title": "Documented in a risk register or similar document",
+            "props": [
+              {"name": "aescsf:domain", "value": "RISK"},
+              {"name": "aescsf:practice", "value": "Documented in a risk register or similar document"},
+              {"name": "aescsf:question", "value": "1. Within your organisation, are cyber security risks:"},
+              {"name": "aescsf:security-profile", "value": "not-applied"},
+              {"name": "au:sector", "value": "energy"}
+            ],
+            "parts": [
+              {"name": "statement", "prose": "1. Within your organisation, are cyber security risks: Documented in a risk register or similar document"}
+            ]
+          }
+        ]
+      },
+      {
+        "uuid": "e3f4a5b6-c7d8-4e9f-8a0b-2c3d4e5f6071",
+        "title": "Managing identities and access",
+        "props": [{"name": "aescsf:domain", "value": "ACCESS"}],
+        "controls": [
+          {
+            "uuid": "f4a5b6c7-d8e9-4f0a-9b1c-3d4e5f607182",
+            "id": "aescsf-access-6cf8fd3d",
+            "title": "Set up identities (like a username) to control access to assets",
+            "props": [
+              {"name": "aescsf:domain", "value": "ACCESS"},
+              {"name": "aescsf:practice", "value": "Set up identities (like a username) to control access to assets"},
+              {"name": "aescsf:question", "value": "10. To enable identification of individual users and authenticate that they are who they claim to be, does your organisation:"},
+              {"name": "aescsf:security-profile", "value": "not-applied"},
+              {"name": "au:sector", "value": "energy"}
+            ],
+            "parts": [
+              {"name": "statement", "prose": "10. To enable identification of individual users and authenticate that they are who they claim to be, does your organisation: Set up identities (like a username) to control access to assets"}
+            ]
+          },
+          {
+            "uuid": "a5b6c7d8-e9f0-4a1b-8c2d-4e5f60718293",
+            "id": "aescsf-access-9bf8f93e",
+            "title": "Deprovision identities when they are no longer required",
+            "props": [
+              {"name": "aescsf:domain", "value": "ACCESS"},
+              {"name": "aescsf:practice", "value": "Deprovision identities when they are no longer required"},
+              {"name": "aescsf:security-profile", "value": "not-applied"},
+              {"name": "au:sector", "value": "energy"}
+            ],
+            "parts": [
+              {"name": "statement", "prose": "10. To enable identification of individual users and authenticate that they are who they claim to be, does your organisation: Deprovision identities when they are no longer required"}
+            ]
+          }
+        ]
+      },
+      {
+        "uuid": "b6c7d8e9-f0a1-4b2c-9d3e-5f60718293a4",
+        "title": "Responding to cyber security incidents",
+        "props": [{"name": "aescsf:domain", "value": "RESPONSE"}],
+        "controls": [
+          {
+            "uuid": "c7d8e9f0-a1b2-4c3d-8e4f-60718293a4b5",
+            "id": "aescsf-response-d4255e9f",
+            "title": "Have a designated person or role to whom cyber security events are reported",
+            "props": [
+              {"name": "aescsf:domain", "value": "RESPONSE"},
+              {"name": "aescsf:practice", "value": "Have a designated person or role to whom cyber security events are reported"},
+              {"name": "aescsf:security-profile", "value": "not-applied"},
+              {"name": "au:sector", "value": "energy"}
+            ],
+            "parts": [
+              {"name": "statement", "prose": "20. Does your organisation: Have a designated person or role to whom cyber security events are reported"}
+            ]
+          }
+        ]
+      },
+      {
+        "uuid": "d8e9f0a1-b2c3-4d4e-9f5a-718293a4b5c6",
+        "title": "Managing the privacy and confidentiality of personal information",
+        "props": [{"name": "aescsf:domain", "value": "PRIVACY"}],
+        "controls": [
+          {
+            "uuid": "e9f0a1b2-c3d4-4e5f-8a6b-8293a4b5c6d7",
+            "id": "aescsf-privacy-d153d597",
+            "title": "Nominated a privacy contact to respond to privacy enquiries",
+            "props": [
+              {"name": "aescsf:domain", "value": "PRIVACY"},
+              {"name": "aescsf:practice", "value": "Nominated a privacy contact to respond to privacy enquiries"},
+              {"name": "aescsf:security-profile", "value": "not-applied"},
+              {"name": "au:sector", "value": "energy"}
+            ],
+            "parts": [
+              {"name": "statement", "prose": "28. Has your organisation: Nominated a privacy contact to respond to privacy enquiries"}
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
