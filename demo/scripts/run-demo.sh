@@ -144,7 +144,7 @@ cat <<'ONLINE'
  the Australian Cyber Security Centre's OSCAL mirror. Requires network.
 -------------------------------------------------------------------
 
-  oscal-cli fetch --classification PROTECTED --essential-eight ML2 \
+  oscal-cli fetch --essential-eight ML2 \
       --version v2026.09.4 --out ./build/ism
 
   This is the only verb in the demo that leaves the machine.

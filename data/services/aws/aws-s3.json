@@ -1,0 +1,7 @@
+{
+  "name": "aws-s3",
+  "type": "service",
+  "capability": "object-storage",
+  "controls": ["ism-1637", "ism-1570"],
+  "source": "#ISM_PROTECTED"
+}

@@ -80,9 +80,9 @@ as fresh. The long form, with every flag and a sample of each output, is
 | `validate` | Structural conformance, and an explicit note on what it skips |
 | `serve` | The same verbs over HTTP, with a token |
 | `version` | Which build produced a document |
-| `help` | Every verb, or `help <verb>` for its flags |
+| `help` | The full flag reference: every verb and its flags in one block |
 
-Every verb's flags: `oscal-cli help <verb>`.
+Every verb's flags: `oscal-cli help` prints the one-page reference.
 
 ## Formats, inputs and streams
 

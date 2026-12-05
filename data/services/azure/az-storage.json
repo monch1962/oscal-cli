@@ -1,0 +1,7 @@
+{
+  "name": "az-storage",
+  "type": "service",
+  "capability": "object-storage",
+  "controls": ["ism-1637"],
+  "source": "#ISM_PROTECTED"
+}
