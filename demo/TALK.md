@@ -82,7 +82,7 @@ This is the architectural idea, live:
 
 ```bash
 oscal-cli map --controls demo/data/meridian-controls.json \
-  --policy demo/data/au_mapping.rego --format text
+  --policy data/au_mapping.rego --format text
 ```
 
 > Four obligations on one spine. `ism-0009` maps to APRA CPS 234, the
@@ -191,7 +191,7 @@ the authorising officer's decision, not the architecture.
 
 ```bash
 oscal-cli map --controls demo/data/meridian-controls.json \
-  --policy demo/data/au_mapping.rego --format text
+  --policy data/au_mapping.rego --format text
 ```
 
 > Four frameworks, one spine. The map is computed, not hand-written.

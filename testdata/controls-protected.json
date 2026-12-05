@@ -1,30 +1,70 @@
 [
-  {
-    "id": "ism-1637",
-    "title": "An outsourced cloud service register is developed, implemented and maintained",
-    "props": [
-      {"name": "au:classification", "value": "PROTECTED"},
-      {"name": "au:regulator", "value": "asd, apra"}
-    ]
-  },
-  {
-    "id": "ism-1570",
-    "title": "Outsourced cloud service providers undergo an IRAP assessment at least every 24 months",
-    "props": [
-      {"name": "au:classification", "value": "PROTECTED"},
-      {"name": "au:essential-eight", "value": "ML2"},
-      {"name": "au:sector", "value": "finance"},
-      {"name": "au:regulator", "value": "asd, apra"},
-      {"name": "apra:notification-hours", "value": "72"}
-    ]
-  },
-  {
-    "id": "ism-2112",
-    "title": "Disable direct external data access for AI applications handling classified data",
-    "props": [
-      {"name": "au:classification", "value": "PROTECTED"},
-      {"name": "au:sector", "value": "finance"},
-      {"name": "au:regulator", "value": "asd"}
-    ]
-  }
+ {
+  "id": "ism-1637",
+  "title": "An outsourced cloud service register is developed, implemented and maintained",
+  "props": [
+   {
+    "name": "classification",
+    "value": "PROTECTED",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "regulator",
+    "value": "asd, apra",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   }
+  ]
+ },
+ {
+  "id": "ism-1570",
+  "title": "Outsourced cloud service providers undergo an IRAP assessment at least every 24 months",
+  "props": [
+   {
+    "name": "classification",
+    "value": "PROTECTED",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "essential-eight",
+    "value": "ML2",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "sector",
+    "value": "finance",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "regulator",
+    "value": "asd, apra",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "notification-hours",
+    "value": "72",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/apra"
+   }
+  ]
+ },
+ {
+  "id": "ism-2112",
+  "title": "Disable direct external data access for AI applications handling classified data",
+  "props": [
+   {
+    "name": "classification",
+    "value": "PROTECTED",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "sector",
+    "value": "finance",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "regulator",
+    "value": "asd",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   }
+  ]
+ }
 ]

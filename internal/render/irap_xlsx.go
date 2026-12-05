@@ -1,8 +1,9 @@
-// XLSX rendering of the IRAP control-matrix scaffold: a protected workbook an
-// IRAP assessor can fill in without breaking the structure. Factual columns
-// are locked; implementation / evidence / assessor_finding / auditor_notes are
-// unlocked so the assessor can record their view. The assessor_finding column
-// carries a drop-down of the status vocabulary so the ingest path stays clean.
+// XLSX rendering of the assessor scaffold workbooks: a protected workbook an
+// IRAP assessor (or component-hardening assessor) can fill in without breaking
+// the structure. Factual columns are locked; implementation / evidence /
+// assessor_finding / auditor_notes are unlocked so the assessor can record
+// their view. The assessor_finding column carries a drop-down of the status
+// vocabulary so the ingest path stays clean.
 //
 // It is still a scaffold, never an assessment: it lists the controls in scope
 // and records the assessor's view; it does not assert implementation.
@@ -33,15 +34,45 @@ var assessorStatusVocabulary = []string{
 	"Satisfied", "Not Satisfied", "Partially Satisfied", "Not Assessed",
 }
 
+// irapInstructions states the contract with the IRAP assessor.
+var irapInstructions = []string{
+	"IRAP control-matrix scaffold",
+	"",
+	"Cells you may edit: implementation, evidence, assessor_finding and auditor_notes.",
+	"All other cells (control_id, label, title, statement, applicability, essential_eight) are locked.",
+	"",
+	"assessor_finding values (use the drop-down):",
+	"Satisfied / Not Satisfied / Partially Satisfied / Not Assessed",
+	"",
+	"This records the assessor's view; it does not assert implementation or certification.",
+}
+
 // IRAPXLSX builds a protected .xlsx scaffold and returns its bytes. Threat
 // structure is locked; the assessor columns are editable and constrained to
 // the status vocabulary so the workbook survives the round-trip back into
 // OSCAL Assessment Results.
 func IRAPXLSX(rows []IRAPRow) ([]byte, error) {
+	values := make([][]string, len(rows))
+	for i, r := range rows {
+		values[i] = []string{
+			r.ControlID, r.Label, r.Title, r.Statement,
+			strings.Join(r.Applicability, "; "), strings.Join(r.EssentialEight, "; "),
+			r.Implementation, r.Evidence, r.AssessorFinding, "",
+		}
+	}
+	return writeScaffold("IRAP Scaffold", irapXLSXHeaders, irapFactColumns, values, irapInstructions)
+}
+
+// writeScaffold builds a protected assessor workbook shared by the IRAP and
+// component-hardening scaffolds. headers names every column; factCols is how
+// many leading columns are locked facts; values holds one row per control.
+// assessor_finding is the second-to-last header column. Blank assessor cells
+// are left absent (never fabricated); the fact cells are written as-is.
+func writeScaffold(sheet string, headers []string, factCols int, values [][]string, instructions []string) ([]byte, error) {
 	f := excelize.NewFile()
 	defer f.Close()
 
-	if err := f.SetSheetName("Sheet1", "IRAP Scaffold"); err != nil {
+	if err := f.SetSheetName("Sheet1", sheet); err != nil {
 		return nil, err
 	}
 	if _, err := f.NewSheet("Instructions"); err != nil {
@@ -60,8 +91,7 @@ func IRAPXLSX(rows []IRAPRow) ([]byte, error) {
 		return nil, err
 	}
 
-	sheet := "IRAP Scaffold"
-	for col, h := range irapXLSXHeaders {
+	for col, h := range headers {
 		cell := colName(col) + "1"
 		if err := f.SetCellValue(sheet, cell, h); err != nil {
 			return nil, err
@@ -72,48 +102,31 @@ func IRAPXLSX(rows []IRAPRow) ([]byte, error) {
 		}
 	}
 
-	for ri, r := range rows {
+	for ri, vals := range values {
 		rowNum := ri + 2 // header occupies row 1
-		facts := [irapFactColumns]string{
-			r.ControlID, r.Label, r.Title, r.Statement,
-			strings.Join(r.Applicability, "; "), strings.Join(r.EssentialEight, "; "),
-		}
-		for col := 0; col < irapFactColumns; col++ {
+		for col := 0; col < len(headers); col++ {
+			if col >= factCols && vals[col] == "" {
+				continue // blank assessor cells stay absent, never fabricated
+			}
 			cell := colName(col) + strconv.Itoa(rowNum)
-			if err := f.SetCellValue(sheet, cell, facts[col]); err != nil {
+			if err := f.SetCellValue(sheet, cell, vals[col]); err != nil {
 				return nil, err
 			}
 		}
-		if err := f.SetCellStyle(sheet, colName(0)+strconv.Itoa(rowNum), colName(irapFactColumns-1)+strconv.Itoa(rowNum), locked); err != nil {
+		if err := f.SetCellStyle(sheet, colName(0)+strconv.Itoa(rowNum), colName(factCols-1)+strconv.Itoa(rowNum), locked); err != nil {
 			return nil, err
 		}
-
-		// Assessor columns are written only when populated (never fabricated);
-		// auditor_notes starts blank for the audit trail.
-		if r.Implementation != "" {
-			if err := f.SetCellValue(sheet, "G"+strconv.Itoa(rowNum), r.Implementation); err != nil {
-				return nil, err
-			}
-		}
-		if r.Evidence != "" {
-			if err := f.SetCellValue(sheet, "H"+strconv.Itoa(rowNum), r.Evidence); err != nil {
-				return nil, err
-			}
-		}
-		if r.AssessorFinding != "" {
-			if err := f.SetCellValue(sheet, "I"+strconv.Itoa(rowNum), r.AssessorFinding); err != nil {
-				return nil, err
-			}
-		}
-		if err := f.SetCellStyle(sheet, "G"+strconv.Itoa(rowNum), "J"+strconv.Itoa(rowNum), editable); err != nil {
+		if err := f.SetCellStyle(sheet, colName(factCols)+strconv.Itoa(rowNum), colName(len(headers)-1)+strconv.Itoa(rowNum), editable); err != nil {
 			return nil, err
 		}
 	}
 
-	// Constrain the assessor_finding column to the ingest vocabulary.
-	if len(rows) > 0 {
+	// Constrain the assessor_finding column (second-to-last) to the ingest
+	// vocabulary.
+	if len(values) > 0 {
+		col := colName(len(headers) - 2)
 		dv := excelize.NewDataValidation(true)
-		dv.SetSqref("I2:I" + strconv.Itoa(len(rows)+1))
+		dv.SetSqref(col + "2:" + col + strconv.Itoa(len(values)+1))
 		if err := dv.SetDropList(assessorStatusVocabulary); err != nil {
 			return nil, err
 		}
@@ -126,18 +139,7 @@ func IRAPXLSX(rows []IRAPRow) ([]byte, error) {
 	}
 
 	// Instructions: fully locked, describing the contract with the assessor.
-	instr := []string{
-		"IRAP control-matrix scaffold",
-		"",
-		"Cells you may edit: implementation, evidence, assessor_finding and auditor_notes.",
-		"All other cells (control_id, label, title, statement, applicability, essential_eight) are locked.",
-		"",
-		"assessor_finding values (use the drop-down):",
-		"Satisfied / Not Satisfied / Partially Satisfied / Not Assessed",
-		"",
-		"This records the assessor's view; it does not assert implementation or certification.",
-	}
-	for i, line := range instr {
+	for i, line := range instructions {
 		cell := "A" + strconv.Itoa(i+1)
 		if err := f.SetCellValue("Instructions", cell, line); err != nil {
 			return nil, err

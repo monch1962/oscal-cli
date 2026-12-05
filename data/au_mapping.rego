@@ -12,6 +12,11 @@ import rego.v1
 # belongs to the assessor and the authorising officer, on evidence.
 #
 # values(name): split a comma-joined prop value into a set.
+#
+# Prop names here use the toolchain's internal shorthand (`au:regulator`). On the
+# wire those props are emitted as name `regulator` in the namespace
+# https://github.com/monch1962/oscal-cli/ns/au, because OSCAL prop names may not
+# contain a colon; the mapping layer hands the policy the shorthand form.
 # ---------------------------------------------------------------------------
 values(name) := {v |
 	p := input.control.props[_]

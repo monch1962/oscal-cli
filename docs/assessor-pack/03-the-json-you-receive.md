@@ -42,8 +42,8 @@ A catalog tells you what the controls are. The committed fixture
         "id": "ism-1637",
         "title": "An outsourced cloud service register is developed...",
         "props": [
-          { "name": "au:classification", "value": "PROTECTED" },
-          { "name": "au:regulator", "value": "asd, apra" }
+          { "name": "classification", "ns": "https://github.com/monch1962/oscal-cli/ns/au", "value": "PROTECTED" },
+          { "name": "regulator", "ns": "https://github.com/monch1962/oscal-cli/ns/au", "value": "asd, apra" }
         ]
       }
     ]
@@ -60,21 +60,33 @@ safely treat the list as your scope.
 
 The `system-security-plan` is the system describing itself. An SSP emitted
 from the Meridian inventory looks like this (the `system-implementation`
-shown first, where the boundary and any named components live):
+shown first, where the boundary and any named components live). Its
+`last-modified` is the deterministic placeholder unless a date was supplied:
 
 ```json
 {
   "system-security-plan": {
     "uuid": "60c09bbd-d29d-4fd6-afd7-cb3b8a11a9ca",
-    "metadata": { "title": "meridian-core", "version": "1.0" },
+    "metadata": { "title": "meridian-core", "last-modified": "1970-01-01T00:00:00Z", "version": "1.0", "oscal-version": "1.2.3" },
     "import-profile": { "href": "#ISM_PROTECTED" },
+    "system-characteristics": {
+      "system-ids": [ { "id": "meridian-core" } ],
+      "system-name": "meridian-core",
+      "description": "System security plan for meridian-core.",
+      "system-information": { "information-types": [ { "uuid": "...", "title": "meridian-core information",
+        "description": "Information processed by meridian-core; not characterised by this toolchain." } ] },
+      "status": { "state": "under-development" },
+      "authorization-boundary": { "description": "System boundary for meridian-core; components are listed under system-implementation." }
+    },
     "system-implementation": {
-      "uuid": "15abfc8d-6848-430b-ac14-ba252e56dcf0",
-      "description": "System security plan for meridian-core."
+      "remarks": "System security plan for meridian-core.",
+      "components": [ { "uuid": "...", "type": "this-system", "title": "meridian-core",
+        "description": "System security plan for meridian-core.", "status": { "state": "under-development" } } ]
     },
     "control-implementation": {
+      "description": "Implemented control requirements for meridian-core.",
       "implemented-requirements": [
-        { "control-id": "ism-0009", "description": "Supplementary security controls are identified for each system" }
+        { "uuid": "...", "control-id": "ism-0009", "remarks": "Supplementary security controls are identified for each system" }
       ]
     }
   }
@@ -90,14 +102,18 @@ Two reading habits for an assessor:
   itself** — it is the statement to be tested, not the evidence.
 
 When the system carries named components, they appear in `system-implementation`
-as `system-components`, each with its stable uuid, name, and optional
-`props` holding IaC provenance:
+as `components`, each with its stable uuid, a `title`, the model's required
+`type` and `description`, a `status`, and optional `props` holding IaC
+provenance:
 
 ```json
-"system-components": [
+"components": [
   {
     "uuid": "00000000-0000-4000-8000-000000000001",
-    "name": "core-banking-app",
+    "type": "service",
+    "title": "core-banking-app",
+    "description": "core-banking-app component.",
+    "status": { "state": "under-development" },
     "props": [ { "name": "terraform-address", "value": "aws:ecs:service/core-banking-app" } ]
   }
 ]
@@ -159,6 +175,14 @@ ok: /tmp/meridian-ssp.json is a conformant system-security-plan document
 
 `validate` accepting both the flat-catalog shape and a nested-groups SSP is
 deliberate — a real client may ship either, and both are read the same way.
+
+What this check does **not** do: it does not run the Metaschema constraints the
+reference implementation applies. A document can pass here and still be rejected
+by `oscal-cli validate` from metaschema-framework — we learned that the hard way
+when an `implemented-requirement` with no `by-component` and a prop named
+`au:classification` both passed this check and failed theirs. The documents this
+toolchain emits are checked against that implementation; anything hand-edited is
+not, so when conformance is what you are relying on, run both.
 
 ## What you actually remember from this chapter
 

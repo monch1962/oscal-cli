@@ -60,12 +60,12 @@ $BIN matrix --controls "$DEMO/data/meridian-controls.json" --format text
 
 step "5 · OVERLAY (architect / GRC) — every framework as rules over ONE catalogue"
 $BIN map --controls "$DEMO/data/meridian-controls.json" \
-       --policy "$DEMO/data/au_mapping.rego" --format text
+       --policy "$REPO_ROOT/data/au_mapping.rego" --format text
 
 step "6 · SYSTEM SECURITY PLAN (assessor / baseline owner) — the boundary, described"
 $BIN ssp --controls "$DEMO/data/meridian-controls.json" --system meridian \
        --title "Meridian Mutual System Security Plan" --version 1 \
-       --profile "./demo/docs/ism.catalog.oscal.json" \
+       --profile "./ism.catalog.oscal.json" \
        --format json > "$OUT/meridian.ssp.oscal.json"
 echo "  Wrote $OUT/meridian.ssp.oscal.json"
 echo "  (the committed sample is demo/docs/meridian.ssp.oscal.json)"
@@ -93,11 +93,18 @@ $BIN components --register "$DEMO/data/meridian-components.json" \
 step "11 · LEGACY ADAPTATION (devops) — normalise an extractor's rows"
 $BIN legacy --input "$DEMO/data/adapter-rows.json" --format text
 
-step "12 · ASSESSMENT-RESULTS (assessor / authorising-officer) — the closing loop"
-echo "  The filled IRAP workbook lands in assessment-results via the demo catalogue:"
-$BIN findings --catalog "$DEMO/docs/ism.catalog.oscal.json" \
+step "12 · ASSESSMENT-PLAN + RESULTS (assessor) — issue the scope, then answer it"
+echo "  The plan records the system and the controls in scope, before the workbook:"
+( cd "$OUT" && "$BIN" plan --controls "$DEMO/data/meridian-controls.json" \
+       --system meridian --ssp "./meridian.ssp.oscal.json" \
+       --format json > meridian.assessment-plan.json )
+echo "  Wrote $OUT/meridian.assessment-plan.json"
+echo "  (committed sample is demo/docs/meridian.assessment-plan.json)"
+echo "  The filled IRAP workbook lands in assessment-results, importing that plan:"
+( cd "$OUT" && "$BIN" findings --catalog "$DEMO/docs/ism.catalog.oscal.json" \
        --system meridian --input "$DEMO/data/meridian-irap-filled.xlsx" \
-       --format json > "$OUT/meridian.assessment-results.oscal.json"
+       --plan "./meridian.assessment-plan.json" \
+       --format json > meridian.assessment-results.oscal.json )
 echo "  Wrote $OUT/meridian.assessment-results.oscal.json"
 echo "  (committed sample is demo/docs/meridian.assessment-results.oscal.json)"
 
@@ -106,6 +113,7 @@ for f in ism.catalog.oscal.json ism.catalog-old.oscal.json \
          meridian.ssp.oscal.json \
          kubernetes-hardening.component-definition.json \
          kubernetes-hardening.catalog.oscal.json \
+         meridian.assessment-plan.json \
          meridian.assessment-results.oscal.json; do
   printf '  %-45s ' "$f"
   $BIN validate --file "$DEMO/docs/$f"
@@ -116,7 +124,10 @@ echo "  The committed sample documents must be byte-identical to what this run"
 echo "  produces (same inputs -> same bytes). Any diff here means a committed"
 echo "  sample is stale and the demo would be teaching a phantom state."
 checked=0
-for pair in "meridian.ssp.oscal.json" "meridian.assessment-results.oscal.json"; do
+samples="meridian.ssp.oscal.json meridian.assessment-plan.json meridian.assessment-results.oscal.json"
+total=0
+for pair in $samples; do
+  total=$((total+1))
   if cmp -s "$OUT/$pair" "$DEMO/docs/$pair"; then
     printf '  %-42s reproduce->commit: OK\n' "$pair"
     checked=$((checked+1))
@@ -125,7 +136,7 @@ for pair in "meridian.ssp.oscal.json" "meridian.assessment-results.oscal.json"; 
     exit 1
   fi
 done
-echo "  $checked/2 committed sample documents verified byte-identical."
+echo "  $checked/$total committed sample documents verified byte-identical."
 
 cat <<'ONLINE'
 -------------------------------------------------------------------

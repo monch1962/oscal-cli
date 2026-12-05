@@ -22,7 +22,9 @@ oscal-cli ssp --controls data/work/meridian-mutual-controls.json \
 ```
 
 The emitted document (keyed on `uuid` `60c09bbd…`, `system-implementation`
-`15abfc8d…`):
+`15abfc8d…`). The `last-modified` shown is the deterministic placeholder the tool
+uses when no date is supplied; `--last-modified` or `SOURCE_DATE_EPOCH` puts a
+real one there (see the README's metadata note):
 
 ```json
 {
@@ -30,23 +32,30 @@ The emitted document (keyed on `uuid` `60c09bbd…`, `system-implementation`
     "uuid": "60c09bbd-d29d-4fd6-afd7-cb3b8a11a9ca",
     "metadata": {
       "title": "Meridian Core Banking",
-      "version": "1.0"
+      "last-modified": "1970-01-01T00:00:00Z",
+      "version": "1.0",
+      "oscal-version": "1.2.3"
     },
     "import-profile": {
       "href": "#ISM_PROTECTED"
     },
     "system-implementation": {
-      "uuid": "15abfc8d-6848-430b-ac14-ba252e56dcf0",
-      "description": "System security plan for meridian-core.",
-      "system-components": [
+      "remarks": "System security plan for meridian-core.",
+      "components": [
         {
           "uuid": "00000000-0000-4000-8000-000000000001",
-          "name": "core-banking-app",
+          "type": "service",
+          "title": "core-banking-app",
+          "description": "core-banking-app component.",
+          "status": { "state": "under-development" },
           "props": [ { "name": "terraform-address", "value": "aws:ecs:service/core-banking-app" } ]
         },
         {
           "uuid": "00000000-0000-4000-8000-000000000002",
-          "name": "core-banking-db",
+          "type": "service",
+          "title": "core-banking-db",
+          "description": "core-banking-db component.",
+          "status": { "state": "under-development" },
           "props": [ { "name": "terraform-address", "value": "aws:rds:db/core-banking-db-v2" } ]
         }
       ]
@@ -104,7 +113,7 @@ this shape:
   "id": "ism-1405",
   "title": "Control: ism-1405",
   "props": [
-    { "name": "au:classification", "value": "PROTECTED" }
+    { "name": "classification", "ns": "https://github.com/monch1962/oscal-cli/ns/au", "value": "PROTECTED" }
   ],
   "parts": null
 }

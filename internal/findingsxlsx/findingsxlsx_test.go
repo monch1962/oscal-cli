@@ -226,3 +226,44 @@ func cellRefs(letters []string, rown int) []string {
 	}
 	return refs
 }
+
+// A workbook may carry the remediation fields a plan of action needs. They are
+// optional: a scaffold without them still reads, and their absence is not an
+// error — but when present they must reach the finding verbatim.
+func TestExtractReadsOwnerAndDue(t *testing.T) {
+	ss := `<?xml version="1.0"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="10" uniqueCount="10"><si><t>control_id</t></si><si><t>implementation</t></si><si><t>evidence</t></si><si><t>assessor_finding</t></si><si><t>owner</t></si><si><t>due</t></si><si><t>ism-0043</t></si><si><t>Exercise the plan</t></si><si><t>Exercise report</t></si><si><t>Not Satisfied</t></si></sst>`
+	header := `<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c><c r="D1" t="s"><v>3</v></c><c r="E1" t="s"><v>4</v></c><c r="F1" t="s"><v>5</v></c></row>`
+	data := `<row r="2"><c r="A2" t="s"><v>6</v></c><c r="B2" t="s"><v>7</v></c><c r="C2" t="s"><v>8</v></c><c r="D2" t="s"><v>9</v></c><c r="E2" t="inlineStr"><is><t>jane.doe</t></is></c><c r="F2" t="inlineStr"><is><t>2027-03-31</t></is></c></row>`
+
+	rows, err := Extract(buildWorkbook(t, ss, header+data), "excel:remediation.xlsx")
+	if err != nil {
+		t.Fatalf("extract: %v", err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("rows = %d, want 1", len(rows))
+	}
+	if rows[0].Owner != "jane.doe" {
+		t.Errorf("owner = %q, want jane.doe", rows[0].Owner)
+	}
+	if rows[0].Due != "2027-03-31" {
+		t.Errorf("due = %q, want 2027-03-31", rows[0].Due)
+	}
+}
+
+// The same workbook without those columns still reads: remediation fields are
+// an addition, not a new requirement on the scaffold.
+func TestExtractWithoutOwnerAndDueIsFine(t *testing.T) {
+	ss, header := irapHeader()
+	rows, err := Extract(buildWorkbook(t, ss, header+rowOf(wbRefs, []string{
+		"ism-0009", "", "", "", "", "", "", "Satisfied", "",
+	})), "excel:IRAP-2026.xlsx")
+	if err != nil {
+		t.Fatalf("extract: %v", err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("rows = %d, want 1", len(rows))
+	}
+	if rows[0].Owner != "" || rows[0].Due != "" {
+		t.Errorf("owner/due = %q/%q, want empty", rows[0].Owner, rows[0].Due)
+	}
+}

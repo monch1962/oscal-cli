@@ -495,16 +495,26 @@ oscal-cli ssp --controls data/work/meridian-mutual-controls.json \
 {
   "system-security-plan": {
     "uuid": "8a8c1586-d2e7-4c67-a063-32f315002f5d",
-    "metadata": { "title": "Meridian Core Banking", "version": "1.1" },
+    "metadata": { "title": "Meridian Core Banking", "last-modified": "1970-01-01T00:00:00Z", "version": "1.1", "oscal-version": "1.2.3" },
     "import-profile": { "href": "#ISM_PROTECTED" },
+    "system-characteristics": {
+      "system-ids": [ { "id": "meridian-core" } ],
+      "system-name": "meridian-core",
+      "description": "System security plan for meridian-core.",
+      "system-information": { "information-types": [ { "uuid": "...", "title": "meridian-core information",
+        "description": "Information processed by meridian-core; not characterised by this toolchain." } ] },
+      "status": { "state": "under-development" },
+      "authorization-boundary": { "description": "System boundary for meridian-core; components are listed under system-implementation." }
+    },
     "system-implementation": {
-      "uuid": "15abfc8d-6848-430b-ac14-ba252e56dcf0",
-      "description": "System security plan for meridian-core."
+      "remarks": "System security plan for meridian-core.",
+      "components": [ { "uuid": "...", "type": "this-system", "title": "meridian-core",
+        "description": "System security plan for meridian-core.", "status": { "state": "under-development" } } ]
     },
     "control-implementation": {
       "description": "Implemented control requirements for meridian-core.",
       "implemented-requirements": [
-        { "control-id": "ism-0009", "description": "Supplementary security controls are identified for each system" }
+        { "uuid": "...", "control-id": "ism-0009", "remarks": "Supplementary security controls are identified for each system" }
       ]
     }
   }
@@ -562,17 +572,26 @@ stable per-subject identity stays the author's job. The emitted plan's
 `system-implementation` now carries:
 
 ```json
-"system-components": [
+"components": [
+  {
+    "uuid": "…", "type": "this-system", "title": "meridian",
+    "description": "System security plan for meridian.",
+    "status": { "state": "under-development" }
+  },
   {
     "uuid": "00000000-0000-4000-8000-000000000001",
-    "name": "core-banking-app",
+    "type": "component", "title": "core-banking-app",
+    "description": "core-banking-app",
+    "status": { "state": "under-development" },
     "props": [
       { "name": "terraform-address", "value": "aws:ecs:service/core-banking-app" }
     ]
   },
   {
     "uuid": "00000000-0000-4000-8000-000000000002",
-    "name": "core-banking-db",
+    "type": "component", "title": "core-banking-db",
+    "description": "core-banking-db",
+    "status": { "state": "under-development" },
     "props": [
       { "name": "terraform-address", "value": "aws:rds:db/core-banking-db-v2" }
     ]
@@ -580,9 +599,14 @@ stable per-subject identity stays the author's job. The emitted plan's
 ]
 ```
 
+The system itself is always the first component: OSCAL requires every
+implemented-requirement to name at least one `by-component`, and the toolchain
+knows the control list, not which asset carries which control, so each
+requirement is bound to the system rather than to a guess.
+
 Because `props` is `omitempty`, a value with no `@` produces a component with
-just `name` and `uuid`, byte-identical to a plan emitted before this feature —
-so adding components never breaks an existing, already-committed SSP. The same
+just `uuid`, `type`, `title` and `description` — so adding components never
+breaks an already-committed SSP. The same
 stable address is what `components` (below) keys on to keep the register in
 step with infrastructure-as-code, and what a later fully-automated adapter can
 pivot on.
@@ -985,30 +1009,41 @@ oscal-cli findings --controls data/work/meridian-mutual-controls.json \
 {
   "assessment-results": {
     "uuid": "e5829d16-8bef-46a6-aa60-4670c656e5da",
-    "metadata": { "title": "Assessment results", "version": "1" },
-    "note": "Records the assessor's recorded view of each control; it does not assert implementation or certification.",
+    "metadata": { "title": "Assessment results", "last-modified": "1970-01-01T00:00:00Z", "version": "1", "oscal-version": "1.2.3" },
+    "import-ap": { "href": "urn:oscal-cli:assessment-instrument" },
     "results": [
       {
         "uuid": "c0d72e5d-0f7b-42b2-87fc-00f281c67b85",
         "title": "Assessment results",
+        "description": "Assessment results recorded for meridian.",
+        "start": "1970-01-01T00:00:00Z",
+        "reviewed-controls": { "control-selections": [
+          { "include-controls": [ { "control-id": "ism-0009" }, { "control-id": "ism-0043" },
+                                  { "control-id": "ism-0141" } ] } ] },
+        "remarks": "Records the assessor's recorded view of each control; it does not assert implementation or certification. 1 control(s) in scope carried no assessor determination and therefore no finding.",
         "findings": [
           {
             "uuid": "e5f142cd-09b1-4824-8f5c-d7a8d84a7deb",
-            "control-id": "ism-0009",
-            "implementation": "Board confirms supplementary controls for each system's PII interfaces.",
-            "evidence": "Board minutes 2026-Q3",
-            "assessor-status": "Satisfied",
-            "assessor-finding": "Satisfied"
+            "title": "Finding for ism-0009",
+            "description": "Board confirms supplementary controls for each system's PII interfaces.",
+            "props": [
+              { "name": "evidence", "value": "Board minutes 2026-Q3" },
+              { "name": "assessor-status", "value": "Satisfied" }
+            ],
+            "target": { "type": "objective-id", "target-id": "ism-0009",
+                       "status": { "state": "satisfied" } }
           },
           {
             "uuid": "87221e15-4a00-416a-b322-758f261fc911",
-            "control-id": "ism-0043",
-            "implementation": "Incident response plan exercised; gap on cloud provider reporting timings.",
-            "evidence": "Exercise report, plan v3",
-            "assessor-status": "Not Satisfied",
-            "assessor-finding": "Not Satisfied"
-          },
-          { "uuid": "8a30735a-690e-40a3-b41e-16018edce166", "control-id": "ism-0141" }
+            "title": "Finding for ism-0043",
+            "description": "Incident response plan exercised; gap on cloud provider reporting timings.",
+            "props": [
+              { "name": "evidence", "value": "Exercise report, plan v3" },
+              { "name": "assessor-status", "value": "Not Satisfied" }
+            ],
+            "target": { "type": "objective-id", "target-id": "ism-0043",
+                       "status": { "state": "not-satisfied" } }
+          }
         ]
       }
     ]

@@ -50,26 +50,39 @@ as it actually appears:
     "uuid": "7a476211-007e-43fc-b203-4e56acc7c35d",
     "metadata": {
       "title": "Meridian Core Banking",
-      "version": "1.1"
+      "last-modified": "1970-01-01T00:00:00Z",
+      "version": "1.1",
+      "oscal-version": "1.2.3"
     },
     "import-profile": {
       "href": "#ISM_PROTECTED"
     },
+    "system-characteristics": {
+      "system-ids": [ { "id": "meridian-prod" } ],
+      "system-name": "Meridian Core Banking",
+      "description": "System security plan for meridian-prod.",
+      "system-information": { "information-types": [ { "uuid": "...", "title": "meridian-prod information",
+        "description": "Information processed by meridian-prod; not characterised by this toolchain." } ] },
+      "status": { "state": "under-development" },
+      "authorization-boundary": { "description": "System boundary for meridian-prod; components are listed under system-implementation." }
+    },
     "system-implementation": {
-      "uuid": "...",
-      "description": "System security plan for meridian-prod."
+      "remarks": "System security plan for meridian-prod.",
+      "components": [ { "uuid": "...", "type": "this-system", "title": "meridian-prod",
+        "description": "System security plan for meridian-prod.", "status": { "state": "under-development" } } ]
     },
     "control-implementation": {
       "description": "Implemented control requirements for meridian-prod.",
       "implemented-requirements": [
         {
+          "uuid": "...",
           "control-id": "ism-0009",
-          "description": "Supplementary security controls are identified for each system",
+          "remarks": "Supplementary security controls are identified for each system",
           "props": [
-            { "name": "au:classification", "value": "PROTECTED" },
-            { "name": "au:essential-eight", "value": "ML2" },
-            { "name": "au:sector", "value": "finance" },
-            { "name": "au:regulator", "value": "asd, apra" }
+            { "name": "classification", "ns": "https://github.com/monch1962/oscal-cli/ns/au", "value": "PROTECTED" },
+            { "name": "essential-eight", "ns": "https://github.com/monch1962/oscal-cli/ns/au", "value": "ML2" },
+            { "name": "sector", "ns": "https://github.com/monch1962/oscal-cli/ns/au", "value": "finance" },
+            { "name": "regulator", "ns": "https://github.com/monch1962/oscal-cli/ns/au", "value": "asd, apra" }
           ]
         }
       ]

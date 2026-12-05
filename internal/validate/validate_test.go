@@ -22,13 +22,23 @@ const validCatalog = `{
 const validSSP = `{
   "system-security-plan": {
     "uuid": "22222222-2222-4222-8222-222222222222",
-    "metadata": {"title": "Meridian Core Banking", "version": "1.1"},
+    "metadata": {"title": "Meridian Core Banking", "version": "1.1", "last-modified": "2026-11-01T00:00:00Z", "oscal-version": "1.2.3"},
     "import-profile": {"href": "#ISM_PROTECTED"},
-    "system-implementation": {"uuid": "33333333-3333-4333-8333-333333333333", "description": "x"},
+    "system-characteristics": {
+      "system-ids": [{"id": "meridian-prod"}],
+      "system-name": "Meridian Core Banking",
+      "description": "System security plan for meridian-prod.",
+      "system-information": {"information-types": [{"uuid": "44444444-4444-4444-8444-444444444444", "title": "t", "description": "d"}]},
+      "status": {"state": "under-development"},
+      "authorization-boundary": {"description": "The system boundary."}
+    },
+    "system-implementation": {
+      "components": [{"uuid": "33333333-3333-4333-8333-333333333333", "type": "this-system", "title": "meridian-prod", "description": "d", "status": {"state": "under-development"}}]
+    },
     "control-implementation": {
       "description": "Implemented control requirements for meridian-prod.",
       "implemented-requirements": [
-        {"control-id": "ism-1405", "description": "centralised event logging"}
+        {"uuid": "55555555-5555-4555-8555-555555555555", "control-id": "ism-1405", "remarks": "centralised event logging"}
       ]
     }
   }
@@ -320,7 +330,7 @@ func TestNonStringFieldValueFails(t *testing.T) {
 const validComponentDef = `{
   "component-definition": {
     "uuid": "55555555-5555-4555-8555-555555555555",
-    "metadata": {"title": "Cloud Services", "version": "0.1.0"},
+    "metadata": {"title": "Cloud Services", "version": "0.1.0", "last-modified": "2026-11-01T00:00:00Z", "oscal-version": "1.2.3"},
     "components": [
       {"uuid": "66666666-6666-4666-8666-666666666666", "type": "service", "title": "aws-kms"}
     ]
@@ -359,15 +369,29 @@ func TestCatalogStillRejectedUnlessKnownKind(t *testing.T) {
 const validAR = `{
   "assessment-results": {
     "uuid": "77777777-7777-4777-8777-777777777777",
-    "metadata": {"title": "Meridian Mutual", "version": "1"},
-    "note": "Records the assessor's recorded view.",
+    "metadata": {"title": "Meridian Mutual", "version": "1", "last-modified": "2026-11-01T00:00:00Z", "oscal-version": "1.2.3"},
+    "import-ap": {"href": "urn:oscal-cli:assessment-instrument"},
     "results": [
       {
         "uuid": "88888888-8888-4888-8888-888888888888",
         "title": "Assessment results",
+        "description": "Assessment results recorded for meridian.",
+        "start": "2026-11-01T00:00:00Z",
+        "reviewed-controls": {"control-selections": [{"include-controls": [{"control-id": "ism-0009"}, {"control-id": "ism-0043"}]}]},
+        "remarks": "Records the assessor's recorded view.",
         "findings": [
-          {"uuid": "99999999-9999-4999-8999-999999999999", "control-id": "ism-0009", "assessor-status": "Satisfied"},
-          {"control-id": "ism-0043", "assessor-status": "Not Satisfied"}
+          {
+            "uuid": "99999999-9999-4999-8999-999999999999",
+            "title": "Finding for ism-0009",
+            "description": "Assessor recorded Satisfied.",
+            "target": {"type": "objective-id", "target-id": "ism-0009", "status": {"state": "satisfied"}}
+          },
+          {
+            "uuid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "title": "Finding for ism-0043",
+            "description": "Assessor recorded Not Satisfied.",
+            "target": {"type": "objective-id", "target-id": "ism-0043", "status": {"state": "not-satisfied"}}
+          }
         ]
       }
     ]
@@ -384,24 +408,30 @@ func TestValidAssessmentResultsPasses(t *testing.T) {
 	}
 }
 
-func TestAssessmentResultsMissingControlIDFails(t *testing.T) {
+func TestAssessmentResultsFindingWithoutTargetFails(t *testing.T) {
 	doc := `{
       "assessment-results": {
         "uuid": "77777777-7777-4777-8777-777777777777",
         "metadata": {"title": "Meridian", "version": "1"},
-        "results": [{"uuid": "88888888-8888-4888-8888-888888888888", "findings": [{"assessor-status": "Satisfied"}]}]
+        "import-ap": {"href": "urn:oscal-cli:assessment-instrument"},
+        "results": [{
+          "uuid": "88888888-8888-4888-8888-888888888888",
+          "title": "R", "description": "D", "start": "2026-11-01T00:00:00Z",
+          "reviewed-controls": {"control-selections": [{"include-controls": [{"control-id": "ism-0009"}]}]},
+          "findings": [{"uuid": "99999999-9999-4999-8999-999999999999", "title": "T", "description": "D"}]
+        }]
       }
     }`
 	res := Validate([]byte(doc))
 	if res.OK {
-		t.Fatal("expected a finding missing control-id to fail")
+		t.Fatal("expected a finding with no target to fail")
 	}
 	for _, p := range res.Problems {
-		if strings.Contains(p, "control-id") {
+		if strings.Contains(p, ".target is missing") {
 			return
 		}
 	}
-	t.Errorf("expected control-id problem, got %v", res.Problems)
+	t.Errorf("expected a missing-target problem, got %v", res.Problems)
 }
 
 func TestAssessmentResultsEmptyResultsFails(t *testing.T) {
@@ -415,4 +445,83 @@ func TestAssessmentResultsEmptyResultsFails(t *testing.T) {
 		}
 	}
 	t.Errorf("expected empty-results problem, got %v", res.Problems)
+}
+
+// TestValidateAcceptsDocumentArray pins the framing component-def --dir emits
+// for a provider tree: one JSON array carrying one document per provider.
+// validate used to reject the container as "document is not valid JSON", so the
+// tool could not check a document it had just authored.
+func TestValidateAcceptsDocumentArray(t *testing.T) {
+	doc := func(uuid, comp string) string {
+		return `{"component-definition":{"uuid":"` + uuid + `","metadata":{"title":"t","version":"1","last-modified":"2026-11-01T00:00:00Z","oscal-version":"1.2.3"},` +
+			`"components":[{"uuid":"` + comp + `","title":"` + comp + `"}]}}`
+	}
+	arr := "[" + doc("d1", "aws-kms") + "," + doc("d2", "gcs") + "]"
+
+	res := Validate([]byte(arr))
+	if !res.OK {
+		t.Fatalf("valid document array reported problems: %v", res.Problems)
+	}
+	if res.Kind != "component-definition" {
+		t.Errorf("kind = %q, want component-definition", res.Kind)
+	}
+}
+
+// TestValidateArrayReportsPerDocumentProblems keeps the aggregate honest: one
+// bad document fails the array, and the problem says which one.
+func TestValidateArrayReportsPerDocumentProblems(t *testing.T) {
+	good := `{"component-definition":{"uuid":"d1","metadata":{"title":"t","version":"1","last-modified":"2026-11-01T00:00:00Z","oscal-version":"1.2.3"},"components":[{"uuid":"c1","title":"c1"}]}}`
+	bad := `{"component-definition":{"metadata":{"title":"t","version":"1"},"components":[{"uuid":"c2","title":"c2"}]}}`
+
+	res := Validate([]byte("[" + good + "," + bad + "]"))
+	if res.OK {
+		t.Fatal("array with one invalid document reported ok")
+	}
+	found := false
+	for _, p := range res.Problems {
+		if strings.Contains(p, "document[1]") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("problems do not name the offending document: %v", res.Problems)
+	}
+}
+
+// TestValidateEmptyArrayIsAnError keeps a framing mistake visible rather than
+// trivially conformant.
+func TestValidateEmptyArrayIsAnError(t *testing.T) {
+	if res := Validate([]byte("[]")); res.OK {
+		t.Error("empty document array reported ok")
+	}
+}
+
+// TestAuthoredTypesRequireFullMetadata pins the deliberate asymmetry: the
+// document types this toolchain writes must carry all four OSCAL metadata keys
+// (title, last-modified, version, oscal-version), while a catalog — an inbound
+// artifact — stays on the looser check so a hand-built fixture is not rejected
+// for a field the tool never authors.
+func TestAuthoredTypesRequireFullMetadata(t *testing.T) {
+	noStamp := `{"component-definition":{"uuid":"u","metadata":{"title":"t","version":"1"},` +
+		`"components":[{"uuid":"c","title":"c"}]}}`
+	res := Validate([]byte(noStamp))
+	if res.OK {
+		t.Fatal("a component-definition without last-modified/oscal-version passed")
+	}
+	for _, want := range []string{"component-definition.metadata.last-modified", "component-definition.metadata.oscal-version"} {
+		found := false
+		for _, p := range res.Problems {
+			if strings.Contains(p, want) {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("missing problem about %q in %v", want, res.Problems)
+		}
+	}
+
+	catalogNoStamp := `{"catalog":{"uuid":"u","metadata":{"title":"t","version":"1"},"controls":[{"id":"c","title":"t"}]}}`
+	if res := Validate([]byte(catalogNoStamp)); !res.OK {
+		t.Errorf("catalog without a stamp should still pass this structural check: %v", res.Problems)
+	}
 }

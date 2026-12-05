@@ -4,11 +4,44 @@
 
 `oscal-cli` reads and transforms ISM OSCAL catalogues and evaluates a Rego
 overlay policy. It is a **demonstration-grade reference tool**, not a network
-service and not a production compliance system. The threat surface is therefore
+service and not a production compliance system. The one exception is the
+`serve` verb (below). The threat surface is therefore
 small: its inputs (catalog JSON, policy files) and the trust you place in its
 output.
 
+## The `serve` verb
+
+`oscal-cli serve` exposes every verb over HTTP. It binds to the loopback
+interface by default. Binding it beyond loopback (`-addr 0.0.0.0:...`) **requires
+`--token`** and refuses to start without one: beyond loopback, the bearer token
+is the only access control the API has (there are no user accounts), and a
+missing one is a configuration error rather than a warning. The token is compared
+in constant time. With a token set, loopback requests need it too.
+
+The API is still not a hardened service: there is one shared token, no per-client
+identity, no audit log and no rate limit beyond the concurrency cap. Treat it as
+an interface for a trusted pipeline on a trusted network.
+
+Loopback is not the same as unreachable: any page the user visits can issue a
+cross-origin `GET` without a preflight, and a hostile DNS name can rebind to
+`127.0.0.1`. The server therefore refuses any request carrying an `Origin`
+header (no browser client is expected), and — while bound to loopback — any
+request whose `Host` is not a loopback name or address. Reads are bounded by a
+header timeout and a whole-request timeout, an idle keep-alive is closed after a
+minute, and at most 8 requests run at once; beyond that it answers `503` with
+`Retry-After` instead of queueing another 64 MB body.
+
 ## What we take seriously here
+
+- **Cached baselines.** A downloaded artifact is stored with a `sha256` digest
+  beside it, and a cached copy is only reused when the file still matches. This
+  is integrity at rest: it proves the cache holds the bytes that were
+  downloaded, not that the mirror served the right thing. A mismatch is an error,
+  not a silent refetch — a baseline that changed under the cache is worth seeing.
+
+- **Error bodies.** A 5xx response carries a stable message and the detail goes
+  to the server's stderr; a 4xx quotes the caller's own error. Internal paths,
+  cache locations and upstream URLs are not reflected to a client.
 
 - **Input parsing.** A catalog or policy is untrusted input. A hang, crash, or
   unbounded resource use when parsing a malformed catalogue or policy is a

@@ -25,6 +25,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/monch1962/oscal-cli/internal/oscal"
 )
 
 var (
@@ -40,10 +42,14 @@ func declaredFlags(src, funcName string) []string {
 		return nil
 	}
 	body := src[i:]
-	// Stop at the first fs.Parse (the wiring tail) — flags after that line
-	// aren't declarations.
-	stop := strings.Index(body, "fs.Parse")
-	if stop >= 0 {
+	// Bound to this function first: a top-level closing brace sits at column 0,
+	// so "\n}\n" ends the body. Without this, a verb that parses no flags
+	// (version, help) would inherit the next function's declarations.
+	if end := strings.Index(body, "\n}\n"); end >= 0 {
+		body = body[:end]
+	}
+	// Then stop at the wiring tail: flags after fs.Parse aren't declarations.
+	if stop := strings.Index(body, "fs.Parse"); stop >= 0 {
 		body = body[:stop]
 	}
 	m := reFlagDecl.FindAllStringSubmatch(body, -1)
@@ -202,5 +208,175 @@ func TestInstanceAssessmentPackKeepsItsBoundary(t *testing.T) {
 		if !strings.Contains(text, "asserts that any live system") {
 			t.Errorf("instance-assessment-pack %s has lost the no-certification sentence", rel)
 		}
+	}
+}
+
+// TestDocsShowTheEmittedShapes catches the drift that no flag check can see: a
+// document snippet that shows a shape the tool no longer emits. Each rule below
+// is a shape the tool used to produce and stopped producing, or a name OSCAL
+// rejects, so a snippet carrying one teaches a reader something false.
+//
+// docs/plans is exempt: a plan is a historical record of a decision, and
+// rewriting it to match the outcome would destroy the record. Live docs —
+// README, the packs, the demo walkthrough — are not exempt.
+func TestDocsShowTheEmittedShapes(t *testing.T) {
+	prefixes := strings.Join(oscal.OwnedPrefixes(), "|")
+	rules := []struct {
+		name string
+		re   *regexp.Regexp
+		why  string
+	}{
+		{
+			name: "prefixed prop name",
+			re:   regexp.MustCompile(`"name"\s*:\s*"(` + prefixes + `):`),
+			why:  "OSCAL prop names are tokens; the prefix belongs in ns",
+		},
+		{
+			name: "retired system-components key",
+			re:   regexp.MustCompile(`"system-components"\s*:`),
+			why:  "the SSP emits system-implementation.components",
+		},
+		{
+			name: "flat assessment field",
+			re:   regexp.MustCompile(`"(assessor-status|assessor-finding|implementation|evidence)"\s*:`),
+			why:  "a finding carries these as props, not as fields",
+		},
+		{
+			name: "non-model note field",
+			re:   regexp.MustCompile(`"note"\s*:`),
+			why:  "the honesty note lives in the result's remarks",
+		},
+	}
+
+	files := docFiles(t)
+
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, line := range strings.Split(string(b), "\n") {
+			for _, rule := range rules {
+				if rule.re.MatchString(line) {
+					t.Errorf("%s:%d shows a %s (%s)\n    %s", f, i+1, rule.name, rule.why, strings.TrimSpace(line))
+				}
+			}
+		}
+	}
+}
+
+// TestSspExamplesPassAProfile pins the one command-line contract that changed
+// in a way a reader would trip over: ssp refuses to emit without a baseline
+// import, so an example that omits --profile is a command that now fails.
+func TestSspExamplesPassAProfile(t *testing.T) {
+	for _, f := range docFiles(t) {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(string(b), "\n")
+		for i, line := range lines {
+			// Prose mentions the verb by name; only a line that also passes
+			// --controls is an invocation a reader could run.
+			if !strings.Contains(line, "oscal-cli ssp") || !strings.Contains(line, "--controls") {
+				continue
+			}
+			// The command may wrap: join it with the continuation lines that follow.
+			joined := line
+			for j := i + 1; j < len(lines) && j <= i+4 && strings.HasSuffix(strings.TrimSpace(lines[j-1]), "\\"); j++ {
+				joined += " " + strings.TrimSpace(lines[j])
+			}
+			if !strings.Contains(joined, "--profile") {
+				t.Errorf("%s:%d runs ssp without --profile, which now fails:\n    %s", f, i+1, strings.TrimSpace(joined))
+			}
+		}
+	}
+}
+
+// docFiles lists the live documentation from the repo root. Go test binaries run
+// in the package directory, so a bare glob silently matches nothing — which is
+// how a drift test can pass while checking no files at all.
+func docFiles(t *testing.T) []string {
+	t.Helper()
+	var files []string
+	for _, pattern := range []string{"README.md", "docs/*/*.md", "demo/*.md"} {
+		matches, err := filepath.Glob(filepath.Join(root, pattern))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range matches {
+			if strings.Contains(m, string(filepath.Separator)+"docs"+string(filepath.Separator)+"plans"+string(filepath.Separator)) {
+				continue
+			}
+			files = append(files, m)
+		}
+	}
+	if len(files) == 0 {
+		t.Fatal("no documentation found; the guard would pass without checking anything")
+	}
+	return files
+}
+
+// A documented command that writes a .json file must say --format json: ssp and
+// the text-first verbs otherwise write a human summary into a file with a JSON
+// name, and the next documented step dies parsing it. That is not hypothetical —
+// the staleness example did exactly this.
+func TestDocCommandsThatWriteJSONPassAFormat(t *testing.T) {
+	reRedirect := regexp.MustCompile(`>\s*"?([^\s"]+\.json)"?`)
+	// Verbs whose default output is already JSON; anything else that writes a
+	// .json file must say so.
+	jsonDefault := map[string]bool{"findings": true, "plan": true, "component-def": true, "ssp": true}
+	reVerb := regexp.MustCompile(`oscal-cli\s+([\w-]+)`)
+	for _, f := range docFiles(t) {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(string(b), "\n")
+		inFence := false
+		var cmd []string
+		var cmdLine int
+		flush := func() {
+			if len(cmd) == 0 {
+				return
+			}
+			joined := strings.Join(cmd, " ")
+			if strings.Contains(joined, "oscal-cli") && reRedirect.MatchString(joined) {
+				saysJSON := strings.Contains(joined, "--format json") || strings.Contains(joined, "--format=json")
+				verb := ""
+				if m := reVerb.FindStringSubmatch(joined); m != nil {
+					verb = m[1]
+				}
+				if !saysJSON && !jsonDefault[verb] {
+					t.Errorf("%s:%d writes JSON without --format json:\n    %s", f, cmdLine, joined)
+				}
+			}
+			cmd = nil
+		}
+		for i, line := range lines {
+			trimmed := strings.TrimSpace(line)
+			if strings.HasPrefix(trimmed, "```") {
+				flush()
+				inFence = !inFence
+				continue
+			}
+			if !inFence {
+				continue
+			}
+			// A command starts at a prompt or an oscal-cli invocation and
+			// continues while the previous line ends with a backslash.
+			if len(cmd) == 0 {
+				if strings.Contains(trimmed, "oscal-cli") {
+					cmd = []string{strings.TrimPrefix(trimmed, "$ ")}
+					cmdLine = i + 1
+				}
+				continue
+			}
+			cmd = append(cmd, trimmed)
+			if !strings.HasSuffix(strings.TrimSpace(lines[i-1]), "\\") {
+				flush()
+			}
+		}
+		flush()
 	}
 }

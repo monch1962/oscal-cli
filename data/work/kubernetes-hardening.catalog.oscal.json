@@ -3,78 +3,52 @@
     "uuid": "bdaecd0a-52ec-47fb-b783-568585be4495",
     "metadata": {
       "title": "Kubernetes Hardening Controls",
-      "version": "0.1.0"
+      "version": "0.1.0",
+      "last-modified": "1970-01-01T00:00:00Z",
+      "oscal-version": "1.2.3"
     },
     "controls": [
       {
         "id": "cis-1.2.10",
         "title": "Ensure that the --enable-admission-plugins parameter is set to a value that does not include AlwaysAdmit",
-        "props": [
+        "parts": [
           {
-            "name": "source",
-            "value": "CIS Kubernetes Benchmark v2.0"
-          },
-          {
-            "name": "source-id",
-            "value": "1.2.10"
-          },
-          {
-            "name": "domain",
-            "value": "Admission Controller"
+            "id": "cis-1.2.10-statement",
+            "name": "statement",
+            "prose": "Ensure that the --enable-admission-plugins parameter is set to a value that does not include AlwaysAdmit"
           }
         ]
       },
       {
         "id": "cis-1.2.18",
         "title": "Ensure that the --insecure-port parameter is not set",
-        "props": [
+        "parts": [
           {
-            "name": "source",
-            "value": "CIS Kubernetes Benchmark v2.0"
-          },
-          {
-            "name": "source-id",
-            "value": "1.2.18"
-          },
-          {
-            "name": "domain",
-            "value": "Admission Controller"
+            "id": "cis-1.2.18-statement",
+            "name": "statement",
+            "prose": "Ensure that the --insecure-port parameter is not set"
           }
         ]
       },
       {
         "id": "cis-5.4.1",
         "title": "Prefer using Secrets as files over Secrets as environment variables",
-        "props": [
+        "parts": [
           {
-            "name": "source",
-            "value": "CIS Kubernetes Benchmark v2.0"
-          },
-          {
-            "name": "source-id",
-            "value": "5.4.1"
-          },
-          {
-            "name": "domain",
-            "value": "Secrets"
+            "id": "cis-5.4.1-statement",
+            "name": "statement",
+            "prose": "Prefer using Secrets as files over Secrets as environment variables"
           }
         ]
       },
       {
         "id": "sh-admission-001",
         "title": "Lightweight directory access protocol for admission rule review",
-        "props": [
+        "parts": [
           {
-            "name": "source",
-            "value": "NSA/CISA Kubernetes Hardening Guidance v1.2"
-          },
-          {
-            "name": "source-id",
-            "value": "sh-admission-001"
-          },
-          {
-            "name": "domain",
-            "value": "Admission Controller"
+            "id": "sh-admission-001-statement",
+            "name": "statement",
+            "prose": "Lightweight directory access protocol for admission rule review"
           }
         ]
       }

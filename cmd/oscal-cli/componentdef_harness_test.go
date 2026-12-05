@@ -22,9 +22,9 @@ func writeMount(t *testing.T, root, rel, body string) {
 
 func TestComponentDefDirEmitsProviderDocs(t *testing.T) {
 	root := t.TempDir()
-	writeMount(t, root, "aws/aws-kms.json", `{"name":"aws-kms","type":"service","capability":"key-management","controls":["ism-1405"]}`)
-	writeMount(t, root, "aws/aws-s3.json", `{"name":"aws-s3","type":"service","capability":"object-storage","controls":["ism-1984"]}`)
-	writeMount(t, root, "gcp/gcs.json", `{"name":"gcs","type":"service","capability":"object-storage","controls":["ism-1984"]}`)
+	writeMount(t, root, "aws/aws-kms.json", `{"name":"aws-kms","type":"service","capability":"key-management","controls":["ism-1405"],"source":"https://example.gov/ism-catalog.json"}`)
+	writeMount(t, root, "aws/aws-s3.json", `{"name":"aws-s3","type":"service","capability":"object-storage","controls":["ism-1984"],"source":"https://example.gov/ism-catalog.json"}`)
+	writeMount(t, root, "gcp/gcs.json", `{"name":"gcs","type":"service","capability":"object-storage","controls":["ism-1984"],"source":"https://example.gov/ism-catalog.json"}`)
 
 	so, se, code := run(t, []string{"component-def", "--dir", root, "--provider", "aws", "--format", "json"}, "")
 	if code != 0 {
@@ -45,17 +45,25 @@ func TestComponentDefDirEmitsProviderDocs(t *testing.T) {
 	}
 }
 
-func TestComponentDefDirWithoutProviderEmitsJSONL(t *testing.T) {
+func TestComponentDefDirWithoutProviderEmitsEveryProvider(t *testing.T) {
 	root := t.TempDir()
-	writeMount(t, root, "aws/aws-kms.json", `{"name":"aws-kms","type":"service","controls":["ism-1405"]}`)
-	writeMount(t, root, "gcp/gcs.json", `{"name":"gcs","type":"service","controls":["ism-1984"]}`)
+	writeMount(t, root, "aws/aws-kms.json", `{"name":"aws-kms","type":"service","controls":["ism-1405"],"source":"https://example.gov/ism-catalog.json"}`)
+	writeMount(t, root, "gcp/gcs.json", `{"name":"gcs","type":"service","controls":["ism-1984"],"source":"https://example.gov/ism-catalog.json"}`)
 
 	so, se, code := run(t, []string{"component-def", "--dir", root, "--format", "json"}, "")
 	if code != 0 {
 		t.Fatalf("component-def exit = %d, want 0: %s", code, se)
 	}
-	if !strings.Contains(so, `"provider": "aws"`) || !strings.Contains(so, `"provider": "gcp"`) {
-		t.Errorf("expected one record per provider (aws and gcp), got: %s", so[:400])
+	// The default framing is one array document, so a consumer can unmarshal it
+	// (the streaming form is --format jsonl, tested separately).
+	var docs []struct {
+		Provider string `json:"provider"`
+	}
+	if err := json.Unmarshal([]byte(so), &docs); err != nil {
+		t.Fatalf("expected one JSON array of provider records: %v\n%s", err, so)
+	}
+	if len(docs) != 2 {
+		t.Fatalf("provider records = %d, want 2 (aws + gcp): %s", len(docs), so)
 	}
 }
 
@@ -70,7 +78,7 @@ func TestComponentDefDirAndManifestMutuallyExclusive(t *testing.T) {
 
 func TestComponentDefManifestEmit(t *testing.T) {
 	out, se, code := run(t, []string{"component-def", "--manifest", "-", "--format", "json"},
-		`[{"name":"aws-kms","type":"service","capability":"key-management","controls":["ism-1405"]}]`)
+		`[{"name":"aws-kms","type":"service","capability":"key-management","controls":["ism-1405"],"source":"https://example.gov/ism-catalog.json"}]`)
 	if code != 0 {
 		t.Fatalf("component-def --manifest exit = %d, want 0: %s", code, se)
 	}
@@ -82,8 +90,8 @@ func TestComponentDefManifestEmit(t *testing.T) {
 func TestSSPComponentDefIngestSeedsSystemComponents(t *testing.T) {
 	// component-def --manifest | ssp --controls ... --component-def - composes
 	// the plan's system-components from the definition's components.
-	manifest := `[{"name":"aws-kms","type":"service","capability":"key-management","controls":["ism-1405"]},
-{"name":"aws-s3","type":"service","capability":"object-storage","controls":["ism-1984"]}]`
+	manifest := `[{"name":"aws-kms","type":"service","capability":"key-management","controls":["ism-1405"],"source":"https://example.gov/ism-catalog.json"},
+{"name":"aws-s3","type":"service","capability":"object-storage","controls":["ism-1984"],"source":"https://example.gov/ism-catalog.json"}]`
 	cdOut, cdErr, code := run(t, []string{"component-def", "--manifest", "-", "--format", "json"}, manifest)
 	if code != 0 {
 		t.Fatalf("component-def exit = %d, want 0: %s", code, cdErr)
@@ -105,24 +113,27 @@ func TestSSPComponentDefIngestSeedsSystemComponents(t *testing.T) {
 			SystemImplementation struct {
 				Components []struct {
 					UUID  string `json:"uuid"`
-					Name  string `json:"name"`
+					Title string `json:"title"`
 					Props []struct {
 						Name  string `json:"name"`
 						Value string `json:"value"`
 					} `json:"props,omitempty"`
-				} `json:"system-components"`
+				} `json:"components"`
 			} `json:"system-implementation"`
 		} `json:"system-security-plan"`
 	}
 	if err := json.Unmarshal([]byte(sspOut), &doc); err != nil {
 		t.Fatalf("ssp json not valid: %v\n%s", err, sspOut)
 	}
+	// The system itself is always a component (OSCAL requires one per
+	// implemented-requirement), then the definition's components.
 	got := doc.SystemSecurityPlan.SystemImplementation.Components
-	if len(got) != 2 {
-		t.Fatalf("system-components len = %d, want 2", len(got))
+	if len(got) != 3 {
+		t.Fatalf("components len = %d, want 3 (system + two from the definition)", len(got))
 	}
-	if got[0].Name != "aws-kms" || got[0].UUID == "" {
-		t.Errorf("component[0] = name %q uuid %q, want aws-kms with a uuid", got[0].Name, got[0].UUID)
+	got = got[1:]
+	if got[0].Title != "aws-kms" || got[0].UUID == "" {
+		t.Errorf("component[0] = title %q uuid %q, want aws-kms with a uuid", got[0].Title, got[0].UUID)
 	}
 	// capability provenance rides as a prop so it stays visible on the component.
 	hasCap := false
@@ -137,8 +148,8 @@ func TestSSPComponentDefIngestSeedsSystemComponents(t *testing.T) {
 }
 
 func TestSSPComponentDefSupportsCapabilityFilter(t *testing.T) {
-	manifest := `[{"name":"aws-kms","type":"service","capability":"key-management","controls":["ism-1405"]},
-{"name":"aws-s3","type":"service","capability":"object-storage","controls":["ism-1984"]}]`
+	manifest := `[{"name":"aws-kms","type":"service","capability":"key-management","controls":["ism-1405"],"source":"https://example.gov/ism-catalog.json"},
+{"name":"aws-s3","type":"service","capability":"object-storage","controls":["ism-1984"],"source":"https://example.gov/ism-catalog.json"}]`
 	cdOut, _, code := run(t, []string{"component-def", "--manifest", "-", "--format", "json"}, manifest)
 	if code != 0 {
 		t.Fatalf("component-def exit = %d, want 0", code)
@@ -147,6 +158,7 @@ func TestSSPComponentDefSupportsCapabilityFilter(t *testing.T) {
 		"ssp",
 		"--controls", fixture("testdata/controls-protected.json"),
 		"--system", "core-banking",
+		"--profile", "#ISM_PROTECTED",
 		"--component-def", "-",
 		"--capability", "key-management",
 		"--format", "json",
@@ -268,5 +280,260 @@ func TestSSPComponentDefAndComponentsMutuallyExclusive(t *testing.T) {
 	}, `{"component-definition":{"metadata":{"title":"C","version":"1"},"components":[]}}`)
 	if code == 0 {
 		t.Fatalf("expected non-zero exit for --components + --component-def, got 0: %s", out)
+	}
+}
+
+// TestComponentDefDirJSONIsOneDocument pins the meaning of --format json: one
+// document. --dir without --provider used to concatenate one pretty-printed
+// object per provider, which json.Unmarshal rejects ("invalid character '{'
+// after top-level value"), so no consumer — including this repo's own
+// documented pipeline — could read the output.
+func TestComponentDefDirJSONIsOneDocument(t *testing.T) {
+	root := t.TempDir()
+	writeMount(t, root, "aws/aws-kms.json", `{"name":"aws-kms","type":"service","controls":["ism-1405"],"source":"https://example.gov/ism-catalog.json"}`)
+	writeMount(t, root, "gcp/gcs.json", `{"name":"gcs","type":"service","controls":["ism-1984"],"source":"https://example.gov/ism-catalog.json"}`)
+
+	so, se, code := run(t, []string{"component-def", "--dir", root}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0: %s", code, se)
+	}
+	var docs []struct {
+		Provider string `json:"provider"`
+	}
+	if err := json.Unmarshal([]byte(so), &docs); err != nil {
+		t.Fatalf("--dir output is not a single JSON document: %v\n%s", err, so)
+	}
+	if len(docs) != 2 || docs[0].Provider != "aws" || docs[1].Provider != "gcp" {
+		t.Errorf("docs = %+v, want aws then gcp", docs)
+	}
+}
+
+// TestComponentDefDirJSONLStreamsPerProvider keeps the streaming framing
+// available under its own name, so a caller who wants a record per line does
+// not have to ask for "json" and parse carefully.
+func TestComponentDefDirJSONLStreamsPerProvider(t *testing.T) {
+	root := t.TempDir()
+	writeMount(t, root, "aws/aws-kms.json", `{"name":"aws-kms","type":"service"}`)
+	writeMount(t, root, "gcp/gcs.json", `{"name":"gcs","type":"service"}`)
+
+	so, se, code := run(t, []string{"component-def", "--dir", root, "--format", "jsonl"}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0: %s", code, se)
+	}
+	lines := strings.Split(strings.TrimRight(so, "\n"), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("jsonl lines = %d, want 2:\n%s", len(lines), so)
+	}
+	for i, line := range lines {
+		var doc map[string]any
+		if err := json.Unmarshal([]byte(line), &doc); err != nil {
+			t.Errorf("line %d is not JSON: %v (%q)", i+1, err, line)
+		}
+	}
+}
+
+// TestComponentDefDirTextIsText pins the other half of the same bug: --dir
+// ignored --format entirely and printed JSON even when text was requested.
+func TestComponentDefDirTextIsText(t *testing.T) {
+	root := t.TempDir()
+	writeMount(t, root, "gcp/gcs.json", `{"name":"gcs","type":"service"}`)
+
+	so, se, code := run(t, []string{"component-def", "--dir", root, "--format", "text"}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0: %s", code, se)
+	}
+	if !strings.Contains(so, "component gcs") {
+		t.Errorf("text output missing the component line:\n%s", so)
+	}
+	if strings.HasPrefix(strings.TrimSpace(so), "{") {
+		t.Errorf("text format returned JSON:\n%s", so)
+	}
+}
+
+// TestComponentDefArrayIsAcceptedByItsConsumers closes the documented pipeline:
+// component-def --dir emits an array, and assess / ssp must read it. The array
+// is built from two authored documents here because a tree manifest carries no
+// control-implementations to harvest — that gap is separate from framing.
+func TestComponentDefArrayIsAcceptedByItsConsumers(t *testing.T) {
+	doc := func(uuid, comp, ctrl string) string {
+		return `{"component-definition":{"uuid":"` + uuid + `","metadata":{"title":"t","version":"1"},` +
+			`"components":[{"uuid":"` + comp + `","title":"` + comp + `","control-implementations":[{` +
+			`"uuid":"ci-` + comp + `","source":"#src","implemented-requirements":[{` +
+			`"uuid":"r-` + comp + `","control-id":"` + ctrl + `","description":"d"}]}]}]}}`
+	}
+	arr := "[" + doc("d-aws", "aws-kms", "cis-1.1") + "," + doc("d-gcp", "gcs", "cis-5.4") + "]"
+
+	so, se, code := run(t, []string{"assess", "--component-def", "-", "--format", "json"}, arr)
+	if code != 0 {
+		t.Fatalf("assess exit = %d, want 0: %s", code, se)
+	}
+	var payload struct {
+		Rows []struct {
+			Domain string `json:"Domain"`
+		} `json:"rows"`
+	}
+	if err := json.Unmarshal([]byte(so), &payload); err != nil {
+		t.Fatalf("assess json not parseable: %v\n%s", err, so)
+	}
+	if len(payload.Rows) != 2 {
+		t.Errorf("assess rows = %d, want 2 (one per document)", len(payload.Rows))
+	}
+
+	sspOut, sspErr, code := run(t, []string{
+		"ssp", "--controls", fixture("testdata/controls-protected.json"),
+		"--system", "s", "--profile", "#ISM_PROTECTED", "--component-def", "-", "--format", "json",
+	}, arr)
+	if code != 0 {
+		t.Fatalf("ssp exit = %d, want 0: %s", code, sspErr)
+	}
+	var sspDoc struct {
+		SystemSecurityPlan struct {
+			SystemImplementation struct {
+				Components []struct {
+					Name string `json:"name"`
+				} `json:"components"`
+			} `json:"system-implementation"`
+		} `json:"system-security-plan"`
+	}
+	if err := json.Unmarshal([]byte(sspOut), &sspDoc); err != nil {
+		t.Fatalf("ssp json not parseable: %v", err)
+	}
+	if got := len(sspDoc.SystemSecurityPlan.SystemImplementation.Components); got != 3 {
+		t.Errorf("ssp components = %d, want 3 (the system plus one per document)", got)
+	}
+}
+
+// TestComponentDefDirPipesIntoAssess closes the pipeline the README documents.
+// The tree is source-bearing, so the authored document carries OSCAL
+// control-implementations and assess harvests one row per supported control
+// instead of an empty workbook (the manifest's controls used to be copied onto
+// the component as a non-OSCAL `controls` field that assess cannot read).
+func TestComponentDefDirPipesIntoAssess(t *testing.T) {
+	root := t.TempDir()
+	writeMount(t, root, "aws/aws-kms.json",
+		`{"name":"aws-kms","type":"service","controls":["ism-1405"],"source":"https://example.gov/ism-catalog.json"}`)
+
+	cdOut, cdErr, code := run(t, []string{"component-def", "--dir", root, "--provider", "aws"}, "")
+	if code != 0 {
+		t.Fatalf("component-def exit = %d, want 0: %s", code, cdErr)
+	}
+	so, se, code := run(t, []string{"assess", "--component-def", "-", "--format", "json"}, cdOut)
+	if code != 0 {
+		t.Fatalf("assess exit = %d, want 0: %s", code, se)
+	}
+	var payload struct {
+		Rows []struct {
+			Domain    string `json:"Domain"`
+			ControlID string `json:"ControlID"`
+			Source    string `json:"Source"`
+		} `json:"rows"`
+	}
+	if err := json.Unmarshal([]byte(so), &payload); err != nil {
+		t.Fatalf("assess json not parseable: %v\n%s", err, so)
+	}
+	if len(payload.Rows) != 1 {
+		t.Fatalf("harvested rows = %d, want 1:\n%s", len(payload.Rows), so)
+	}
+	if payload.Rows[0].ControlID != "ism-1405" {
+		t.Errorf("harvested control = %q, want ism-1405", payload.Rows[0].ControlID)
+	}
+	if payload.Rows[0].Domain != "aws-kms" {
+		t.Errorf("harvested domain = %q, want aws-kms", payload.Rows[0].Domain)
+	}
+}
+
+// TestComponentDefSourceFlagFillsMissingPerFileSource keeps the common case one
+// flag: a tree of ISM services shares one control source, so --source supplies
+// the URI for every file that omits its own.
+func TestComponentDefSourceFlagFillsMissingPerFileSource(t *testing.T) {
+	root := t.TempDir()
+	writeMount(t, root, "aws/aws-kms.json", `{"name":"aws-kms","type":"service","controls":["ism-1405"]}`)
+
+	so, se, code := run(t, []string{
+		"component-def", "--dir", root, "--provider", "aws",
+		"--source", "https://example.gov/ism-catalog.json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0: %s", code, se)
+	}
+	var doc struct {
+		ComponentDefinition struct {
+			Components []struct {
+				ControlImps []struct {
+					Source string `json:"source"`
+				} `json:"control-implementations"`
+			} `json:"components"`
+		} `json:"component-definition"`
+	}
+	if err := json.Unmarshal([]byte(so), &doc); err != nil {
+		t.Fatalf("component-def json not parseable: %v", err)
+	}
+	cis := doc.ComponentDefinition.Components[0].ControlImps
+	if len(cis) != 1 || cis[0].Source != "https://example.gov/ism-catalog.json" {
+		t.Errorf("control-implementations = %+v, want one with the --source URI", cis)
+	}
+}
+
+// TestComponentDefMissingSourceIsAnError pins the provenance boundary: OSCAL
+// requires control-implementation.source and the tool has no basis to invent
+// one, so a tree of controls with no source fails loudly instead of emitting a
+// document with an empty href.
+func TestComponentDefMissingSourceIsAnError(t *testing.T) {
+	root := t.TempDir()
+	writeMount(t, root, "aws/aws-kms.json", `{"name":"aws-kms","type":"service","controls":["ism-1405"]}`)
+
+	_, se, code := run(t, []string{"component-def", "--dir", root}, "")
+	if code == 0 {
+		t.Fatal("expected a non-zero exit for controls without a source")
+	}
+	if !strings.Contains(se, "source") {
+		t.Errorf("error does not point at the missing source:\n%s", se)
+	}
+}
+
+// TestComponentDefDirPipesIntoValidate closes the authoring loop for a whole
+// tree: validate checks every document in the array --dir emits, so the
+// multi-provider emission can be gated in CI without splitting it per provider.
+func TestComponentDefDirPipesIntoValidate(t *testing.T) {
+	root := t.TempDir()
+	writeMount(t, root, "aws/aws-kms.json",
+		`{"name":"aws-kms","type":"service","controls":["ism-1405"],"source":"https://example.gov/ism-catalog.json"}`)
+	writeMount(t, root, "gcp/gcs.json",
+		`{"name":"gcs","type":"service","controls":["ism-1984"],"source":"https://example.gov/ism-catalog.json"}`)
+
+	so, se, code := run(t, []string{"component-def", "--dir", root}, "")
+	if code != 0 {
+		t.Fatalf("component-def exit = %d, want 0: %s", code, se)
+	}
+	out, errOut, code := run(t, []string{"validate", "--file", "-"}, so)
+	if code != 0 {
+		t.Fatalf("validate exit = %d, want 0: %s", code, errOut)
+	}
+	if !strings.Contains(out, "conformant component-definition") {
+		t.Errorf("validate output missing the conformance line:\n%s", out)
+	}
+}
+
+// TestAssessTextOmitsEmptySourceID keeps the text view readable for an authored
+// document: a flat manifest lists control ids without benchmark numbering, so
+// there is no source-id to show and "[domain] id () — ..." reads as a bug.
+func TestAssessTextOmitsEmptySourceID(t *testing.T) {
+	root := t.TempDir()
+	writeMount(t, root, "aws/aws-kms.json",
+		`{"name":"aws-kms","type":"service","controls":["ism-1405"],"source":"https://example.gov/ism-catalog.json"}`)
+
+	cdOut, cdErr, code := run(t, []string{"component-def", "--dir", root, "--provider", "aws"}, "")
+	if code != 0 {
+		t.Fatalf("component-def exit = %d, want 0: %s", code, cdErr)
+	}
+	so, se, code := run(t, []string{"assess", "--component-def", "-", "--format", "text"}, cdOut)
+	if code != 0 {
+		t.Fatalf("assess exit = %d, want 0: %s", code, se)
+	}
+	if strings.Contains(so, "()") {
+		t.Errorf("assess text emits empty parentheses:\n%s", so)
+	}
+	if !strings.Contains(so, "[aws-kms] ism-1405") {
+		t.Errorf("assess text missing the control line:\n%s", so)
 	}
 }

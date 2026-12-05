@@ -2,6 +2,12 @@
 
 **Status: SPEC — not implemented. Held for approval.**
 **Date:** 2026-12-03
+**Note (2026-12-04):** the snippets below predate the assessment-results model
+reshape. The shipped shape is the one in `docs/assessor-pack/08` — findings carry
+`implementation`/`evidence`/`assessor-status` as props, the state lives in
+`target.status`, and the honesty note is the result's `remarks`. Read the
+`control-id`/`assessor-status` fields below as the workbook record, not the wire
+document.
 **Decision point owner:** the repo maintainer.
 
 ## The problem this closes

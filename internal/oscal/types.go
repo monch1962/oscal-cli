@@ -26,14 +26,15 @@ type Metadata struct {
 type Control struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
-	Props []Prop `json:"props"`
+	Props []Prop `json:"props,omitempty"`
 	Parts []Part `json:"parts,omitempty"`
 }
 
 // Part is a control sub-section; `name == \"statement\"` holds the prose.
 type Part struct {
+	ID    string `json:"id,omitempty"`
 	Name  string `json:"name"`
-	Prose string `json:"prose"`
+	Prose string `json:"prose,omitempty"`
 }
 
 // Prop is a name/value attribute (with optional ns) carrying AU-specific tags.
@@ -65,19 +66,19 @@ func (c Control) PropsValues(name string) []string {
 	return out
 }
 
-// Profile is an OSCAL profile that imports a baseline and selects controls.
-type Profile struct {
-	Profile ProfileField `json:"profile"`
+// PropValue returns the value of the first prop with the given name. Props are
+// compared by their internal name ("au:classification"), which is what the
+// boundary conversion canonicalises both wire forms to.
+func PropValue(props []Prop, name string) string {
+	for _, p := range props {
+		if p.Name == name {
+			return p.Value
+		}
+	}
+	return ""
 }
 
-// ProfileField holds the imports (which baseline + include selector).
-type ProfileField struct {
-	UUID    string   `json:"uuid"`
-	Imports []Import `json:"imports"`
-}
-
-// Import references a baseline catalog/profile and an include-all selector.
-type Import struct {
-	Href    string `json:"href"`
-	Include string `json:"-"`
+// HasProp reports whether a prop with the given name carries a value.
+func HasProp(props []Prop, name string) bool {
+	return PropValue(props, name) != ""
 }

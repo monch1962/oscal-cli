@@ -10,9 +10,11 @@
 package validate
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/monch1962/oscal-cli/internal/ingest"
 )
@@ -29,11 +31,20 @@ type Result struct {
 // result is deterministic: identical inputs always yield identical problem
 // text, so the check is safe to run in CI and to diff across runs.
 func Validate(data []byte) Result {
+	// The first non-space byte decides the framing: an array is the
+	// multi-document emission component-def --dir produces for a provider tree,
+	// so validate checks every document in it rather than rejecting the
+	// container as "not valid JSON".
+	if trimmed := bytes.TrimSpace(data); len(trimmed) > 0 && trimmed[0] == '[' {
+		return validateArray(trimmed)
+	}
+
 	res := Result{OK: true, Problems: []string{}}
 
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal(data, &raw); err != nil {
 		res.OK = false
+		res.Kind = "unknown"
 		res.Problems = append(res.Problems, "document is not valid JSON")
 		return res
 	}
@@ -52,11 +63,47 @@ func Validate(data []byte) Result {
 	case raw["assessment-results"] != nil:
 		res.Kind = "assessment-results"
 		validateAssessmentResults(raw["assessment-results"], &res)
+	case raw["assessment-plan"] != nil:
+		res.Kind = "assessment-plan"
+		validateAssessmentPlan(raw["assessment-plan"], &res)
 	default:
 		res.Kind = "unknown"
 		res.OK = false
-		res.Problems = append(res.Problems, "top-level object is not a known OSCAL document (need catalog, system-security-plan, component-definition, or assessment-results)")
+		res.Problems = append(res.Problems, "top-level object is not a known OSCAL document (need catalog, system-security-plan, component-definition, assessment-plan, or assessment-results)")
 	}
+	return res
+}
+
+// validateArray checks each document in a JSON array of OSCAL documents and
+// aggregates the verdict. Problems are prefixed with the document index so a
+// reader can find the offender; the kind is the single shared kind when the
+// array is homogeneous, and "multiple" when it is not.
+func validateArray(data []byte) Result {
+	var raws []json.RawMessage
+	if err := json.Unmarshal(data, &raws); err != nil {
+		return Result{Kind: "unknown", OK: false, Problems: []string{"document is not valid JSON"}}
+	}
+	if len(raws) == 0 {
+		return Result{Kind: "unknown", OK: false, Problems: []string{"document array is empty"}}
+	}
+	res := Result{OK: true, Problems: []string{}}
+	kinds := map[string]bool{}
+	for i, raw := range raws {
+		r := Validate(raw)
+		kinds[r.Kind] = true
+		for _, p := range r.Problems {
+			res.Problems = append(res.Problems, fmt.Sprintf("document[%d]: %s", i, p))
+		}
+		if !r.OK {
+			res.OK = false
+		}
+	}
+	ks := make([]string, 0, len(kinds))
+	for k := range kinds {
+		ks = append(ks, k)
+	}
+	sort.Strings(ks)
+	res.Kind = strings.Join(ks, "+")
 	return res
 }
 
@@ -83,6 +130,17 @@ func requireString(obj map[string]json.RawMessage, field, path string, res *Resu
 // `title` and `version`. Both the catalog and the system-security-plan carry a
 // metadata block that must satisfy this, so the check is shared.
 func requireMetadata(obj map[string]json.RawMessage, field, path string, res *Result) {
+	requireMetadataAuthored(obj, field, path, res, false)
+}
+
+// requireMetadataAuthored checks a metadata block. authored marks the document
+// types this toolchain writes (component-definition, system-security-plan,
+// assessment-results): OSCAL requires last-modified and oscal-version on every
+// document, and the tool now emits them, so its own gate must not green-tick a
+// document the reference implementation rejects. Catalogs are inbound artifacts
+// (the ISM mirror ships complete metadata; hand-built fixtures may not), so they
+// stay on the looser check.
+func requireMetadataAuthored(obj map[string]json.RawMessage, field, path string, res *Result, authored bool) {
 	raw, ok := obj[field]
 	if !ok {
 		fail(res, "%s is missing", path)
@@ -95,6 +153,11 @@ func requireMetadata(obj map[string]json.RawMessage, field, path string, res *Re
 	}
 	requireString(m, "title", path+".title", res)
 	requireString(m, "version", path+".version", res)
+	if !authored {
+		return
+	}
+	requireString(m, "last-modified", path+".last-modified", res)
+	requireString(m, "oscal-version", path+".oscal-version", res)
 }
 
 func validateCatalog(raw json.RawMessage, res *Result) {
@@ -140,7 +203,7 @@ func validateSSP(raw json.RawMessage, res *Result) {
 		return
 	}
 	requireString(obj, "uuid", "system-security-plan.uuid", res)
-	requireMetadata(obj, "metadata", "system-security-plan.metadata", res)
+	requireMetadataAuthored(obj, "metadata", "system-security-plan.metadata", res, true)
 
 	imp, ok := obj["import-profile"]
 	if !ok {
@@ -179,8 +242,8 @@ func validateSSP(raw json.RawMessage, res *Result) {
 		return
 	}
 	for i, r := range reqs {
+		requireString(r, "uuid", fmt.Sprintf("implemented-requirements[%d].uuid", i), res)
 		requireString(r, "control-id", fmt.Sprintf("implemented-requirements[%d].control-id", i), res)
-		requireString(r, "description", fmt.Sprintf("implemented-requirements[%d].description", i), res)
 	}
 }
 
@@ -191,7 +254,7 @@ func validateComponentDefinition(raw json.RawMessage, res *Result) {
 		return
 	}
 	requireString(obj, "uuid", "component-definition.uuid", res)
-	requireMetadata(obj, "metadata", "component-definition.metadata", res)
+	requireMetadataAuthored(obj, "metadata", "component-definition.metadata", res, true)
 
 	compsRaw, ok := obj["components"]
 	if !ok {
@@ -214,6 +277,42 @@ func validateComponentDefinition(raw json.RawMessage, res *Result) {
 	}
 }
 
+// validateAssessmentPlan checks the authored plan: identity, complete metadata
+// (it is an authored type, so the strict rule applies), the system plan it
+// imports, and a non-empty scope.
+func validateAssessmentPlan(raw json.RawMessage, res *Result) {
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		fail(res, "assessment-plan is not an object")
+		return
+	}
+	requireString(obj, "uuid", "assessment-plan.uuid", res)
+	requireMetadataAuthored(obj, "metadata", "assessment-plan.metadata", res, true)
+	if imp, ok := obj["import-ssp"]; !ok {
+		fail(res, "assessment-plan.import-ssp is missing")
+	} else {
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(imp, &m); err != nil {
+			fail(res, "assessment-plan.import-ssp is not an object")
+		} else if len(m["href"]) == 0 {
+			fail(res, "assessment-plan.import-ssp.href is missing")
+		}
+	}
+	rc, ok := obj["reviewed-controls"]
+	if !ok {
+		fail(res, "assessment-plan.reviewed-controls is missing")
+		return
+	}
+	var rcm map[string]json.RawMessage
+	if err := json.Unmarshal(rc, &rcm); err != nil {
+		fail(res, "assessment-plan.reviewed-controls is not an object")
+		return
+	}
+	if len(rcm["control-selections"]) == 0 {
+		fail(res, "assessment-plan.reviewed-controls.control-selections is missing")
+	}
+}
+
 func validateAssessmentResults(raw json.RawMessage, res *Result) {
 	var obj map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &obj); err != nil {
@@ -221,7 +320,17 @@ func validateAssessmentResults(raw json.RawMessage, res *Result) {
 		return
 	}
 	requireString(obj, "uuid", "assessment-results.uuid", res)
-	requireMetadata(obj, "metadata", "assessment-results.metadata", res)
+	requireMetadataAuthored(obj, "metadata", "assessment-results.metadata", res, true)
+	if imp, ok := obj["import-ap"]; !ok {
+		fail(res, "assessment-results.import-ap is missing")
+	} else {
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(imp, &m); err != nil {
+			fail(res, "assessment-results.import-ap is not an object")
+		} else {
+			requireString(m, "href", "assessment-results.import-ap.href", res)
+		}
+	}
 
 	resRaw, ok := obj["results"]
 	if !ok {
@@ -238,19 +347,42 @@ func validateAssessmentResults(raw json.RawMessage, res *Result) {
 		return
 	}
 	for ri, r := range results {
-		requireString(r, "uuid", fmt.Sprintf("assessment-results.results[%d].uuid", ri), res)
+		base := fmt.Sprintf("assessment-results.results[%d]", ri)
+		requireString(r, "uuid", base+".uuid", res)
+		requireString(r, "title", base+".title", res)
+		requireString(r, "description", base+".description", res)
+		requireString(r, "start", base+".start", res)
+		if _, ok := r["reviewed-controls"]; !ok {
+			fail(res, "%s.reviewed-controls is missing", base)
+		}
 		fRaw, ok := r["findings"]
 		if !ok {
-			fail(res, "assessment-results.results[%d].findings is missing", ri)
+			// Findings are optional: a result with no determination recorded has
+			// none, and the scope is still carried by reviewed-controls.
 			continue
 		}
 		var findings []map[string]json.RawMessage
 		if err := json.Unmarshal(fRaw, &findings); err != nil {
-			fail(res, "assessment-results.results[%d].findings is not an array", ri)
+			fail(res, "%s.findings is not an array", base)
 			continue
 		}
 		for fi, f := range findings {
-			requireString(f, "control-id", fmt.Sprintf("assessment-results.results[%d].findings[%d].control-id", ri, fi), res)
+			fb := fmt.Sprintf("%s.findings[%d]", base, fi)
+			requireString(f, "uuid", fb+".uuid", res)
+			requireString(f, "title", fb+".title", res)
+			requireString(f, "description", fb+".description", res)
+			tRaw, ok := f["target"]
+			if !ok {
+				fail(res, "%s.target is missing", fb)
+				continue
+			}
+			var t map[string]json.RawMessage
+			if err := json.Unmarshal(tRaw, &t); err != nil {
+				fail(res, "%s.target is not an object", fb)
+				continue
+			}
+			requireString(t, "type", fb+".target.type", res)
+			requireString(t, "target-id", fb+".target.target-id", res)
 		}
 	}
 }

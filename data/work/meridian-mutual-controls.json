@@ -1,130 +1,330 @@
 [
-  {
-    "id": "ism-1634",
-    "title": "Security controls are selected and tailored for each system",
-    "props": [
-      {"name": "au:classification", "value": "PROTECTED"},
-      {"name": "au:essential-eight", "value": "ML2"},
-      {"name": "au:sector", "value": "finance"},
-      {"name": "au:regulator", "value": "asd, apra"}
-    ]
-  },
-  {
-    "id": "ism-0009",
-    "title": "Supplementary security controls are identified for each system",
-    "props": [
-      {"name": "au:classification", "value": "PROTECTED"},
-      {"name": "au:essential-eight", "value": "ML2"},
-      {"name": "au:sector", "value": "finance"},
-      {"name": "au:regulator", "value": "asd, apra"}
-    ]
-  },
-  {
-    "id": "ism-1405",
-    "title": "A centralised event logging facility is implemented",
-    "props": [
-      {"name": "au:classification", "value": "PROTECTED"},
-      {"name": "au:essential-eight", "value": "ML2"},
-      {"name": "au:sector", "value": "finance"},
-      {"name": "au:regulator", "value": "asd, apra"}
-    ]
-  },
-  {
-    "id": "ism-1984",
-    "title": "Event logs are encrypted in transit using ASD-approved cryptography",
-    "props": [
-      {"name": "au:classification", "value": "PROTECTED"},
-      {"name": "au:essential-eight", "value": "ML2"},
-      {"name": "au:sector", "value": "finance"},
-      {"name": "au:regulator", "value": "asd, apra"}
-    ]
-  },
-  {
-    "id": "ism-0043",
-    "title": "Systems have a cyber security incident response plan",
-    "props": [
-      {"name": "au:classification", "value": "PROTECTED"},
-      {"name": "au:sector", "value": "finance"},
-      {"name": "au:regulator", "value": "asd, apra"},
-      {"name": "cirmp:applicable", "value": "enhanced"}
-    ]
-  },
-  {
-    "id": "ism-0141",
-    "title": "Service providers report cyber security incidents to a designated point of contact",
-    "props": [
-      {"name": "au:classification", "value": "PROTECTED"},
-      {"name": "au:sector", "value": "finance"},
-      {"name": "au:regulator", "value": "apra"},
-      {"name": "cirmp:applicable", "value": "enhanced"}
-    ]
-  },
-  {
-    "id": "ism-1507",
-    "title": "Requests for privileged access are validated when first requested",
-    "props": [
-      {"name": "au:classification", "value": "PROTECTED"},
-      {"name": "au:essential-eight", "value": "ML2"},
-      {"name": "au:sector", "value": "finance"},
-      {"name": "au:regulator", "value": "asd, apra"}
-    ]
-  },
-  {
-    "id": "ism-1508",
-    "title": "Privileged access is limited to only what is required for duties",
-    "props": [
-      {"name": "au:classification", "value": "PROTECTED"},
-      {"name": "au:essential-eight", "value": "ML2"},
-      {"name": "au:sector", "value": "finance"},
-      {"name": "au:regulator", "value": "asd, apra"}
-    ]
-  },
-  {
-    "id": "ism-2000",
-    "title": "The board seeks regular briefings on the organisation's cyber security posture",
-    "props": [
-      {"name": "au:classification", "value": "PROTECTED"},
-      {"name": "au:sector", "value": "finance"},
-      {"name": "au:regulator", "value": "asd, apra"},
-      {"name": "cirmp:applicable", "value": "enhanced"}
-    ]
-  },
-  {
-    "id": "ism-0718",
-    "title": "The CISO regularly reports directly to the board on cyber security matters",
-    "props": [
-      {"name": "au:classification", "value": "PROTECTED"},
-      {"name": "au:sector", "value": "finance"},
-      {"name": "au:regulator", "value": "asd, apra"},
-      {"name": "cirmp:applicable", "value": "enhanced"}
-    ]
-  },
-  {
-    "id": "ism-1784",
-    "title": "The incident response plan is exercised at least annually",
-    "props": [
-      {"name": "au:classification", "value": "PROTECTED"},
-      {"name": "au:sector", "value": "finance"},
-      {"name": "au:regulator", "value": "asd, apra"},
-      {"name": "cirmp:applicable", "value": "enhanced"}
-    ]
-  },
-  {
-    "id": "ism-2072",
-    "title": "AI models are stored in a non-executable file format that does not allow arbitrary code execution",
-    "props": [
-      {"name": "au:classification", "value": "PROTECTED"},
-      {"name": "au:sector", "value": "finance"},
-      {"name": "au:regulator", "value": "asd, apra"}
-    ]
-  },
-  {
-    "id": "ism-2091",
-    "title": "Resource limits are enforced for AI models",
-    "props": [
-      {"name": "au:classification", "value": "PROTECTED"},
-      {"name": "au:sector", "value": "finance"},
-      {"name": "au:regulator", "value": "asd, apra"}
-    ]
-  }
+ {
+  "id": "ism-1634",
+  "title": "Security controls are selected and tailored for each system",
+  "props": [
+   {
+    "name": "classification",
+    "value": "PROTECTED",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "essential-eight",
+    "value": "ML2",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "sector",
+    "value": "finance",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "regulator",
+    "value": "asd, apra",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   }
+  ]
+ },
+ {
+  "id": "ism-0009",
+  "title": "Supplementary security controls are identified for each system",
+  "props": [
+   {
+    "name": "classification",
+    "value": "PROTECTED",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "essential-eight",
+    "value": "ML2",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "sector",
+    "value": "finance",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "regulator",
+    "value": "asd, apra",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   }
+  ]
+ },
+ {
+  "id": "ism-1405",
+  "title": "A centralised event logging facility is implemented",
+  "props": [
+   {
+    "name": "classification",
+    "value": "PROTECTED",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "essential-eight",
+    "value": "ML2",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "sector",
+    "value": "finance",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "regulator",
+    "value": "asd, apra",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   }
+  ]
+ },
+ {
+  "id": "ism-1984",
+  "title": "Event logs are encrypted in transit using ASD-approved cryptography",
+  "props": [
+   {
+    "name": "classification",
+    "value": "PROTECTED",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "essential-eight",
+    "value": "ML2",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "sector",
+    "value": "finance",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "regulator",
+    "value": "asd, apra",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   }
+  ]
+ },
+ {
+  "id": "ism-0043",
+  "title": "Systems have a cyber security incident response plan",
+  "props": [
+   {
+    "name": "classification",
+    "value": "PROTECTED",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "sector",
+    "value": "finance",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "regulator",
+    "value": "asd, apra",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "applicable",
+    "value": "enhanced",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/cirmp"
+   }
+  ]
+ },
+ {
+  "id": "ism-0141",
+  "title": "Service providers report cyber security incidents to a designated point of contact",
+  "props": [
+   {
+    "name": "classification",
+    "value": "PROTECTED",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "sector",
+    "value": "finance",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "regulator",
+    "value": "apra",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "applicable",
+    "value": "enhanced",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/cirmp"
+   }
+  ]
+ },
+ {
+  "id": "ism-1507",
+  "title": "Requests for privileged access are validated when first requested",
+  "props": [
+   {
+    "name": "classification",
+    "value": "PROTECTED",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "essential-eight",
+    "value": "ML2",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "sector",
+    "value": "finance",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "regulator",
+    "value": "asd, apra",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   }
+  ]
+ },
+ {
+  "id": "ism-1508",
+  "title": "Privileged access is limited to only what is required for duties",
+  "props": [
+   {
+    "name": "classification",
+    "value": "PROTECTED",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "essential-eight",
+    "value": "ML2",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "sector",
+    "value": "finance",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "regulator",
+    "value": "asd, apra",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   }
+  ]
+ },
+ {
+  "id": "ism-2000",
+  "title": "The board seeks regular briefings on the organisation's cyber security posture",
+  "props": [
+   {
+    "name": "classification",
+    "value": "PROTECTED",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "sector",
+    "value": "finance",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "regulator",
+    "value": "asd, apra",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "applicable",
+    "value": "enhanced",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/cirmp"
+   }
+  ]
+ },
+ {
+  "id": "ism-0718",
+  "title": "The CISO regularly reports directly to the board on cyber security matters",
+  "props": [
+   {
+    "name": "classification",
+    "value": "PROTECTED",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "sector",
+    "value": "finance",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "regulator",
+    "value": "asd, apra",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "applicable",
+    "value": "enhanced",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/cirmp"
+   }
+  ]
+ },
+ {
+  "id": "ism-1784",
+  "title": "The incident response plan is exercised at least annually",
+  "props": [
+   {
+    "name": "classification",
+    "value": "PROTECTED",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "sector",
+    "value": "finance",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "regulator",
+    "value": "asd, apra",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "applicable",
+    "value": "enhanced",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/cirmp"
+   }
+  ]
+ },
+ {
+  "id": "ism-2072",
+  "title": "AI models are stored in a non-executable file format that does not allow arbitrary code execution",
+  "props": [
+   {
+    "name": "classification",
+    "value": "PROTECTED",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "sector",
+    "value": "finance",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "regulator",
+    "value": "asd, apra",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   }
+  ]
+ },
+ {
+  "id": "ism-2091",
+  "title": "Resource limits are enforced for AI models",
+  "props": [
+   {
+    "name": "classification",
+    "value": "PROTECTED",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "sector",
+    "value": "finance",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   },
+   {
+    "name": "regulator",
+    "value": "asd, apra",
+    "ns": "https://github.com/monch1962/oscal-cli/ns/au"
+   }
+  ]
+ }
 ]

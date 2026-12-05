@@ -214,7 +214,7 @@ Miniature implemented-requirement, in the shape the pack itself emits:
       "uuid": "req-uuid-1",
       "description": "Centralised event logging is provided system-wide.",
       "props": [
-        { "name": "au:classification", "value": "PROTECTED" }
+        { "name": "classification", "ns": "https://github.com/monch1962/oscal-cli/ns/au", "value": "PROTECTED" }
       ],
       "status": "implemented",
       "responsible-roles": [ { "role-id": "system-owner" } ]

@@ -1,0 +1,926 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/monch1962/oscal-cli/internal/ar"
+	"github.com/monch1962/oscal-cli/internal/oscal"
+	"github.com/monch1962/oscal-cli/internal/render"
+	"github.com/monch1962/oscal-cli/internal/ssp"
+)
+
+// fixture returns the absolute path of a repo fixture file. The test working
+// directory is this package's dir (<root>/cmd/oscal-cli/), so the repo root is
+// two levels up — the same convention as the subprocess harness.
+func fixture(rel string) string {
+	wd, _ := os.Getwd()
+	return filepath.Join(filepath.Dir(filepath.Dir(wd)), rel)
+}
+
+// catalog reads a fixture OSCAL document as json.RawMessage so it can be
+// embedded verbatim in a request body.
+func catalog(t *testing.T, rel string) json.RawMessage {
+	t.Helper()
+	b, err := os.ReadFile(fixture(rel))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return json.RawMessage(b)
+}
+
+func newServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(serveMux())
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// postJSON sends one JSON request and returns the response plus its body.
+func postJSON(t *testing.T, srv *httptest.Server, path string, body any) (*http.Response, []byte) {
+	t.Helper()
+	b, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.Post(srv.URL+path, "application/json", bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp, data
+}
+
+func TestServeIndex(t *testing.T) {
+	srv := newServer(t)
+	resp, err := http.Get(srv.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	for _, ep := range []string{"/apply", "/diff", "/matrix", "/matrix/irap", "/map", "/ssp", "/findings", "/components", "/component-def", "/assess", "/legacy", "/validate", "/fetch"} {
+		if !strings.Contains(string(body), ep) {
+			t.Errorf("index missing %s", ep)
+		}
+	}
+}
+
+func TestServeApplyJSON(t *testing.T) {
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/apply", map[string]any{
+		"catalog":        catalog(t, "testdata/ism-catalog.json"),
+		"classification": "PROTECTED",
+		"format":         "json",
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, body: %s", resp.StatusCode, body)
+	}
+	var controls []struct{ ID string }
+	if err := json.Unmarshal(body, &controls); err != nil {
+		t.Fatalf("unmarshal: %v\n%s", err, body)
+	}
+	if len(controls) == 0 {
+		t.Fatal("no controls returned")
+	}
+	found := false
+	for _, c := range controls {
+		if c.ID == "ism-1637" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("PROTECTED baseline missing ism-1637:\n%s", body)
+	}
+}
+
+func TestServeApplyRequiresCatalogOrMirror(t *testing.T) {
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/apply", map[string]any{"classification": "PROTECTED"})
+	if resp.StatusCode != 400 {
+		t.Fatalf("status = %d, want 400: %s", resp.StatusCode, body)
+	}
+}
+
+func TestServeDiffJSON(t *testing.T) {
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/diff", map[string]any{
+		"old": catalog(t, "testdata/ism-catalog-old.json"),
+		"new": catalog(t, "testdata/ism-catalog.json"),
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, body: %s", resp.StatusCode, body)
+	}
+	var res struct {
+		Changed []string `json:"changed"`
+	}
+	if err := json.Unmarshal(body, &res); err != nil {
+		t.Fatalf("unmarshal: %v\n%s", err, body)
+	}
+	if len(res.Changed) != 1 || res.Changed[0] != "ism-1637" {
+		t.Errorf("changed = %v, want [ism-1637]", res.Changed)
+	}
+}
+
+func TestServeMatrixCSV(t *testing.T) {
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/matrix", map[string]any{
+		"controls": catalog(t, "testdata/controls-protected.json"),
+		"format":   "csv",
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, body: %s", resp.StatusCode, body)
+	}
+	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/csv") {
+		t.Errorf("content-type = %q, want text/csv", ct)
+	}
+	if !strings.HasPrefix(string(body), "id,title,classification") {
+		t.Errorf("csv missing header:\n%s", body)
+	}
+}
+
+func TestServeIRAPXLSX(t *testing.T) {
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/matrix/irap", map[string]any{
+		"catalog": catalog(t, "testdata/ism-catalog-irap.json"),
+		"format":  "xlsx",
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, body: %s", resp.StatusCode, body)
+	}
+	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/vnd.openxmlformats") {
+		t.Errorf("content-type = %q, want xlsx", ct)
+	}
+	if len(body) == 0 {
+		t.Error("empty xlsx body")
+	}
+	// An xlsx is a ZIP: the first two bytes are the PK magic.
+	if len(body) < 2 || body[0] != 'P' || body[1] != 'K' {
+		t.Errorf("body does not start with the ZIP magic: % x", body[:2])
+	}
+}
+
+func TestServeMapJSON(t *testing.T) {
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/map", map[string]any{
+		"controls": catalog(t, "testdata/controls-protected.json"),
+		"policy":   "package au.mapping\nmaps[\"every\"] { true }\n",
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, body: %s", resp.StatusCode, body)
+	}
+	var rows []struct {
+		ID               string   `json:"id"`
+		MappedFrameworks []string `json:"mapped_frameworks"`
+	}
+	if err := json.Unmarshal(body, &rows); err != nil {
+		t.Fatalf("unmarshal: %v\n%s", err, body)
+	}
+	if len(rows) == 0 {
+		t.Fatal("no rows returned")
+	}
+	for _, r := range rows {
+		if len(r.MappedFrameworks) != 1 || r.MappedFrameworks[0] != "every" {
+			t.Errorf("control %s mapped_frameworks = %v, want [every]", r.ID, r.MappedFrameworks)
+		}
+	}
+}
+
+func TestServeMapInvalidPolicy(t *testing.T) {
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/map", map[string]any{
+		"controls": catalog(t, "testdata/controls-protected.json"),
+		"policy":   "package not valid rego",
+	})
+	if resp.StatusCode != 400 {
+		t.Fatalf("status = %d, want 400: %s", resp.StatusCode, body)
+	}
+}
+
+func TestServeSSPJSONAndDeterminism(t *testing.T) {
+	srv := newServer(t)
+	req := map[string]any{
+		"controls": catalog(t, "testdata/controls-protected.json"),
+		"system":   "core-banking",
+		"profile":  "#ISM_PROTECTED",
+	}
+	resp, body := postJSON(t, srv, "/ssp", req)
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, body: %s", resp.StatusCode, body)
+	}
+	var doc struct {
+		SystemSecurityPlan json.RawMessage `json:"system-security-plan"`
+	}
+	if err := json.Unmarshal(body, &doc); err != nil || doc.SystemSecurityPlan == nil {
+		t.Fatalf("unmarshal: %v\n%s", err, body)
+	}
+	_, body2 := postJSON(t, srv, "/ssp", req)
+	if !bytes.Equal(body, body2) {
+		t.Error("ssp output is not deterministic across calls")
+	}
+}
+
+func TestServeFindingsJSON(t *testing.T) {
+	rows := []render.IRAPRow{
+		{ControlID: "ism-0009", Label: "NC", Title: "Control: ism-0009", Statement: "st.",
+			Implementation: "implemented", Evidence: "evidence", AssessorFinding: "Satisfied"},
+	}
+	wb, err := render.IRAPXLSX(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/findings", map[string]any{
+		"catalog":  catalog(t, "testdata/ism-catalog-irap.json"),
+		"system":   "core-banking",
+		"workbook": base64.StdEncoding.EncodeToString(wb),
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, body: %s", resp.StatusCode, body)
+	}
+	var doc struct {
+		AssessmentResults struct {
+			Results []struct {
+				Findings json.RawMessage `json:"findings"`
+			} `json:"results"`
+		} `json:"assessment-results"`
+	}
+	if err := json.Unmarshal(body, &doc); err != nil {
+		t.Fatalf("unmarshal: %v\n%s", err, body)
+	}
+	if len(doc.AssessmentResults.Results) == 0 {
+		t.Fatal("no results in assessment-results document")
+	}
+	findings := string(doc.AssessmentResults.Results[0].Findings)
+	if !strings.Contains(findings, "ism-0009") {
+		t.Errorf("findings missing ism-0009:\n%s", findings)
+	}
+}
+
+func TestServeFindingsBadWorkbook(t *testing.T) {
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/findings", map[string]any{
+		"catalog":  catalog(t, "testdata/ism-catalog-irap.json"),
+		"system":   "core-banking",
+		"workbook": base64.StdEncoding.EncodeToString([]byte("not an xlsx")),
+	})
+	if resp.StatusCode != 400 {
+		t.Fatalf("status = %d, want 400: %s", resp.StatusCode, body)
+	}
+}
+
+func TestServeComponentsJSON(t *testing.T) {
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/components", map[string]any{
+		"register": []map[string]string{{"name": "db", "type": "rds"}},
+		"state":    []map[string]string{{"name": "db", "type": "ec2"}},
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, body: %s", resp.StatusCode, body)
+	}
+	var res struct {
+		Changed []string `json:"changed"`
+	}
+	if err := json.Unmarshal(body, &res); err != nil {
+		t.Fatalf("unmarshal: %v\n%s", err, body)
+	}
+	if len(res.Changed) != 1 || res.Changed[0] != "db" {
+		t.Errorf("changed = %v, want [db]", res.Changed)
+	}
+}
+
+func TestServeComponentDefJSON(t *testing.T) {
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/component-def", map[string]any{
+		"manifest": []map[string]any{
+			{"name": "kms", "type": "service", "controls": []string{"ism-0001"}, "source": "#ISM_PROTECTED"},
+		},
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, body: %s", resp.StatusCode, body)
+	}
+	var doc struct {
+		ComponentDefinition json.RawMessage `json:"component-definition"`
+	}
+	if err := json.Unmarshal(body, &doc); err != nil || doc.ComponentDefinition == nil {
+		t.Fatalf("unmarshal: %v\n%s", err, body)
+	}
+}
+
+func TestServeAssessJSON(t *testing.T) {
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/assess", map[string]any{
+		"component_definition": catalog(t, "data/work/kubernetes-hardening.component-definition.json"),
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, body: %s", resp.StatusCode, body)
+	}
+	var res struct {
+		Rows []struct {
+			ControlID string `json:"ControlID"`
+		} `json:"rows"`
+	}
+	if err := json.Unmarshal(body, &res); err != nil {
+		t.Fatalf("unmarshal: %v\n%s", err, body)
+	}
+	if len(res.Rows) == 0 {
+		t.Error("no rows harvested")
+	}
+}
+
+func TestServeLegacyJSON(t *testing.T) {
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/legacy", map[string]any{
+		"rows": []map[string]any{
+			{"system": "core-banking", "control_id": "ism-0001", "confidence": 0.9},
+		},
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, body: %s", resp.StatusCode, body)
+	}
+	var res struct {
+		Accepted []json.RawMessage `json:"accepted"`
+	}
+	if err := json.Unmarshal(body, &res); err != nil {
+		t.Fatalf("unmarshal: %v\n%s", err, body)
+	}
+	if len(res.Accepted) != 1 {
+		t.Errorf("accepted = %d, want 1", len(res.Accepted))
+	}
+}
+
+func TestServeValidateOK(t *testing.T) {
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/validate", map[string]any{
+		"document": catalog(t, "testdata/ism-catalog.json"),
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, body: %s", resp.StatusCode, body)
+	}
+	var res struct {
+		OK bool `json:"ok"`
+	}
+	if err := json.Unmarshal(body, &res); err != nil {
+		t.Fatalf("unmarshal: %v\n%s", err, body)
+	}
+	if !res.OK {
+		t.Errorf("catalog should validate ok:\n%s", body)
+	}
+}
+
+func TestServeValidateReportsProblems(t *testing.T) {
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/validate", map[string]any{
+		"document": map[string]any{"catalog": map[string]any{"uuid": "x"}},
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, body: %s", resp.StatusCode, body)
+	}
+	var res struct {
+		OK       bool     `json:"ok"`
+		Problems []string `json:"problems"`
+	}
+	if err := json.Unmarshal(body, &res); err != nil {
+		t.Fatalf("unmarshal: %v\n%s", err, body)
+	}
+	if res.OK {
+		t.Error("broken catalog reported ok")
+	}
+	if len(res.Problems) == 0 {
+		t.Error("broken catalog reported no problems")
+	}
+}
+
+func TestServeBadRequestAndUnknownPath(t *testing.T) {
+	srv := newServer(t)
+	resp, _ := postJSON(t, srv, "/apply", []byte("{not json"))
+	if resp.StatusCode != 400 {
+		t.Errorf("malformed body status = %d, want 400", resp.StatusCode)
+	}
+	resp, _ = postJSON(t, srv, "/apply", map[string]any{
+		"catalog": catalog(t, "testdata/ism-catalog.json"),
+		"format":  "bogus",
+	})
+	if resp.StatusCode != 400 {
+		t.Errorf("unknown format status = %d, want 400", resp.StatusCode)
+	}
+	resp, err := http.Get(srv.URL + "/does-not-exist")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 404 {
+		t.Errorf("unknown path status = %d, want 404", resp.StatusCode)
+	}
+}
+
+// TestServeApplyMirrorBadSelectorIsClientError pins that an unknown mirror
+// selector is the client's fault (400), not an upstream failure (502).
+func TestServeApplyMirrorBadSelectorIsClientError(t *testing.T) {
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/apply", map[string]any{
+		"mirror": map[string]string{"classification": "BOGUS"},
+	})
+	if resp.StatusCode != 400 {
+		t.Fatalf("status = %d, want 400: %s", resp.StatusCode, body)
+	}
+}
+
+func TestServeFetchBadSelectorIsClientError(t *testing.T) {
+	srv := newServer(t)
+	resp, err := http.Get(srv.URL + "/fetch?classification=BOGUS")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != 400 {
+		t.Fatalf("status = %d, want 400: %s", resp.StatusCode, body)
+	}
+}
+
+// TestServeRejectsTrailingJSON pins that a request body carrying two JSON
+// values is rejected, not silently truncated to the first.
+func TestServeRejectsTrailingJSON(t *testing.T) {
+	srv := newServer(t)
+	resp, err := http.Post(srv.URL+"/apply", "application/json",
+		strings.NewReader(`{"classification":"PROTECTED"}{"second":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 400 {
+		t.Fatalf("status = %d, want 400 for a double-document body", resp.StatusCode)
+	}
+}
+
+func TestLoopbackAddr(t *testing.T) {
+	cases := []struct {
+		addr string
+		want bool
+	}{
+		{"127.0.0.1:8080", true},
+		{"localhost:8080", true},
+		{"[::1]:8080", true},
+		{"0.0.0.0:8080", false},
+		{":8080", false}, // empty host binds every interface
+		{"10.0.0.1:8080", false},
+	}
+	for _, c := range cases {
+		if got := loopbackAddr(c.addr); got != c.want {
+			t.Errorf("loopbackAddr(%q) = %v, want %v", c.addr, got, c.want)
+		}
+	}
+}
+
+// TestHashEvidenceSlugCollision pins that two evidence files whose names
+// normalise to the same slug are rejected: silently hashing one file for both
+// evidence strings would point a finding's digest at the wrong artefact.
+func TestHashEvidenceSlugCollision(t *testing.T) {
+	dir := t.TempDir()
+	files := []string{"Board Minutes.pdf", "board-minutes.txt"}
+	for _, f := range files {
+		if err := os.WriteFile(filepath.Join(dir, f), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	findings := []ar.Finding{{Evidence: "Board Minutes", AssessorStatus: "Not Satisfied"}}
+	if _, err := hashEvidence(dir, findings); err == nil {
+		t.Fatal("want error for two evidence files matching the same slug, got nil")
+	}
+}
+
+// TestSSPSystemID pins the helper that names a plan in machine-readable output:
+// it must read the system id from the document, not from the path it arrived on.
+func TestSSPSystemID(t *testing.T) {
+	data, err := ssp.Build([]oscal.Control{{ID: "ism-0001"}}, ssp.Options{
+		SystemID: "core-banking",
+		Profile:  "#ISM_PROTECTED",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := sspSystemID(data); got != "core-banking" {
+		t.Errorf("sspSystemID = %q, want core-banking", got)
+	}
+}
+
+// TestServeNewEndpoints covers the verbs that postdate the original API: plan,
+// rollup, stale and version, plus the poam mode of /findings.
+func TestServePlanJSON(t *testing.T) {
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/plan", map[string]any{
+		"controls": catalog(t, "testdata/controls-protected.json"),
+		"system":   "core-banking",
+		"ssp":      "meridian.ssp.oscal.json",
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, body: %s", resp.StatusCode, body)
+	}
+	var doc struct {
+		Plan json.RawMessage `json:"assessment-plan"`
+	}
+	if err := json.Unmarshal(body, &doc); err != nil || doc.Plan == nil {
+		t.Fatalf("unmarshal: %v\n%s", err, body)
+	}
+}
+
+func TestServeRollupJSON(t *testing.T) {
+	// One AR document, built through the real findings flow, then rolled up.
+	rows := []render.IRAPRow{
+		{ControlID: "ism-0009", Label: "NC", Title: "Control: ism-0009", Statement: "st.",
+			Implementation: "done", AssessorFinding: "Satisfied"},
+	}
+	wb, err := render.IRAPXLSX(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	arResp, arBody := postJSON(t, newServer(t), "/findings", map[string]any{
+		"catalog":  catalog(t, "testdata/ism-catalog-irap.json"),
+		"system":   "core-banking",
+		"workbook": base64.StdEncoding.EncodeToString(wb),
+	})
+	if arResp.StatusCode != 200 {
+		t.Fatalf("findings status = %d: %s", arResp.StatusCode, arBody)
+	}
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/rollup", map[string]any{
+		"ars": []map[string]any{{"name": "a.json", "data": json.RawMessage(arBody)}},
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, body: %s", resp.StatusCode, body)
+	}
+	var rowsOut []struct {
+		System string `json:"System"`
+		Scope  int    `json:"Scope"`
+	}
+	if err := json.Unmarshal(body, &rowsOut); err != nil {
+		t.Fatalf("unmarshal: %v\n%s", err, body)
+	}
+	if len(rowsOut) != 1 || rowsOut[0].System != "core-banking" {
+		t.Errorf("rollup rows = %+v, want one core-banking row", rowsOut)
+	}
+}
+
+func TestServeStaleJSON(t *testing.T) {
+	srv := newServer(t)
+	sspResp, sspBody := postJSON(t, srv, "/ssp", map[string]any{
+		"controls": catalog(t, "testdata/controls-protected.json"),
+		"system":   "core-banking",
+		"profile":  "#ISM_PROTECTED",
+	})
+	if sspResp.StatusCode != 200 {
+		t.Fatalf("ssp status = %d: %s", sspResp.StatusCode, sspBody)
+	}
+	resp, body := postJSON(t, srv, "/stale", map[string]any{
+		"ssp":    json.RawMessage(sspBody),
+		"latest": "v2026.09.4",
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, body: %s", resp.StatusCode, body)
+	}
+	var out struct {
+		System   string `json:"system"`
+		Stale    bool   `json:"stale"`
+		Recorded string `json:"recorded-baseline"`
+	}
+	if err := json.Unmarshal(body, &out); err != nil {
+		t.Fatalf("unmarshal: %v\n%s", err, body)
+	}
+	if out.System != "core-banking" {
+		t.Errorf("system = %q, want core-banking (the plan's id, not a path)", out.System)
+	}
+}
+
+func TestServeVersion(t *testing.T) {
+	srv := newServer(t)
+	resp, err := http.Get(srv.URL + "/version")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != 200 || !strings.HasPrefix(string(body), "oscal-cli ") {
+		t.Errorf("version = %q, status %d", body, resp.StatusCode)
+	}
+}
+
+func TestServeFindingsPoam(t *testing.T) {
+	rows := []render.IRAPRow{
+		{ControlID: "ism-0009", Label: "NC", Title: "Control: ism-0009", Statement: "st.",
+			Implementation: "missing", AssessorFinding: "Not Satisfied"},
+	}
+	wb, err := render.IRAPXLSX(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/findings", map[string]any{
+		"catalog":  catalog(t, "testdata/ism-catalog-irap.json"),
+		"system":   "core-banking",
+		"workbook": base64.StdEncoding.EncodeToString(wb),
+		"poam":     true,
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, body: %s", resp.StatusCode, body)
+	}
+	var doc struct {
+		Poam json.RawMessage `json:"plan-of-action-and-milestones"`
+	}
+	if err := json.Unmarshal(body, &doc); err != nil || doc.Poam == nil {
+		t.Fatalf("unmarshal: %v\n%s", err, body)
+	}
+}
+
+// A loopback-bound API is still reachable by any page the user visits: a
+// cross-origin GET needs no preflight, and a hostile DNS name can rebind to
+// 127.0.0.1. The gate refuses browser-initiated requests outright, and refuses a
+// foreign Host only while the server is bound to loopback — binding beyond
+// loopback is the operator's documented decision.
+func TestServeGate(t *testing.T) {
+	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
+	cases := []struct {
+		name          string
+		boundLoopback bool
+		host          string
+		origin        string
+		want          int
+	}{
+		{"loopback host, loopback bind", true, "127.0.0.1:8080", "", http.StatusOK},
+		{"localhost host, loopback bind", true, "localhost:8080", "", http.StatusOK},
+		{"foreign host, loopback bind", true, "evil.example:8080", "", http.StatusForbidden},
+		{"origin present, loopback bind", true, "127.0.0.1:8080", "https://evil.example", http.StatusForbidden},
+		{"foreign host, public bind", false, "evil.example:8080", "", http.StatusOK},
+		{"origin present, public bind", false, "evil.example:8080", "https://evil.example", http.StatusForbidden},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest("GET", "/fetch?classification=PROTECTED", nil)
+			req.Host = c.host
+			if c.origin != "" {
+				req.Header.Set("Origin", c.origin)
+			}
+			serveGate(c.boundLoopback, "", ok).ServeHTTP(rec, req)
+			if rec.Code != c.want {
+				t.Errorf("status = %d, want %d", rec.Code, c.want)
+			}
+		})
+	}
+}
+
+// A client that opens a connection and sends nothing must not hold it. The
+// test drives the real server over a real socket with the header timeout
+// shrunk, so it proves the setting is wired, not that a struct has a field.
+func TestServeClosesAStalledHeader(t *testing.T) {
+	old := serveReadHeaderTimeout
+	serveReadHeaderTimeout = 100 * time.Millisecond
+	defer func() { serveReadHeaderTimeout = old }()
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := newServeServer(ln.Addr().String(), "")
+	go func() { _ = srv.Serve(ln) }()
+	defer srv.Close()
+
+	conn, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+
+	// Not a byte is written: the server must close the connection itself.
+	if _, err := conn.Read(make([]byte, 1)); err == nil {
+		t.Fatal("server kept a stalled header open past the read timeout")
+	}
+}
+
+// Headers alone do not bound a request: a client can send a Content-Length and
+// then dribble the body. The read timeout must end that request, or one client
+// holds a handler (and its 64 MB budget) indefinitely.
+func TestServeClosesAStalledBody(t *testing.T) {
+	old := serveReadTimeout
+	serveReadTimeout = 100 * time.Millisecond
+	defer func() { serveReadTimeout = old }()
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := newServeServer(ln.Addr().String(), "")
+	go func() { _ = srv.Serve(ln) }()
+	defer srv.Close()
+
+	conn, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+
+	// Headers complete, body promised and never sent.
+	_, _ = conn.Write([]byte("POST /validate HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n"))
+	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+
+	if _, err := conn.Read(make([]byte, 1)); err == nil {
+		return // the server answered or closed: the read timeout is doing its job
+	} else if ne, ok := err.(net.Error); ok && ne.Timeout() {
+		t.Fatal("server left a stalled body open past the read timeout")
+	}
+}
+
+// Each in-flight request may hold up to 64 MB, so saturation has to answer
+// immediately with 503 rather than queue a 9th body behind eight.
+func TestLimitConcurrentRefusesWhenSaturated(t *testing.T) {
+	release := make(chan struct{})
+	started := make(chan struct{}, 1)
+	h := limitConcurrent(1, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		started <- struct{}{}
+		<-release
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	go func() { h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "/validate", nil)) }()
+	<-started
+
+	done := make(chan int, 1)
+	go func() {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("POST", "/validate", nil))
+		done <- rec.Code
+	}()
+
+	select {
+	case code := <-done:
+		if code != http.StatusServiceUnavailable {
+			t.Fatalf("second request got %d, want 503", code)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("second request was queued while the server was saturated, want an immediate 503")
+	}
+	close(release)
+}
+
+// The serve cache holds downloaded baselines, so it belongs with the user's
+// other caches rather than a predictable path in a shared /tmp, and nothing
+// outside the user's account should be able to read it.
+func TestServeCacheDirIsPrivate(t *testing.T) {
+	dir, err := serveCacheDir()
+	if err != nil {
+		t.Fatalf("serveCacheDir: %v", err)
+	}
+	base, err := os.UserCacheDir()
+	if err != nil {
+		t.Skip("no user cache dir on this platform")
+	}
+	if !strings.HasPrefix(dir, base+string(os.PathSeparator)) {
+		t.Errorf("cache dir = %q, want it under %q", dir, base)
+	}
+	fi, err := os.Stat(dir)
+	if err != nil {
+		t.Fatalf("cache dir not created: %v", err)
+	}
+	if perm := fi.Mode().Perm(); perm != 0o700 {
+		t.Errorf("cache dir mode = %o, want 700", perm)
+	}
+}
+
+// A keep-alive connection that goes quiet must not be held forever: idle
+// connections are how a handful of clients pin a server's file descriptors.
+func TestServeClosesAnIdleKeepAlive(t *testing.T) {
+	old := serveIdleTimeout
+	serveIdleTimeout = 100 * time.Millisecond
+	defer func() { serveIdleTimeout = old }()
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := newServeServer(ln.Addr().String(), "")
+	go func() { _ = srv.Serve(ln) }()
+	defer srv.Close()
+
+	conn, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+
+	// One complete request, read to the end, leaves the connection idle.
+	if _, err := fmt.Fprintf(conn, "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatalf("read response: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+
+	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	_, err = conn.Read(make([]byte, 1))
+	switch {
+	case err == nil:
+		t.Fatal("server sent data on an idle connection")
+	case isTimeout(err):
+		// Still open: the read deadline fired before the server closed it.
+		t.Fatal("server kept an idle keep-alive connection open past the idle timeout")
+	}
+	// Any other error is the close being seen (usually io.EOF): that is a pass.
+}
+
+// isTimeout reports whether err is a deadline that fired, as opposed to the
+// connection being closed by the other end.
+func isTimeout(err error) bool {
+	ne, ok := err.(net.Error)
+	return ok && ne.Timeout()
+}
+
+// serve is becoming an interface, not a demo, so the token is the difference
+// between "anyone on the network can evaluate our overlay policy" and a
+// service. A missing or wrong token is a 401; the browser/rebinding refusals
+// still apply even with a valid one.
+func TestServeGateRequiresTheToken(t *testing.T) {
+	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
+	gate := serveGate(true, "s3cret-token", ok)
+
+	cases := []struct {
+		name   string
+		header string
+		origin string
+		want   int
+	}{
+		{"no token", "", "", http.StatusUnauthorized},
+		{"wrong token", "Bearer nope", "", http.StatusUnauthorized},
+		{"right token", "Bearer s3cret-token", "", http.StatusOK},
+		{"right token, browser origin", "Bearer s3cret-token", "https://evil.example", http.StatusForbidden},
+		{"right token, foreign host", "Bearer s3cret-token", "", http.StatusOK}, // host rule tested separately
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest("GET", "/fetch?classification=PROTECTED", nil)
+			req.Host = "127.0.0.1:8080"
+			if c.header != "" {
+				req.Header.Set("Authorization", c.header)
+			}
+			if c.origin != "" {
+				req.Header.Set("Origin", c.origin)
+			}
+			gate.ServeHTTP(rec, req)
+			if rec.Code != c.want {
+				t.Fatalf("status = %d, want %d", rec.Code, c.want)
+			}
+			if c.want == http.StatusUnauthorized && rec.Header().Get("WWW-Authenticate") == "" {
+				t.Error("401 without a WWW-Authenticate header")
+			}
+		})
+	}
+}
+
+// A 4xx is the caller's own mistake, so the message is theirs to read. A 5xx is
+// ours or an upstream's, and its text can name cache paths and hosts that the
+// caller has no business seeing: the body stays stable, the detail goes to the
+// server's own log.
+func TestErrorBodyDoesNotLeakInternalDetail(t *testing.T) {
+	rec := httptest.NewRecorder()
+	apiError(rec, http.StatusBadGateway, errors.New("fetch https://mirror: open /Users/someone/Library/Caches/oscal-cli/serve/v1/ISM.json.sha256: permission denied"))
+	body := rec.Body.String()
+	if strings.Contains(body, "/Users/") || strings.Contains(body, "sha256") {
+		t.Errorf("502 body leaks internal detail: %s", body)
+	}
+	if !strings.Contains(body, "upstream fetch failed") {
+		t.Errorf("502 body = %s, want a stable message", body)
+	}
+
+	rec = httptest.NewRecorder()
+	apiError(rec, http.StatusBadRequest, errors.New(`invalid format "yaml" (allowed: json, text)`))
+	if !strings.Contains(rec.Body.String(), "invalid format") {
+		t.Errorf("400 body = %s, want the caller's own error to survive", rec.Body.String())
+	}
+}

@@ -103,7 +103,7 @@ $ oscal-cli validate --file testdata/ism-catalog.json
 ok: testdata/ism-catalog.json is a conformant catalog document
 ```
 
-`validate` recognises catalog and system-security-plan documents. Note what it
+`validate` recognises catalog, system-security-plan, component-definition and assessment-results documents. Note what it
 does *not* do: it confirms the document is structurally a conformant OSCAL
 catalog — it does not assess your controls, and it is not a certification.
 

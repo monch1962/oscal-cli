@@ -49,7 +49,10 @@ func TestShippedPolicyMapsAdditionalFrameworks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("compile shipped policy: %v", err)
 	}
-	got := m.All(loadAUFixture(t))
+	got, err := m.All(loadAUFixture(t))
+	if err != nil {
+		t.Fatalf("map controls: %v", err)
+	}
 
 	want := map[string][]string{
 		"ism-1637": {"apra-cps230", "apra-cps234", "pspf"},
@@ -112,7 +115,11 @@ func TestShippedPolicyIgnoresEmptyPropValues(t *testing.T) {
 		{Name: "au:privacy", Value: ""},
 		{Name: "au:jurisdiction", Value: " , "},
 	}}
-	if got := m.FrameworksFor(c); len(got) != 0 {
+	got, err := m.FrameworksFor(c)
+	if err != nil {
+		t.Fatalf("FrameworksFor: %v", err)
+	}
+	if len(got) != 0 {
 		t.Errorf("empty prop values mapped to %v, want none", got)
 	}
 }

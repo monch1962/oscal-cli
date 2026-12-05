@@ -75,9 +75,6 @@ type Normalized struct {
 // yield identical JSON, so a migration can be diffed across runs.
 func Normalize(rows []RawRow, o Options) (Normalized, error) {
 	out := Normalized{Accepted: []Record{}, ReviewQueue: []ReviewItem{}}
-	if o.Threshold == 0 {
-		o.Threshold = 0.8
-	}
 	if o.Threshold < 0 || o.Threshold > 1 {
 		return out, fmt.Errorf("legacy: Threshold must be in [0,1], got %v", o.Threshold)
 	}
@@ -159,15 +156,6 @@ func (n Normalized) JSON() string {
 	return string(b)
 }
 
-// FromJSON parses a previously emitted Normalized JSON (e.g. an edited review
-// queue re-ingested) back into the struct.
-func (n *Normalized) FromJSON(data string) error {
-	if err := json.Unmarshal([]byte(data), n); err != nil {
-		return fmt.Errorf("legacy: parse normalized JSON: %w", err)
-	}
-	return nil
-}
-
 // ToControls renders the accepted records as an oscal control array suitable
 // for the ssp verb, carrying AU props through so classification is not lost.
 func (n Normalized) ToControls() ([]oscal.Control, error) {
@@ -204,12 +192,14 @@ func (n Normalized) ReviewText() string {
 		if r.Conflict {
 			conflict = " [CONFLICT]"
 		}
-		fmt.Fprintf(&b, "%s  %s  %s  conf=%.2f%s\n", r.System, r.ControlID, orDash(r.Status), r.Confidence, conflict)
+		fmt.Fprintf(&b, "%s  %s  %s  conf=%.2f%s\n", r.System, r.ControlID, OrDash(r.Status), r.Confidence, conflict)
 	}
 	return b.String()
 }
 
-func orDash(s string) string {
+// OrDash renders an empty value as "-", so a printed table or list never shows
+// a blank column. Shared by the legacy text output and the CLI.
+func OrDash(s string) string {
 	if s == "" {
 		return "-"
 	}

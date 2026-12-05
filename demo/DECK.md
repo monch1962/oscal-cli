@@ -100,14 +100,14 @@ ok: demo/docs/ism.catalog.oscal.json is a conformant catalog document
 
 ## After — the one-catalogue spine
 
-`[real output]` — `demo/data/meridian-controls.json` + `demo/data/au_mapping.rego`
+`[real output]` — `demo/data/meridian-controls.json` + `data/au_mapping.rego`
 
 One Rego policy maps every Meridian obligation onto the ISM controls. A single
 control carries several frameworks:
 
 ```bash
 oscal-cli map --controls demo/data/meridian-controls.json \
-  --policy demo/data/au_mapping.rego --format text
+  --policy data/au_mapping.rego --format text
 ```
 
 ```text

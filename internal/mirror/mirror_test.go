@@ -1,4 +1,4 @@
-package mirror_test
+package mirror
 
 import (
 	"net/http"
@@ -6,8 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/monch1962/oscal-cli/internal/mirror"
+	"time"
 )
 
 func TestResolveFilenames(t *testing.T) {
@@ -28,7 +27,7 @@ func TestResolveFilenames(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			art, err := mirror.Resolve(mirror.Selector{Classification: c.class, EssentialEight: c.ee})
+			art, err := Resolve(Selector{Classification: c.class, EssentialEight: c.ee})
 			if c.wantErr {
 				if err == nil {
 					t.Fatal("want error for unknown selector")
@@ -41,18 +40,18 @@ func TestResolveFilenames(t *testing.T) {
 			if got := art.File; got != c.wantFile {
 				t.Errorf("file = %q, want %q", got, c.wantFile)
 			}
-			if !mirror.HasFile(art.File) {
+			if !HasFile(art.File) {
 				t.Errorf("artifact not in manifest: %s", art.File)
 			}
 		})
 	}
 }
 
-// Fetch should download the artifact raw JSON and cache it locally.
+// Fetch should download the artifact raw JSON and cache a tagged version.
 func TestFetchDownloadsAndCaches(t *testing.T) {
 	body := `{"catalog":{"uuid":"live","metadata":{"title":"live"},"controls":[{"id":"ism-0001","title":"x"}]}}`
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/main/ISM_PROTECTED-baseline-resolved-profile_catalog.json" {
+		if r.URL.Path != "/v1/ISM_PROTECTED-baseline-resolved-profile_catalog.json" {
 			t.Errorf("unexpected path %q", r.URL.Path)
 			http.NotFound(w, r)
 			return
@@ -62,11 +61,11 @@ func TestFetchDownloadsAndCaches(t *testing.T) {
 	defer srv.Close()
 
 	out := t.TempDir()
-	art, err := mirror.Resolve(mirror.Selector{Classification: "PROTECTED"})
+	art, err := Resolve(Selector{Classification: "PROTECTED", Version: "v1"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	path, err := mirror.Fetch(srv.URL, art, out)
+	path, err := Fetch(srv.URL, art, out)
 	if err != nil {
 		t.Fatalf("fetch: %v", err)
 	}
@@ -77,10 +76,58 @@ func TestFetchDownloadsAndCaches(t *testing.T) {
 	if string(data) != body {
 		t.Errorf("cached content mismatch: got %d bytes", len(data))
 	}
-	// Second fetch should hit the cache, not the server.
+	// Second fetch of the tagged artifact should hit the cache, not the server.
 	srv.Close()
-	if _, err := mirror.Fetch(srv.URL, art, out); err != nil {
+	if _, err := Fetch(srv.URL, art, out); err != nil {
 		t.Fatalf("cached re-fetch failed even after server close (should be served from cache): %v", err)
+	}
+}
+
+// TestFetchLatestIsNotCached pins that the untagged "latest" artifact is
+// re-downloaded every run: caching it under a fixed name would freeze the
+// baseline at the first fetch, silently missing the quarterly ISM releases.
+func TestFetchLatestIsNotCached(t *testing.T) {
+	var hits int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		_, _ = w.Write([]byte(`{"catalog":{}}`))
+	}))
+	defer srv.Close()
+
+	out := t.TempDir()
+	art, err := Resolve(Selector{Classification: "PROTECTED"}) // no version = latest
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if _, err := Fetch(srv.URL, art, out); err != nil {
+			t.Fatalf("fetch %d: %v", i, err)
+		}
+	}
+	if hits != 2 {
+		t.Errorf("latest fetched %d times, want 2 (untagged 'latest' must refresh, not reuse the cache)", hits)
+	}
+}
+
+// TestFetchTimesOut pins the bound on mirror downloads: a hung mirror must
+// error instead of stalling the CLI forever.
+func TestFetchTimesOut(t *testing.T) {
+	old := client
+	client = &http.Client{Timeout: 50 * time.Millisecond}
+	defer func() { client = old }()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(300 * time.Millisecond)
+	}))
+	defer srv.Close()
+
+	out := t.TempDir()
+	art, err := Resolve(Selector{Classification: "PROTECTED", Version: "v1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Fetch(srv.URL, art, out); err == nil {
+		t.Fatal("want timeout error for a hung mirror")
 	}
 }
 
@@ -90,8 +137,8 @@ func TestFetchValidatesNonJSON(t *testing.T) {
 	}))
 	defer srv.Close()
 	out := t.TempDir()
-	art, _ := mirror.Resolve(mirror.Selector{Classification: "PROTECTED"})
-	if _, err := mirror.Fetch(srv.URL, art, out); err == nil {
+	art, _ := Resolve(Selector{Classification: "PROTECTED"})
+	if _, err := Fetch(srv.URL, art, out); err == nil {
 		t.Fatal("want error for invalid JSON body")
 	}
 }
@@ -100,7 +147,7 @@ func TestWriteCacheRoundtrip(t *testing.T) {
 	out := t.TempDir()
 	p := filepath.Join(out, "artifact.json")
 	content := "{}"
-	if _, err := mirror.EnsureDownloaded([]byte(content), p); err != nil {
+	if _, err := EnsureDownloaded([]byte(content), p); err != nil {
 		t.Fatalf("ensureDownloaded: %v", err)
 	}
 	if _, err := os.Stat(p); err != nil {
@@ -109,10 +156,10 @@ func TestWriteCacheRoundtrip(t *testing.T) {
 }
 
 func TestHasFileMiss(t *testing.T) {
-	if mirror.HasFile("ISM_NOT_A_REAL_ARTIFACT.json") {
+	if HasFile("ISM_NOT_A_REAL_ARTIFACT.json") {
 		t.Error("HasFile should be false for an unknown artifact filename")
 	}
-	if mirror.HasFile("") {
+	if HasFile("") {
 		t.Error("HasFile should be false for empty filename")
 	}
 }
@@ -126,7 +173,7 @@ func TestEnsureDownloadedMkdirFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	dst := filepath.Join(blocker, "sub", "artifact.json")
-	if _, err := mirror.EnsureDownloaded([]byte("{}"), dst); err == nil {
+	if _, err := EnsureDownloaded([]byte("{}"), dst); err == nil {
 		t.Fatal("expected MkdirAll error when a parent path is a regular file")
 	}
 }
@@ -138,7 +185,7 @@ func TestWriteCacheWriteFailure(t *testing.T) {
 	if err := os.Mkdir(dst, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := mirror.EnsureDownloaded([]byte("{}"), dst); err == nil {
+	if _, err := EnsureDownloaded([]byte("{}"), dst); err == nil {
 		t.Fatal("expected error writing to a directory path")
 	}
 }
@@ -149,8 +196,8 @@ func TestFetchHTTPError(t *testing.T) {
 	}))
 	defer srv.Close()
 	out := t.TempDir()
-	art, _ := mirror.Resolve(mirror.Selector{Classification: "PROTECTED"})
-	if _, err := mirror.Fetch(srv.URL, art, out); err == nil {
+	art, _ := Resolve(Selector{Classification: "PROTECTED"})
+	if _, err := Fetch(srv.URL, art, out); err == nil {
 		t.Fatal("want error for HTTP 500")
 	}
 }

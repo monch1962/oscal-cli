@@ -6,6 +6,7 @@
 package legacy
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -55,6 +56,25 @@ func TestMissingControlIDFails(t *testing.T) {
 	}
 	if _, err := Normalize(src, Options{Threshold: 0.8}); err == nil {
 		t.Error("expected error for missing control-id")
+	}
+}
+
+func TestThresholdZeroAcceptsEverything(t *testing.T) {
+	// Threshold 0 is a legal value ("accept every row"), not a sentinel for
+	// "use the default". The 0.8 default belongs to the CLI flag.
+	src := []RawRow{
+		{Source: "s", System: "core-banking", ControlID: "ism-0001", Confidence: 0.1},
+		{Source: "s", System: "core-banking", ControlID: "ism-0002", Confidence: 0.9},
+	}
+	out, err := Normalize(src, Options{Threshold: 0})
+	if err != nil {
+		t.Fatalf("Normalize error: %v", err)
+	}
+	if len(out.Accepted) != 2 {
+		t.Errorf("accepted = %d, want 2 (threshold 0 accepts every row, not the 0.8 default)", len(out.Accepted))
+	}
+	if len(out.ReviewQueue) != 0 {
+		t.Errorf("review queue = %d, want 0", len(out.ReviewQueue))
 	}
 }
 
@@ -132,29 +152,11 @@ func TestJSONRoundTrips(t *testing.T) {
 		t.Fatal(err)
 	}
 	var rt Normalized
-	if err := rt.FromJSON(out.JSON()); err != nil {
-		t.Fatalf("FromJSON error: %v", err)
+	if err := json.Unmarshal([]byte(out.JSON()), &rt); err != nil {
+		t.Fatalf("re-parse: %v", err)
 	}
 	if rt.Accepted[0].ControlID != "ism-1405" {
 		t.Errorf("round-trip control = %q, want ism-1405", rt.Accepted[0].ControlID)
-	}
-}
-
-func TestFromJSONRoundTripsBadInput(t *testing.T) {
-	var n Normalized
-	// Invalid JSON is an error, not silent truncation.
-	if err := n.FromJSON("not json"); err == nil {
-		t.Error("expected error for invalid JSON")
-	}
-}
-
-func TestFromJSONRoundTripsEmpty(t *testing.T) {
-	var n Normalized
-	if err := n.FromJSON(`{}`); err != nil {
-		t.Fatalf("FromJSON({}) error: %v", err)
-	}
-	if n.Accepted != nil || n.ReviewQueue != nil {
-		t.Errorf("expected nil slices for empty object, got %+v", n)
 	}
 }
 
@@ -176,15 +178,15 @@ func TestRenderReviewQueue(t *testing.T) {
 }
 
 func TestOrDashEmptyStatus(t *testing.T) {
-	// orDash renders an empty status as "-" so review output never shows a
+	// OrDash renders an empty status as "-" so review output never shows a
 	// blank column.
-	if got := orDash(""); got != "-" {
+	if got := OrDash(""); got != "-" {
 		t.Errorf("orDash(\"\") = %q, want \"-\"", got)
 	}
 }
 
 func TestOrDashKeepsValue(t *testing.T) {
-	if got := orDash("Implemented"); got != "Implemented" {
+	if got := OrDash("Implemented"); got != "Implemented" {
 		t.Errorf("orDash(Implemented) = %q", got)
 	}
 }

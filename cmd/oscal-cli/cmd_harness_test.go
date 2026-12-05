@@ -9,6 +9,8 @@ package main_test
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -252,9 +254,10 @@ func TestSSPComponentsFlagEmitsSystemComponents(t *testing.T) {
 		SystemSecurityPlan struct {
 			SystemImplementation struct {
 				Components []struct {
-					UUID string `json:"uuid"`
-					Name string `json:"name"`
-				} `json:"system-components"`
+					UUID  string `json:"uuid"`
+					Title string `json:"title"`
+					Type  string `json:"type"`
+				} `json:"components"`
 			} `json:"system-implementation"`
 		} `json:"system-security-plan"`
 	}
@@ -262,18 +265,25 @@ func TestSSPComponentsFlagEmitsSystemComponents(t *testing.T) {
 		t.Fatalf("ssp json not valid: %v\n%s", err, so)
 	}
 	got := doc.SystemSecurityPlan.SystemImplementation.Components
-	if len(got) != 2 {
-		t.Fatalf("system-components len = %d, want 2", len(got))
+	if len(got) != 3 {
+		t.Fatalf("components len = %d, want 3 (the system plus the two named assets)", len(got))
 	}
+	if got[0].Type != "this-system" {
+		t.Errorf("component[0] type = %q, want this-system", got[0].Type)
+	}
+	got = got[1:]
 	want := map[string]string{
 		"core-bank-db": "c1f0e0b0-0000-4000-8000-000000000001",
 		"api-gateway":  "c1f0e0b0-0000-4000-8000-000000000002",
 	}
 	for _, c := range got {
-		if want[c.Name] != c.UUID {
-			t.Errorf("component %q uuid = %q, want %q", c.Name, c.UUID, want[c.Name])
+		if want[c.Title] != c.UUID {
+			t.Errorf("component %q uuid = %q, want %q", c.Title, c.UUID, want[c.Title])
 		}
-		want[c.Name] = "" // mark seen
+		if c.Type == "" {
+			t.Errorf("component %q has no type", c.Title)
+		}
+		want[c.Title] = "" // mark seen
 	}
 }
 
@@ -373,6 +383,39 @@ func TestValidateAcceptsValidCatalog(t *testing.T) {
 	}
 	if !strings.Contains(so, "conformant catalog") {
 		t.Errorf("validate output missing conformance line:\n%s", so)
+	}
+}
+
+// TestValidateJSONFormatExitsNonZeroOnInvalid pins the exit contract of the
+// machine-readable mode. --format json is the option a CI gate is most likely
+// to choose, and it used to print {"ok":false} and exit 0: a pipeline keyed on
+// the exit code passed every document, including one with no uuid and no
+// controls. Text mode has always exited 1, so the option changed the verdict.
+func TestValidateJSONFormatExitsNonZeroOnInvalid(t *testing.T) {
+	// A catalog with no uuid and no controls: structurally unusable.
+	bad := `{"catalog":{"metadata":{"title":"t","version":"1"}}}`
+
+	so, se, code := run(t, []string{"validate", "--file", "-", "--format", "json"}, bad)
+	if code != 1 {
+		t.Fatalf("validate --format json on an invalid document: exit = %d, want 1 (stderr: %s)", code, se)
+	}
+	var res struct {
+		OK       bool     `json:"ok"`
+		Problems []string `json:"problems"`
+	}
+	if err := json.Unmarshal([]byte(so), &res); err != nil {
+		t.Fatalf("json output not parseable: %v\n%s", err, so)
+	}
+	if res.OK {
+		t.Errorf("invalid document reported ok:true:\n%s", so)
+	}
+	if len(res.Problems) == 0 {
+		t.Errorf("invalid document reported no problems:\n%s", so)
+	}
+
+	// The valid direction must keep exiting 0, so the fix cannot be "always 1".
+	if _, _, code := run(t, []string{"validate", "--file", fixture("testdata/ism-catalog.json"), "--format", "json"}, ""); code != 0 {
+		t.Errorf("valid document with --format json: exit = %d, want 0", code)
 	}
 }
 
@@ -630,8 +673,20 @@ func TestFindingsEmitsAssessmentResults(t *testing.T) {
 	}
 	var doc struct {
 		AssessmentResults struct {
+			ImportAP struct {
+				Href string `json:"href"`
+			} `json:"import-ap"`
 			Results []struct {
-				Findings []any `json:"findings"`
+				Start            string `json:"start"`
+				ReviewedControls struct {
+					ControlSelections []struct {
+						IncludeControls []struct {
+							ControlID string `json:"control-id"`
+						} `json:"include-controls"`
+					} `json:"control-selections"`
+				} `json:"reviewed-controls"`
+				Findings []any  `json:"findings"`
+				Remarks  string `json:"remarks"`
 			} `json:"results"`
 		} `json:"assessment-results"`
 	}
@@ -641,12 +696,24 @@ func TestFindingsEmitsAssessmentResults(t *testing.T) {
 	if doc.AssessmentResults.Results == nil {
 		t.Fatalf("assessment-results top-level key missing from:\n%s", so)
 	}
-	// The controls fixture defines a fixed control set; the scaffold emits one
-	// blank finding per control, so the count must match the fixture exactly.
-	if n := len(doc.AssessmentResults.Results[0].Findings); n == 0 {
-		t.Errorf("expected at least one finding, got 0:\n%s", so)
-	} else {
-		t.Logf("round-trip produced %d findings", n)
+	if doc.AssessmentResults.ImportAP.Href == "" {
+		t.Error("import-ap href missing (required by OSCAL)")
+	}
+	r := doc.AssessmentResults.Results[0]
+	if r.Start == "" || len(r.ReviewedControls.ControlSelections) == 0 {
+		t.Errorf("result missing start/reviewed-controls:\n%s", so)
+	}
+	// An unpopulated scaffold records no determination, so OSCAL has nothing to
+	// carry as a finding: the controls stay visible in reviewed-controls and the
+	// result remarks say so.
+	if len(r.Findings) != 0 {
+		t.Errorf("blank workbook produced %d findings, want 0", len(r.Findings))
+	}
+	if !strings.Contains(r.Remarks, "no assessor determination") {
+		t.Errorf("remarks do not disclose the unassessed controls: %q", r.Remarks)
+	}
+	if n := len(r.ReviewedControls.ControlSelections[0].IncludeControls); n == 0 {
+		t.Error("reviewed-controls lists no controls in scope")
 	}
 }
 
@@ -810,6 +877,7 @@ func TestComponentsProvenanceRejectsMissingValue(t *testing.T) {
 		"ssp",
 		"--controls", fixture("testdata/controls-protected.json"),
 		"--system", "core-banking",
+		"--profile", "#ISM_PROTECTED",
 		"--components", "db=00000000-0000-4000-8000-000000000001@terraform-address:",
 		"--format", "json",
 	}, "")
@@ -825,5 +893,934 @@ func TestNoArgsPrintsUsageAndFails(t *testing.T) {
 	}
 	if !strings.Contains(se, "Usage:") {
 		t.Errorf("stderr missing usage:\n%s", se)
+	}
+}
+
+// TestFindingsInputAcceptsStdinAndURL pins the input contract the help states
+// for every other verb: a path, an http(s) URL, or "-" for stdin. --input was
+// the one file flag that called os.ReadFile directly, so the workbook could
+// not arrive over a pipe or from a URL and the verb was excluded from the
+// tool's own piping story. The transport must not change the document: the
+// same workbook over three transports yields the same bytes.
+func TestFindingsInputAcceptsStdinAndURL(t *testing.T) {
+	wb, err := os.ReadFile(fixture("demo/data/meridian-irap-filled.xlsx"))
+	if err != nil {
+		t.Fatalf("read workbook: %v", err)
+	}
+	args := func(input string) []string {
+		return []string{
+			"findings", "--controls", fixture("demo/data/meridian-controls.json"),
+			"--system", "core-banking", "--input", input, "--format", "json",
+		}
+	}
+
+	fileOut, fileErr, code := run(t, args(fixture("demo/data/meridian-irap-filled.xlsx")), "")
+	if code != 0 {
+		t.Fatalf("file: exit = %d, want 0: %s", code, fileErr)
+	}
+
+	stdinOut, stdinErr, code := run(t, args("-"), string(wb))
+	if code != 0 {
+		t.Fatalf("stdin: exit = %d, want 0: %s", code, stdinErr)
+	}
+	if stdinOut != fileOut {
+		t.Errorf("stdin produced a different document from the file path")
+	}
+
+	base, path := urlServer(t, "demo/data/meridian-irap-filled.xlsx")
+	urlOut, urlErr, code := run(t, args(base+path), "")
+	if code != 0 {
+		t.Fatalf("url: exit = %d, want 0: %s", code, urlErr)
+	}
+	if urlOut != fileOut {
+		t.Errorf("URL produced a different document from the file path")
+	}
+}
+
+// TestFormatRejectsUnknownValue pins --format as a contract rather than a hint.
+// Every verb used to fall through to its default branch on an unrecognised
+// value, so `--format ymal` in a scheduled job emitted text (or JSON, for
+// component-def) and exited 0: the pipeline got the wrong artifact and no
+// error. Unknown values are now a usage error (exit 2) naming the legal set.
+func TestFormatRejectsUnknownValue(t *testing.T) {
+	// Required flags are deliberately omitted: the format check runs before the
+	// required-argument guard, so the failure names the format, not the input.
+	verbs := []string{
+		"apply", "diff", "matrix", "map", "ssp", "findings",
+		"components", "component-def", "validate", "assess", "legacy",
+	}
+	for _, verb := range verbs {
+		t.Run(verb, func(t *testing.T) {
+			_, se, code := run(t, []string{verb, "--format", "yaml"}, "")
+			if code != 2 {
+				t.Fatalf("%s --format yaml: exit = %d, want 2 (stderr: %s)", verb, code, se)
+			}
+			if !strings.Contains(se, "--format") || !strings.Contains(se, "allowed") {
+				t.Errorf("%s: error does not name the flag and the legal values:\n%s", verb, se)
+			}
+		})
+	}
+}
+
+// TestMatrixFormatXLSXRequiresIRAP pins the one format/flag combination the
+// help already describes: xlsx is the IRAP workbook, so asking for it without
+// --irap must fail rather than silently print the markdown matrix.
+func TestMatrixFormatXLSXRequiresIRAP(t *testing.T) {
+	_, se, code := run(t, []string{
+		"matrix", "--controls", fixture("testdata/controls-protected.json"), "--format", "xlsx",
+	}, "")
+	if code != 2 {
+		t.Fatalf("matrix --format xlsx without --irap: exit = %d, want 2 (stderr: %s)", code, se)
+	}
+	if !strings.Contains(se, "--irap") {
+		t.Errorf("error does not point at --irap:\n%s", se)
+	}
+}
+
+// TestFormatAcceptsItsOwnValues keeps the guard honest: the values each verb
+// documents must still run.
+func TestFormatAcceptsItsOwnValues(t *testing.T) {
+	cases := []struct {
+		name string
+		args []string
+	}{
+		{"apply-json", []string{"apply", "--catalog", fixture("testdata/ism-catalog.json"), "--classification", "PROTECTED", "--format", "json"}},
+		{"matrix-csv", []string{"matrix", "--controls", fixture("testdata/controls-protected.json"), "--format", "csv"}},
+		{"matrix-irap-xlsx-dry", []string{"matrix", "--irap", "--catalog", fixture("testdata/ism-catalog-irap.json"), "--format", "csv"}},
+		{"legacy-controls", []string{"legacy", "--input", fixture("data/work/adapter_rows.json"), "--format", "controls"}},
+		{"validate-json", []string{"validate", "--file", fixture("testdata/ism-catalog.json"), "--format", "json"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, se, code := run(t, tc.args, ""); code != 0 {
+				t.Errorf("exit = %d, want 0: %s", code, se)
+			}
+		})
+	}
+}
+
+// TestAuthoredDocumentsStampRequiredMetadata pins the two metadata keys OSCAL
+// requires and this toolchain used to omit. The stamp is deterministic by
+// default (a fixed sentinel) and announced on stderr, so a placeholder date is
+// never mistaken for a real one; --last-modified overrides it.
+func TestAuthoredDocumentsStampRequiredMetadata(t *testing.T) {
+	sspArgs := []string{
+		"ssp", "--controls", fixture("testdata/controls-protected.json"),
+		"--system", "core-banking", "--profile", "#ISM_PROTECTED", "--format", "json",
+	}
+	so, se, code := run(t, sspArgs, "")
+	if code != 0 {
+		t.Fatalf("ssp exit = %d, want 0: %s", code, se)
+	}
+	var doc struct {
+		SystemSecurityPlan struct {
+			Metadata struct {
+				LastModified string `json:"last-modified"`
+				OscalVersion string `json:"oscal-version"`
+			} `json:"metadata"`
+		} `json:"system-security-plan"`
+	}
+	if err := json.Unmarshal([]byte(so), &doc); err != nil {
+		t.Fatalf("ssp json not parseable: %v", err)
+	}
+	if got := doc.SystemSecurityPlan.Metadata.LastModified; got != "1970-01-01T00:00:00Z" {
+		t.Errorf("ssp last-modified = %q, want the deterministic sentinel", got)
+	}
+	if got := doc.SystemSecurityPlan.Metadata.OscalVersion; got != "1.2.3" {
+		t.Errorf("ssp oscal-version = %q, want 1.2.3", got)
+	}
+	if !strings.Contains(se, "note:") {
+		t.Errorf("stderr does not flag the placeholder date:\n%s", se)
+	}
+
+	// An explicit stamp is used verbatim and is not announced as a placeholder.
+	withStamp := append(append([]string{}, sspArgs...), "--last-modified", "2026-12-04T09:30:00+11:00")
+	so, se, code = run(t, withStamp, "")
+	if code != 0 {
+		t.Fatalf("ssp --last-modified exit = %d, want 0: %s", code, se)
+	}
+	if err := json.Unmarshal([]byte(so), &doc); err != nil {
+		t.Fatalf("ssp json not parseable: %v", err)
+	}
+	if got := doc.SystemSecurityPlan.Metadata.LastModified; got != "2026-12-04T09:30:00+11:00" {
+		t.Errorf("ssp last-modified = %q, want the explicit value", got)
+	}
+	if strings.Contains(se, "note:") {
+		t.Errorf("explicit stamp still announced as a placeholder:\n%s", se)
+	}
+
+	// A stamp without a timezone is rejected: OSCAL requires one.
+	if _, se, code := run(t, append(append([]string{}, sspArgs...), "--last-modified", "2026-12-04"), ""); code == 0 {
+		t.Fatalf("expected a non-zero exit for an unzoned stamp; stderr: %s", se)
+	}
+}
+
+// TestComponentDefAndFindingsStampMetadata keeps the other two emitters wired to
+// the same resolution, so no authored document ships without the keys.
+func TestComponentDefAndFindingsStampMetadata(t *testing.T) {
+	root := t.TempDir()
+	writeMount(t, root, "aws/aws-kms.json",
+		`{"name":"aws-kms","type":"service","controls":["ism-1405"],"source":"https://example.gov/ism-catalog.json"}`)
+
+	so, se, code := run(t, []string{"component-def", "--dir", root, "--provider", "aws"}, "")
+	if code != 0 {
+		t.Fatalf("component-def exit = %d, want 0: %s", code, se)
+	}
+	var cd struct {
+		ComponentDefinition struct {
+			Metadata struct {
+				LastModified string `json:"last-modified"`
+				OscalVersion string `json:"oscal-version"`
+			} `json:"metadata"`
+		} `json:"component-definition"`
+	}
+	if err := json.Unmarshal([]byte(so), &cd); err != nil {
+		t.Fatalf("component-def json not parseable: %v", err)
+	}
+	if cd.ComponentDefinition.Metadata.LastModified == "" || cd.ComponentDefinition.Metadata.OscalVersion == "" {
+		t.Errorf("component-def metadata missing required keys: %+v", cd.ComponentDefinition.Metadata)
+	}
+
+	arOut, arErr, code := run(t, []string{
+		"findings", "--controls", fixture("demo/data/meridian-controls.json"),
+		"--system", "core-banking", "--input", fixture("demo/data/meridian-irap-filled.xlsx"),
+		"--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("findings exit = %d, want 0: %s", code, arErr)
+	}
+	var arDoc struct {
+		AssessmentResults struct {
+			Metadata struct {
+				LastModified string `json:"last-modified"`
+				OscalVersion string `json:"oscal-version"`
+			} `json:"metadata"`
+		} `json:"assessment-results"`
+	}
+	if err := json.Unmarshal([]byte(arOut), &arDoc); err != nil {
+		t.Fatalf("assessment-results json not parseable: %v", err)
+	}
+	if arDoc.AssessmentResults.Metadata.LastModified == "" || arDoc.AssessmentResults.Metadata.OscalVersion == "" {
+		t.Errorf("assessment-results metadata missing required keys: %+v", arDoc.AssessmentResults.Metadata)
+	}
+}
+
+// A bad --version is a usage error: the value cannot be acted on at all, so it
+// must exit 2 like an unknown --format, not 1 like an invalid document. A
+// scheduled job uses that difference to tell a typo in its own config from a
+// bad input file.
+func TestBadVersionIsAUsageError(t *testing.T) {
+	// Both verbs that accept --version: fetch downloads, apply resolves a mirror.
+	cases := [][]string{
+		{"fetch", "--version", "../x", "--classification", "PROTECTED"},
+		{"apply", "--mirror", "--classification", "PROTECTED", "--version", "../x"},
+	}
+	for _, args := range cases {
+		t.Run(args[0], func(t *testing.T) {
+			_, stderr, code := run(t, args, "")
+			if code != 2 {
+				t.Fatalf("exit = %d, want 2 (usage error); stderr: %s", code, stderr)
+			}
+			if !strings.Contains(stderr, "invalid version") {
+				t.Errorf("stderr = %q, want it to name the invalid version", stderr)
+			}
+		})
+	}
+}
+
+// `oscal-cli version` answers the question a pipeline asks before it trusts a
+// document: which build produced this?
+func TestVersionVerbReportsTheBuild(t *testing.T) {
+	out, _, code := run(t, []string{"version"}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0; output: %s", code, out)
+	}
+	for _, want := range []string{"oscal-cli", "oscal 1.2.3"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output = %q, want it to contain %q", out, want)
+		}
+	}
+}
+
+// `findings --poam` answers the question an assessment-results document leaves
+// open: who fixes what, by when. One item per control the assessor did not find
+// satisfied, traceable back to the assessment that raised it.
+func TestFindingsPoamEmitsRemediationItems(t *testing.T) {
+	so, se, code := run(t, []string{
+		"findings",
+		"--controls", fixture("demo/data/meridian-controls.json"),
+		"--system", "meridian",
+		"--input", fixture("demo/data/meridian-irap-filled.xlsx"),
+		"--poam",
+	}, "")
+	if code != 0 {
+		t.Fatalf("findings --poam exit = %d, want 0: %s", code, se)
+	}
+
+	var doc struct {
+		Plan struct {
+			SystemID  string `json:"system-id"`
+			PoamItems []struct {
+				Title string `json:"title"`
+				Desc  string `json:"description"`
+				Props []struct {
+					Name  string `json:"name"`
+					Value string `json:"value"`
+				} `json:"props"`
+			} `json:"poam-items"`
+		} `json:"plan-of-action-and-milestones"`
+	}
+	if err := json.Unmarshal([]byte(so), &doc); err != nil {
+		t.Fatalf("poam output is not JSON: %v\n%s", err, so)
+	}
+	if doc.Plan.SystemID != "meridian" {
+		t.Errorf("system-id = %q, want meridian", doc.Plan.SystemID)
+	}
+	if len(doc.Plan.PoamItems) == 0 {
+		t.Fatalf("no poam items emitted; an assessment with failures must produce remediation work:\n%s", so)
+	}
+	for _, item := range doc.Plan.PoamItems {
+		if !strings.HasPrefix(item.Title, "Remediate ") {
+			t.Errorf("item title = %q, want it to start with Remediate", item.Title)
+		}
+		if item.Desc == "" {
+			t.Errorf("item %q has no description", item.Title)
+		}
+		var controlID, status string
+		for _, p := range item.Props {
+			switch p.Name {
+			case "control-id":
+				controlID = p.Value
+			case "assessor-status":
+				status = p.Value
+			}
+		}
+		if controlID == "" {
+			t.Errorf("item %q carries no control-id", item.Title)
+		}
+		if status == "" {
+			t.Errorf("item %q carries no assessor-status", item.Title)
+		}
+	}
+	if strings.Contains(so, `"assessment-results"`) {
+		t.Error("--poam emitted an assessment-results document as well")
+	}
+
+	// The description must carry what the assessor wrote about the gap, not just
+	// the status word — a remediation ticket whose body says "Not Satisfied" tells
+	// the owner nothing.
+	var described bool
+	for _, item := range doc.Plan.PoamItems {
+		if strings.Contains(item.Desc, "Incident response plan exercised") {
+			described = true
+		}
+	}
+	if !described {
+		t.Errorf("no poam item carries the assessor's implementation note; descriptions: %+v", doc.Plan.PoamItems)
+	}
+}
+
+// A plan built against an older ISM baseline is not wrong, it is out of date —
+// and until now nothing said so. `stale` compares the version the plan recorded
+// with the one that is current, so CI can fail on a plan that has fallen behind.
+func TestStaleComparesTheRecordedBaseline(t *testing.T) {
+	dir := t.TempDir()
+	sspPath := filepath.Join(dir, "ssp.json")
+
+	so, se, code := run(t, []string{
+		"ssp", "--controls", fixture("testdata/controls-protected.json"),
+		"--system", "core-banking", "--profile", "#ISM_PROTECTED",
+		"--baseline-version", "v2026.09.4", "--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("ssp exit = %d, want 0: %s", code, se)
+	}
+	if err := os.WriteFile(sspPath, []byte(so), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Current: the plan matches the baseline in force.
+	if _, se, code := run(t, []string{"stale", "--ssp", sspPath, "--latest", "v2026.09.4"}, ""); code != 0 {
+		t.Fatalf("stale exit = %d, want 0 for a current plan: %s", code, se)
+	}
+
+	// Behind: the baseline moved.
+	out, _, code := run(t, []string{"stale", "--ssp", sspPath, "--latest", "v2026.12.1"}, "")
+	if code != 1 {
+		t.Fatalf("stale exit = %d, want 1 for an out-of-date plan; output: %s", code, out)
+	}
+	for _, want := range []string{"v2026.09.4", "v2026.12.1"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output %q does not name %s", out, want)
+		}
+	}
+}
+
+// A plan that records no baseline cannot be compared, and saying "fresh" would
+// be a lie: it is unknown, and CI must treat it as a failure to establish.
+func TestStaleWithoutARecordedBaselineFails(t *testing.T) {
+	dir := t.TempDir()
+	sspPath := filepath.Join(dir, "ssp.json")
+	so, se, code := run(t, []string{
+		"ssp", "--controls", fixture("testdata/controls-protected.json"),
+		"--system", "core-banking", "--profile", "#ISM_PROTECTED", "--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("ssp exit = %d, want 0: %s", code, se)
+	}
+	if err := os.WriteFile(sspPath, []byte(so), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, _, code := run(t, []string{"stale", "--ssp", sspPath, "--latest", "v2026.12.1"}, "")
+	if code != 1 {
+		t.Fatalf("stale exit = %d, want 1 when no baseline version is recorded; output: %s", code, out)
+	}
+	if !strings.Contains(out, "baseline") {
+		t.Errorf("output %q does not explain that no baseline version was recorded", out)
+	}
+}
+
+// Binding beyond loopback without a token is a configuration error, and it is
+// refused before the listener opens rather than warned about after.
+func TestServeRefusesNonLoopbackWithoutAToken(t *testing.T) {
+	_, stderr, code := run(t, []string{"serve", "--addr", "0.0.0.0:0"}, "")
+	if code != 2 {
+		t.Fatalf("exit = %d, want 2 (usage error); stderr: %s", code, stderr)
+	}
+	if !strings.Contains(stderr, "token") {
+		t.Errorf("stderr = %q, want it to say a token is required", stderr)
+	}
+}
+
+// Evidence in a workbook is a label. When the artefacts are on disk, the label
+// can become a verified reference: a slug-matched file, hashed, with its date.
+func TestFindingsHashesEvidenceFromADirectory(t *testing.T) {
+	dir := t.TempDir()
+	content := []byte("exercise report contents")
+	if err := os.WriteFile(filepath.Join(dir, "exercise-report-plan-v3.txt"), content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(content)
+
+	so, se, code := run(t, []string{
+		"findings",
+		"--controls", fixture("demo/data/meridian-controls.json"),
+		"--system", "meridian",
+		"--input", fixture("demo/data/meridian-irap-filled.xlsx"),
+		"--evidence-dir", dir,
+	}, "")
+	if code != 0 {
+		t.Fatalf("findings exit = %d, want 0: %s", code, se)
+	}
+	wantHex := hex.EncodeToString(sum[:])
+	if !strings.Contains(so, wantHex) {
+		t.Errorf("emitted document does not carry the artefact digest %s", wantHex)
+	}
+	if !strings.Contains(so, "verified-artefact") {
+		t.Error("emitted document does not mark the evidence as a verified artefact")
+	}
+	if strings.Contains(so, "typed") {
+		t.Error("unexpected marker in output")
+	}
+}
+
+// The plan verb issues the scope before a workbook goes out, so the results
+// document later has something real to import.
+func TestPlanEmitsAnAssessmentPlan(t *testing.T) {
+	so, se, code := run(t, []string{
+		"plan",
+		"--controls", fixture("testdata/controls-protected.json"),
+		"--system", "core-banking",
+		"--ssp", "./core-banking.ssp.json",
+		"--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("plan exit = %d, want 0: %s", code, se)
+	}
+	var doc struct {
+		Plan struct {
+			UUID      string `json:"uuid"`
+			ImportSSP struct {
+				Href string `json:"href"`
+			} `json:"import-ssp"`
+			ReviewedControls struct {
+				ControlSelections []struct {
+					IncludeControls []any `json:"include-controls"`
+				} `json:"control-selections"`
+			} `json:"reviewed-controls"`
+		} `json:"assessment-plan"`
+	}
+	if err := json.Unmarshal([]byte(so), &doc); err != nil {
+		t.Fatalf("plan output is not JSON: %v\n%s", err, so)
+	}
+	if doc.Plan.UUID == "" || doc.Plan.ImportSSP.Href != "./core-banking.ssp.json" {
+		t.Errorf("plan head = %+v, want a uuid and the SSP href", doc.Plan)
+	}
+	if got := len(doc.Plan.ReviewedControls.ControlSelections[0].IncludeControls); got == 0 {
+		t.Error("plan carries no controls in scope")
+	}
+}
+
+// The plan is an authored document type, so the structural check has to know it.
+func TestValidateAcceptsAnAssessmentPlan(t *testing.T) {
+	plan, se, code := run(t, []string{
+		"plan", "--controls", fixture("testdata/controls-protected.json"),
+		"--system", "core-banking", "--ssp", "./core-banking.ssp.json", "--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("plan exit = %d: %s", code, se)
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "plan.json")
+	if err := os.WriteFile(path, []byte(plan), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, se2, code := run(t, []string{"validate", "--file", path}, "")
+	if code != 0 {
+		t.Fatalf("validate exit = %d, want 0: %s\n%s", code, se2, out)
+	}
+	if !strings.Contains(out, "assessment-plan") {
+		t.Errorf("validate output does not name the kind: %q", out)
+	}
+}
+
+// With a plan, the results document imports it — a reference a validator and a
+// reader can follow, instead of a URN nobody serves.
+func TestFindingsImportsThePlan(t *testing.T) {
+	dir := t.TempDir()
+	planPath := filepath.Join(dir, "plan.json")
+	// The plan and the workbook are issued against the same control inventory.
+	plan, se, code := run(t, []string{
+		"plan", "--controls", fixture("demo/data/meridian-controls.json"),
+		"--system", "meridian", "--ssp", "./meridian.ssp.json", "--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("plan exit = %d: %s", code, se)
+	}
+	if err := os.WriteFile(planPath, []byte(plan), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	so, se2, code := run(t, []string{
+		"findings", "--controls", fixture("demo/data/meridian-controls.json"),
+		"--system", "meridian", "--input", fixture("demo/data/meridian-irap-filled.xlsx"),
+		"--plan", planPath, "--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("findings exit = %d, want 0: %s", code, se2)
+	}
+	var doc struct {
+		AR struct {
+			ImportAP struct {
+				Href string `json:"href"`
+			} `json:"import-ap"`
+		} `json:"assessment-results"`
+	}
+	if err := json.Unmarshal([]byte(so), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.AR.ImportAP.Href != planPath {
+		t.Errorf("import-ap href = %q, want the plan path %q", doc.AR.ImportAP.Href, planPath)
+	}
+}
+
+// A workbook row outside the plan's scope is a scope breach, not a style
+// question: it fails and names the controls.
+func TestFindingsRejectsRowsOutsideThePlanScope(t *testing.T) {
+	dir := t.TempDir()
+	scopePath := filepath.Join(dir, "scope.json")
+	// A scope of one control, while the workbook covers several.
+	scope := `[{"id":"ism-0009","title":"Only this one"}]`
+	if err := os.WriteFile(scopePath, []byte(scope), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	planPath := filepath.Join(dir, "plan.json")
+	plan, se, code := run(t, []string{
+		"plan", "--controls", scopePath, "--system", "meridian",
+		"--ssp", "./meridian.ssp.json", "--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("plan exit = %d: %s", code, se)
+	}
+	if err := os.WriteFile(planPath, []byte(plan), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	_, stderr, code := run(t, []string{
+		"findings", "--controls", fixture("demo/data/meridian-controls.json"),
+		"--system", "meridian", "--input", fixture("demo/data/meridian-irap-filled.xlsx"),
+		"--plan", planPath, "--format", "json",
+	}, "")
+	if code == 0 {
+		t.Fatal("findings accepted a workbook with rows outside the plan's scope")
+	}
+	if !strings.Contains(stderr, "ism-0043") {
+		t.Errorf("error does not name the out-of-scope control: %s", stderr)
+	}
+
+	// The same input without a plan still succeeds: the check is the plan's.
+	if _, _, code := run(t, []string{
+		"findings", "--controls", fixture("demo/data/meridian-controls.json"),
+		"--system", "meridian", "--input", fixture("demo/data/meridian-irap-filled.xlsx"),
+		"--format", "json",
+	}, ""); code != 0 {
+		t.Fatalf("findings without --plan exit = %d, want 0", code)
+	}
+}
+
+// With a component-definition that records a control, the SSP binds that control
+// to the provider component rather than claiming the system implements it.
+func TestSSPBindsCoveredControlsToTheProvider(t *testing.T) {
+	provider := "cccccccc-3333-4333-8333-cccccccccccc"
+	dir := t.TempDir()
+	defPath := filepath.Join(dir, "provider.json")
+	def := `{"component-definition":{"uuid":"dddddddd-4444-4444-8444-dddddddddddd",
+	  "metadata":{"title":"provider","last-modified":"1970-01-01T00:00:00Z","version":"1","oscal-version":"1.2.3"},
+	  "components":[{"uuid":"` + provider + `","type":"service","title":"aws-kms","description":"Key management.",
+	    "control-implementations":[{"uuid":"eeeeeeee-5555-4555-8555-eeeeeeeeeeee","source":"#ISM_PROTECTED","description":"Controls it supports.",
+	      "implemented-requirements":[{"uuid":"ffffffff-6666-4666-8666-ffffffffffff","control-id":"ism-1637","description":"Supports ism-1637."}]}]}],
+	  "capabilities":[{"uuid":"99999999-7777-4777-8777-999999999999","name":"key-management","description":"Key management.",
+	    "incorporates-components":[{"component-uuid":"` + provider + `","description":"kms"}]}]}}`
+	if err := os.WriteFile(defPath, []byte(def), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	so, se, code := run(t, []string{
+		"ssp", "--controls", fixture("testdata/controls-protected.json"),
+		"--system", "core-banking", "--profile", "#ISM_PROTECTED",
+		"--component-def", defPath, "--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("ssp exit = %d, want 0: %s", code, se)
+	}
+	var doc struct {
+		SSP struct {
+			CI struct {
+				ImplementedRequirements []struct {
+					ControlID    string `json:"control-id"`
+					ByComponents []struct {
+						ComponentUUID string `json:"component-uuid"`
+						Status        struct {
+							State string `json:"state"`
+						} `json:"implementation-status"`
+						Props []struct{ Name string } `json:"props"`
+					} `json:"by-components"`
+				} `json:"implemented-requirements"`
+			} `json:"control-implementation"`
+		} `json:"system-security-plan"`
+	}
+	if err := json.Unmarshal([]byte(so), &doc); err != nil {
+		t.Fatalf("ssp output is not JSON: %v", err)
+	}
+	var found bool
+	for _, r := range doc.SSP.CI.ImplementedRequirements {
+		if r.ControlID != "ism-1637" {
+			continue
+		}
+		found = true
+		if len(r.ByComponents) != 1 || r.ByComponents[0].ComponentUUID != provider {
+			t.Fatalf("ism-1637 by-components = %+v, want the provider", r.ByComponents)
+		}
+		if r.ByComponents[0].Status.State != "planned" {
+			t.Errorf("state = %q, want planned (records the catalogue's claim, never asserts implementation)", r.ByComponents[0].Status.State)
+		}
+		var marked bool
+		for _, p := range r.ByComponents[0].Props {
+			if p.Name == "inheritance" {
+				marked = true
+			}
+		}
+		if !marked {
+			t.Error("no inheritance prop on the provider binding")
+		}
+	}
+	if !found {
+		t.Fatal("no requirement for the covered control")
+	}
+}
+
+// An inherited control is the provider's to evidence. With the SSP in hand,
+// findings can leave those rows out of the assessment it records — and say which
+// ones it left out, rather than silently narrowing the scope.
+func TestFindingsExcludesInheritedControls(t *testing.T) {
+	provider := "cccccccc-3333-4333-8333-cccccccccccc"
+	dir := t.TempDir()
+	defPath := filepath.Join(dir, "provider.json")
+	def := `{"component-definition":{"uuid":"dddddddd-4444-4444-8444-dddddddddddd",
+	  "metadata":{"title":"provider","last-modified":"1970-01-01T00:00:00Z","version":"1","oscal-version":"1.2.3"},
+	  "components":[{"uuid":"` + provider + `","type":"service","title":"aws-kms","description":"Key management.",
+	    "control-implementations":[{"uuid":"eeeeeeee-5555-4555-8555-eeeeeeeeeeee","source":"#ISM_PROTECTED","description":"Controls it supports.",
+	      "implemented-requirements":[{"uuid":"ffffffff-6666-4666-8666-ffffffffffff","control-id":"ism-0009","description":"Supports ism-0009."}]}]}]}}`
+	if err := os.WriteFile(defPath, []byte(def), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	sspPath := filepath.Join(dir, "ssp.json")
+	// The SSP must cover the same inventory the workbook does, or there is no
+	// requirement to inherit.
+	sspOut, se, code := run(t, []string{
+		"ssp", "--controls", fixture("demo/data/meridian-controls.json"),
+		"--system", "meridian", "--profile", "#ISM_PROTECTED",
+		"--component-def", defPath, "--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("ssp exit = %d: %s", code, se)
+	}
+	if err := os.WriteFile(sspPath, []byte(sspOut), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	so, se2, code := run(t, []string{
+		"findings", "--controls", fixture("demo/data/meridian-controls.json"),
+		"--system", "meridian", "--input", fixture("demo/data/meridian-irap-filled.xlsx"),
+		"--ssp", sspPath, "--exclude-inherited", "--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("findings exit = %d, want 0: %s", code, se2)
+	}
+	var doc struct {
+		AR struct {
+			Results []struct {
+				Findings []struct {
+					Target struct {
+						ID string `json:"target-id"`
+					} `json:"target"`
+				} `json:"findings"`
+			} `json:"results"`
+		} `json:"assessment-results"`
+	}
+	if err := json.Unmarshal([]byte(so), &doc); err != nil {
+		t.Fatalf("output is not JSON: %v", err)
+	}
+	for _, r := range doc.AR.Results {
+		for _, f := range r.Findings {
+			if f.Target.ID == "ism-0009" {
+				t.Error("an inherited control was recorded as a finding")
+			}
+		}
+	}
+	if !strings.Contains(se2, "inherited") {
+		t.Errorf("stderr does not say what was excluded: %q", se2)
+	}
+
+	// --exclude-inherited without an SSP cannot know what is inherited.
+	if _, _, code := run(t, []string{
+		"findings", "--controls", fixture("demo/data/meridian-controls.json"),
+		"--system", "meridian", "--input", fixture("demo/data/meridian-irap-filled.xlsx"),
+		"--exclude-inherited", "--format", "json",
+	}, ""); code == 0 {
+		t.Error("--exclude-inherited without --ssp was accepted")
+	}
+}
+
+// The AR names its inputs by digest so a reader can tell what it was computed
+// from. This pins behaviour written in the same change rather than driving it.
+func TestFindingsRecordsInputDigests(t *testing.T) {
+	wb, err := os.ReadFile(fixture("demo/data/meridian-irap-filled.xlsx"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(wb)
+
+	so, se, code := run(t, []string{
+		"findings", "--controls", fixture("demo/data/meridian-controls.json"),
+		"--system", "meridian", "--input", fixture("demo/data/meridian-irap-filled.xlsx"),
+		"--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("findings exit = %d: %s", code, se)
+	}
+	var doc struct {
+		AR struct {
+			Metadata struct {
+				Props []struct{ Name, Value string } `json:"props"`
+			} `json:"metadata"`
+		} `json:"assessment-results"`
+	}
+	if err := json.Unmarshal([]byte(so), &doc); err != nil {
+		t.Fatal(err)
+	}
+	props := map[string]string{}
+	for _, p := range doc.AR.Metadata.Props {
+		props[p.Name] = p.Value
+	}
+	if got, want := props["input-workbook"], hex.EncodeToString(sum[:]); got != want {
+		t.Errorf("input-workbook = %q, want %q", got, want)
+	}
+	if props["input-controls"] == "" {
+		t.Error("no digest for the control inventory")
+	}
+}
+
+// An authorising officer reads systems, not documents: one row per system, with
+// the counts that drive a conversation.
+func TestRollupSummarisesSystems(t *testing.T) {
+	dir := t.TempDir()
+	mk := func(name, system string, scope, satisfied, notSatisfied int) string {
+		var includes, findings []string
+		for i := 0; i < scope; i++ {
+			includes = append(includes, `{"control-id":"c`+string(rune('a'+i))+`"}`)
+		}
+		for i := 0; i < satisfied; i++ {
+			findings = append(findings, `{"target":{"status":{"state":"satisfied"}}}`)
+		}
+		for i := 0; i < notSatisfied; i++ {
+			findings = append(findings, `{"target":{"status":{"state":"not-satisfied"}}}`)
+		}
+		body := `{"assessment-results":{"metadata":{"last-modified":"1970-01-01T00:00:00Z","props":[{"name":"system-id","value":"` + system + `"}]},"results":[{"reviewed-controls":{"control-selections":[{"include-controls":[` + strings.Join(includes, ",") + `]}]},"findings":[` + strings.Join(findings, ",") + `]}]}}`
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	a := mk("a.json", "alpha", 3, 2, 1)
+	b := mk("b.json", "beta", 2, 2, 0)
+
+	so, se, code := run(t, []string{"rollup", "--ar", a, "--ar", b, "--format", "csv"}, "")
+	if code != 0 {
+		t.Fatalf("rollup exit = %d: %s", code, se)
+	}
+	lines := strings.Split(strings.TrimSpace(so), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("csv lines = %d, want a header and two rows:\n%s", len(lines), so)
+	}
+	if !strings.Contains(lines[1], "alpha") || !strings.Contains(lines[2], "beta") {
+		t.Errorf("rows not in system order:\n%s", so)
+	}
+	if !strings.Contains(lines[1], "3") || !strings.Contains(lines[1], "2") {
+		t.Errorf("alpha row lacks its counts: %q", lines[1])
+	}
+}
+
+// The namespaced-prop rule is load-bearing (six defects, one cause), so it gets
+// an invariant test rather than a paragraph nobody reads. Every prop this
+// toolchain invents must carry a namespace; a bare name is constrained by the
+// model it sits in and can invalidate the document.
+func TestEmittedPropsAreNamespaced(t *testing.T) {
+	ours := map[string]bool{
+		"generator": true, "system-id": true, "baseline-version": true,
+		"input-workbook": true, "input-controls": true, "input-catalogue": true, "input-plan": true,
+		"implementation": true, "evidence": true, "assessor-status": true, "assessor-finding": true,
+		"capability": true, "inheritance": true, "control-id": true, "owner": true, "due": true,
+		"assessment-results-uuid": true, "evidence-status": true, "sha256": true, "recorded-at": true,
+	}
+	check := func(label, document string) {
+		t.Helper()
+		var walk func(v any, path string)
+		walk = func(v any, path string) {
+			switch node := v.(type) {
+			case map[string]any:
+				if props, ok := node["props"].([]any); ok {
+					for _, p := range props {
+						prop, ok := p.(map[string]any)
+						if !ok {
+							continue
+						}
+						name, _ := prop["name"].(string)
+						ns, _ := prop["ns"].(string)
+						if ours[name] && ns == "" {
+							t.Errorf("%s: prop %q at %s has no namespace", label, name, path)
+						}
+					}
+				}
+				for k, child := range node {
+					walk(child, path+"."+k)
+				}
+			case []any:
+				for i, child := range node {
+					walk(child, path+"[]")
+					_ = i
+				}
+			}
+		}
+		var doc any
+		if err := json.Unmarshal([]byte(document), &doc); err != nil {
+			t.Fatalf("%s is not JSON: %v", label, err)
+		}
+		walk(doc, label)
+	}
+
+	dir := t.TempDir()
+	provider := "cccccccc-3333-4333-8333-cccccccccccc"
+	defPath := filepath.Join(dir, "provider.json")
+	def := `{"component-definition":{"uuid":"dddddddd-4444-4444-8444-dddddddddddd",
+	  "metadata":{"title":"provider","last-modified":"1970-01-01T00:00:00Z","version":"1","oscal-version":"1.2.3"},
+	  "components":[{"uuid":"` + provider + `","type":"service","title":"aws-kms","description":"Key management.",
+	    "control-implementations":[{"uuid":"eeeeeeee-5555-4555-8555-eeeeeeeeeeee","source":"#ISM_PROTECTED","description":"Controls it supports.",
+	      "implemented-requirements":[{"uuid":"ffffffff-6666-4666-8666-ffffffffffff","control-id":"ism-0009","description":"Supports ism-0009."}]}]}],
+	  "capabilities":[{"uuid":"99999999-7777-4777-8777-999999999999","name":"key-management","description":"Key management.",
+	    "incorporates-components":[{"component-uuid":"` + provider + `","description":"kms"}]}]}}`
+	if err := os.WriteFile(defPath, []byte(def), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	evDir := filepath.Join(dir, "evidence")
+	if err := os.MkdirAll(evDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(evDir, "board-minutes-2026-q3.txt"), []byte("minutes"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	ssp, se, code := run(t, []string{
+		"ssp", "--controls", fixture("demo/data/meridian-controls.json"), "--system", "meridian",
+		"--profile", "#ISM_PROTECTED", "--component-def", defPath,
+		"--baseline-version", "v2026.09.4", "--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("ssp exit = %d: %s", code, se)
+	}
+	check("ssp", ssp)
+
+	planPath := filepath.Join(dir, "plan.json")
+	plan, se, code := run(t, []string{
+		"plan", "--controls", fixture("demo/data/meridian-controls.json"),
+		"--system", "meridian", "--ssp", "./meridian.ssp.oscal.json", "--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("plan exit = %d: %s", code, se)
+	}
+	if err := os.WriteFile(planPath, []byte(plan), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check("plan", plan)
+
+	ar, se, code := run(t, []string{
+		"findings", "--controls", fixture("demo/data/meridian-controls.json"), "--system", "meridian",
+		"--input", fixture("demo/data/meridian-irap-filled.xlsx"),
+		"--plan", planPath, "--evidence-dir", evDir, "--format", "json",
+	}, "")
+	if code != 0 {
+		t.Fatalf("findings exit = %d: %s", code, se)
+	}
+	check("ar", ar)
+
+	poam, se, code := run(t, []string{
+		"findings", "--controls", fixture("demo/data/meridian-controls.json"), "--system", "meridian",
+		"--input", fixture("demo/data/meridian-irap-filled.xlsx"), "--poam",
+	}, "")
+	if code != 0 {
+		t.Fatalf("poam exit = %d: %s", code, se)
+	}
+	check("poam", poam)
+}
+
+// Every verb that emits an OSCAL document defaults to JSON. ssp used to default
+// to a markdown summary, which is how a documented example ended up piping prose
+// into a .json file.
+func TestSSPDefaultsToJSON(t *testing.T) {
+	so, se, code := run(t, []string{
+		"ssp", "--controls", fixture("demo/data/meridian-controls.json"),
+		"--system", "meridian", "--profile", "#ISM_PROTECTED",
+	}, "")
+	if code != 0 {
+		t.Fatalf("ssp exit = %d: %s", code, se)
+	}
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(so), &doc); err != nil {
+		t.Fatalf("default output is not JSON (%v):\n%s", err, so)
+	}
+	if _, ok := doc["system-security-plan"]; !ok {
+		t.Errorf("default output has no system-security-plan key:\n%s", so)
 	}
 }

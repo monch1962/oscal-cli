@@ -20,11 +20,14 @@
 //	findings --controls FILE | --catalog FILE --system NAME --input wb.xlsx [--title T] [--version V] [--format json|text]
 //	                                                                     ingest a populated IRAP scaffold workbook -> OSCAL assessment-results
 //	components --register FILE --state FILE [--format text|json]         diff a governed component register against an IaC snapshot
-//	component-def --dir TREE [--provider NAME] [--format json|text]      author a component-definition per provider from a service-type tree
-//	component-def --manifest FILE [--format json|text]                   (compatibility) author from a flat manifest array
+//	component-def --dir TREE [--provider NAME] [--source URI] [--format json|jsonl|text]
+//	                                                                     author a component-definition per provider from a service-type tree
+//	component-def --manifest FILE [--source URI] [--format json|jsonl|text]
+//	                                                                     (compatibility) author from a flat manifest array
 //	fetch   --classification C [--essential-eight ML] [--version TAG] [--out DIR] [--base URL]
 //	                                                                     download a resolved ISM catalog
 //	validate --file FILE [--format text|json]                           structural conformance check
+//	                                                                    (catalog, SSP, component-definition, assessment-results)
 //	assess   --component-def FILE [--format xlsx|json|text] [--out PATH]  harvest a component-definition's hardening controls into an assessor scaffold workbook (xlsx requires --out)
 //	legacy   --input FILE [--threshold F] [--format text|json|controls] normalize adapter rows
 //	legacy   --connector xlsx|pdf --input FILE [--threshold F]          extract rows from a workbook/PDF, then normalize
@@ -33,17 +36,24 @@
 package main
 
 import (
+	"encoding/csv"
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/monch1962/oscal-cli/internal/digest"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
+	"sort"
+	"strconv"
 	"strings"
+	"text/tabwriter"
 	"time"
 
 	"github.com/monch1962/oscal-cli/internal/aescsf"
+	"github.com/monch1962/oscal-cli/internal/ap"
 	"github.com/monch1962/oscal-cli/internal/ar"
 	"github.com/monch1962/oscal-cli/internal/componentdef"
 	"github.com/monch1962/oscal-cli/internal/components"
@@ -56,8 +66,11 @@ import (
 	"github.com/monch1962/oscal-cli/internal/mapping"
 	"github.com/monch1962/oscal-cli/internal/mirror"
 	"github.com/monch1962/oscal-cli/internal/oscal"
+	"github.com/monch1962/oscal-cli/internal/oscalmeta"
+	"github.com/monch1962/oscal-cli/internal/poam"
 	"github.com/monch1962/oscal-cli/internal/render"
 	"github.com/monch1962/oscal-cli/internal/resolve"
+	"github.com/monch1962/oscal-cli/internal/rollup"
 	"github.com/monch1962/oscal-cli/internal/ssp"
 	"github.com/monch1962/oscal-cli/internal/validate"
 )
@@ -92,6 +105,16 @@ func main() {
 		cmdLegacy(os.Args[2:])
 	case "fetch":
 		cmdFetch(os.Args[2:])
+	case "serve":
+		cmdServe(os.Args[2:])
+	case "version":
+		cmdVersion()
+	case "stale":
+		cmdStale(os.Args[2:])
+	case "plan":
+		cmdPlan(os.Args[2:])
+	case "rollup":
+		cmdRollup(os.Args[2:])
 	case "help", "-h", "--help":
 		usage()
 	default:
@@ -113,28 +136,46 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
   oscal-cli matrix --irap --catalog FILE [--format text|json|csv|xlsx] [--out PATH]
   oscal-cli matrix --irap --controls FILE [--format text|json|csv|xlsx] [--out PATH]
   oscal-cli map      --controls FILE --policy FILE [--format text|json|csv]
-   oscal-cli ssp      --controls FILE --system NAME [--title T] [--version V]
-                       [--profile HREF] [--components name=uuid,...] [--format text|json]
-                       [--component-def FILE [--capability NAME]]
+   oscal-cli ssp      --controls FILE --system NAME --profile HREF [--title T] [--version V]
+                       [--components name=uuid,...] [--format text|json]
+                       [--component-def FILE [--capability NAME]] [--last-modified TS]
+                       [--baseline-version V]
                        emit an OSCAL System Security Plan; --component-def composes system-components from an authored component-definition
   oscal-cli findings --controls FILE | --catalog FILE --system NAME --input wb.xlsx
-                       [--title T] [--version V] [--format json|text]
+                       [--title T] [--version V] [--last-modified TS] [--format json|text] [--poam]
+                       [--evidence-dir DIR] [--plan FILE] [--ssp FILE --exclude-inherited]
                        ingest a populated IRAP scaffold workbook -> OSCAL assessment-results
+                       (--poam instead emits the plan of action and milestones for what failed)
    oscal-cli components --register FILE --state FILE [--format text|json]
                        diff a governed component register against an IaC snapshot
-   oscal-cli component-def --dir TREE [--provider NAME] [--format json|text]
+   oscal-cli component-def --dir TREE [--provider NAME] [--source URI] [--last-modified TS]
+                       [--format json|jsonl|text]
                        author a component-definition per provider from a service-type tree
-   oscal-cli component-def --manifest FILE [--format json|text]
+                       (json is one array document; jsonl is one record per line)
+                       --source is the control source URI for services that omit their own
+   oscal-cli component-def --manifest FILE [--source URI] [--last-modified TS]
+                       [--format json|jsonl|text]
                        (compatibility) author from a flat manifest array
    oscal-cli fetch   --classification C [--essential-eight ML] [--version TAG]
                       [--out DIR] [--base URL]
    oscal-cli fetch   --aescsf [--out DIR] [--update] [--from XLSX]
                       derive the AESCSF catalog from AEMO's published workbook
-    oscal-cli validate --file FILE [--format text|json]
+    oscal-cli rollup   --ar FILE [--ar FILE ...] [--format text|csv|json]
+                      one row per system: scope, satisfied, not-satisfied, undetermined
+   oscal-cli plan     --controls FILE | --catalog FILE --system NAME --ssp HREF
+                      [--title T] [--version V] [--last-modified TS] [--format json|text]
+                      issue the assessment scope (an OSCAL assessment-plan) before the workbook goes out
+   oscal-cli stale    --ssp FILE --latest VERSION [--format text|json]
+                      report whether the plan's recorded baseline version is still current
+                      (exits 1 when the plan is behind, or records no version at all)
+   oscal-cli validate --file FILE [--format text|json]
     oscal-cli assess   --component-def FILE [--format xlsx|json|text] [--out PATH]
                        harvest a component-definition's hardening controls into an assessor scaffold workbook (xlsx requires --out)
    oscal-cli legacy   --input FILE [--threshold F] [--format text|json|controls]
    oscal-cli legacy   --connector xlsx|pdf --input FILE [--threshold F]
+   oscal-cli serve    [-addr HOST:PORT] [-token TOKEN]
+                      serve every verb over HTTP (loopback by default; a token is required beyond loopback)
+   oscal-cli version  print the build version and the OSCAL model version
    oscal-cli help
 
 Verbs:
@@ -148,19 +189,36 @@ Verbs:
   component-def author an OSCAL component-definition per provider from a service-type tree
   fetch    download a resolved ISM catalog from the ASD GitHub mirror,
            or derive the AESCSF catalog from AEMO's published workbook (--aescsf)
-  validate structural conformance check on an OSCAL catalog or SSP
+  validate structural conformance check on an OSCAL catalog, SSP, component-definition or
+           assessment-results document
   assess   harvest a component-definition's hardening controls into an assessor scaffold workbook
+  plan     issue an assessment plan: the scope and the system security plan it assesses
+  rollup   summarise several assessment-results documents, one row per system
+  stale    compare a plan's recorded baseline with the version now current
+  version  print the toolchain build
+  serve    expose every verb over HTTP (loopback by default, no auth)
+  version  print the build version and the OSCAL model version it authors to
+  stale    report whether a plan's recorded baseline version is still current
+  plan     issue an assessment plan (the scope) that the results document can import
+  rollup   one row per system across several assessment-results documents
   legacy     normalize adapter rows -> accepted/review-queue by confidence;
              with --connector xlsx|pdf, extract rows from the file first
              (the connector parses the file's structure; a file laid out
              differently needs the connector's parsing adjusted)
 
 Formats:
-  text     human-readable (default)
+  text     human-readable (the default for most verbs)
   json     machine-readable; pipe into GRC tooling, CI and dashboards
   csv      RFC-4180 rows (matrix and map only)
+  jsonl    one JSON record per line (component-def --dir without --provider)
   xlsx     protected IRAP scaffold workbook (matrix --irap only; requires --out)
 `)
+}
+
+// cmdVersion prints what a pipeline needs before it trusts an emitted document:
+// the build, the OSCAL model version it authors to, and the Go runtime it ran on.
+func cmdVersion() {
+	fmt.Printf("oscal-cli %s (oscal %s, %s)\n", oscalmeta.ToolVersion, oscalmeta.OscalVersion, runtime.Version())
 }
 
 // defaultRawBase is how mirror.Fetch is called when --base is not supplied.
@@ -177,6 +235,9 @@ func cmdApply(args []string) {
 	ee := fs.String("essential-eight", "", "target Essential Eight level (e.g. ML2)")
 	format := fs.String("format", "text", "output format: text | json")
 	fs.Parse(args)
+
+	*format = formatAllowed("apply", *format, "text", "json")
+	*version = versionAllowed("apply", *version)
 
 	require(*class != "" || *ee != "", fs)
 	var cat oscal.Catalog
@@ -216,9 +277,7 @@ func emitControlList(controls []oscal.Control, format string) {
 		printJSON(render.ControlsJSON(controls))
 		return
 	}
-	for _, c := range controls {
-		fmt.Printf("%s\t%s\n", c.ID, c.Title)
-	}
+	writeApplyText(os.Stdout, controls)
 }
 
 // emitTraceabilityMatrix prints rows as markdown text, JSON, or CSV.
@@ -244,6 +303,8 @@ func cmdMap(args []string) {
 	format := fs.String("format", "text", "output format: text | json | csv")
 	fs.Parse(args)
 
+	*format = formatAllowed("map", *format, "text", "json", "csv")
+
 	require(*in != "" && *policy != "", fs)
 	controls, err := readControls(*in)
 	if err != nil {
@@ -257,7 +318,10 @@ func cmdMap(args []string) {
 	if err != nil {
 		fatal(err)
 	}
-	frameworks := m.All(controls)
+	frameworks, err := m.All(controls)
+	if err != nil {
+		fatal(err)
+	}
 	emitTraceabilityMatrix(controls, frameworks, *format)
 }
 
@@ -305,6 +369,7 @@ func cmdFetch(args []string) {
 		return
 	}
 
+	*version = versionAllowed("fetch", *version)
 	require(*class != "" || *ee != "", fs)
 	if *out == "" {
 		*out = filepath.Join("build", "ism")
@@ -359,6 +424,8 @@ func cmdDiff(args []string) {
 	format := fs.String("format", "text", "output format: text | json")
 	fs.Parse(args)
 
+	*format = formatAllowed("diff", *format, "text", "json")
+
 	require(*oldP != "" && *newP != "", fs)
 	oldC, err := readCatalog(*oldP)
 	if err != nil {
@@ -373,16 +440,7 @@ func cmdDiff(args []string) {
 		printJSON(diff.ResultJSON(res))
 		return
 	}
-	fmt.Printf("added: %d, removed: %d, changed: %d\n", len(res.Added), len(res.Removed), len(res.Changed))
-	for _, id := range res.Added {
-		fmt.Printf("  + %s\n", id)
-	}
-	for _, id := range res.Removed {
-		fmt.Printf("  - %s\n", id)
-	}
-	for _, id := range res.Changed {
-		fmt.Printf("  ~ %s\n", id)
-	}
+	writeDiffText(os.Stdout, res)
 }
 
 func cmdMatrix(args []string) {
@@ -393,6 +451,16 @@ func cmdMatrix(args []string) {
 	format := fs.String("format", "text", "output format: text | json | csv | xlsx")
 	out := fs.String("out", "", "output file path (required for --format xlsx)")
 	fs.Parse(args)
+
+	allowed := []string{"text", "json", "csv"}
+	if *irap {
+		allowed = append(allowed, "xlsx")
+	}
+	if !*irap && strings.EqualFold(strings.TrimSpace(*format), "xlsx") {
+		fmt.Fprintln(os.Stderr, "error: matrix: --format xlsx requires --irap (the workbook is the IRAP scaffold)")
+		os.Exit(2)
+	}
+	*format = formatAllowed("matrix", *format, allowed...)
 
 	require(*in != "" || *catalog != "", fs)
 	if *irap {
@@ -461,8 +529,12 @@ func cmdComponentDef(args []string) {
 	dirP := fs.String("dir", "", "service-type JSON tree (one file per service, grouped by provider dir)")
 	providerP := fs.String("provider", "", "emit only this provider's component-definition (single doc)")
 	manifestP := fs.String("manifest", "", "flat per-service-type manifest JSON array (compatibility fallback)")
-	format := fs.String("format", "json", "output format: json | text")
+	sourceP := fs.String("source", "", "default control source URI for services that do not set their own")
+	lastModified := fs.String("last-modified", "", "metadata.last-modified stamp (RFC 3339); default SOURCE_DATE_EPOCH, else a fixed sentinel")
+	format := fs.String("format", "json", "output format: json | jsonl | text")
 	fs.Parse(args)
+
+	*format = formatAllowed("component-def", *format, "json", "jsonl", "text")
 
 	require((*dirP != "") != (*manifestP != ""), fs) // exactly one of --dir / --manifest
 
@@ -475,11 +547,15 @@ func cmdComponentDef(args []string) {
 		if err := json.Unmarshal(data, &m); err != nil {
 			fatal(fmt.Errorf("parse manifest %s: %w", *manifestP, err))
 		}
-		emitComponentDef(componentdef.Build(m), *format)
+		doc, err := componentdef.BuildWith(m, componentdef.BuildOptions{Source: *sourceP, LastModified: resolveStamp(*lastModified, *format != "text")})
+		if err != nil {
+			fatal(err)
+		}
+		emitComponentDef(doc, *format)
 		return
 	}
 
-	tree, err := componentdef.BuildTree(*dirP)
+	tree, err := componentdef.BuildTreeWith(*dirP, componentdef.BuildOptions{Source: *sourceP, LastModified: resolveStamp(*lastModified, *format != "text")})
 	if err != nil {
 		fatal(err)
 	}
@@ -492,9 +568,22 @@ func cmdComponentDef(args []string) {
 		}
 		fatal(fmt.Errorf("component-def: provider %q not found under %s", *providerP, *dirP))
 	}
-	// --dir without --provider: one {provider, component-definition} per provider
-	for _, td := range tree {
-		printJSON(componentdef.TreeDocJSON(td))
+	// --dir without --provider emits one record per provider. The framing is
+	// explicit: json is ONE document (an array), jsonl is one record per line,
+	// text is text. It used to print concatenated JSON whatever --format said,
+	// which no consumer could unmarshal.
+	switch *format {
+	case "jsonl":
+		for _, td := range tree {
+			printJSON(componentdef.TreeDocJSONL(td))
+		}
+	case "text":
+		for _, td := range tree {
+			fmt.Printf("provider %s\n", td.Provider)
+			emitComponentDef(td.Document, "text")
+		}
+	default:
+		printJSON(componentdef.TreeDocsJSON(tree))
 	}
 }
 
@@ -502,11 +591,11 @@ func cmdComponentDef(args []string) {
 // error, mirroring the other verbs' emit tails.
 func emitComponentDef(doc componentdef.Document, format string) {
 	if format == "text" {
-		var b strings.Builder
-		for _, c := range doc.ComponentDefinition.Components {
-			fmt.Fprintf(&b, "component %s (%s) supports: %s\n", c.Title, c.UUID, strings.Join(c.SupportedControls, ","))
-		}
-		fmt.Print(b.String())
+		writeComponentDefText(os.Stdout, doc)
+		return
+	}
+	if format == "jsonl" {
+		printJSON(json.Marshal(doc))
 		return
 	}
 	printJSON(componentdef.DocumentJSON(doc))
@@ -518,12 +607,16 @@ func cmdSSP(args []string) {
 	system := fs.String("system", "", "system identifier for the plan (required)")
 	title := fs.String("title", "", "plan title (defaults to the system id)")
 	version := fs.String("version", "", "plan version (default 1.0)")
-	profile := fs.String("profile", "", "href of the resolved baseline profile")
+	profile := fs.String("profile", "", "href of the resolved baseline profile (required: OSCAL needs import-profile)")
 	components := fs.String("components", "", "comma-separated named IT assets as name=uuid (e.g. db-01=uuid)")
 	componentDef := fs.String("component-def", "", "path to a component-definition to compose system-components from")
 	capability := fs.String("capability", "", "restrict --component-def components to this capability (optional)")
-	format := fs.String("format", "text", "output format: text | json")
+	lastModified := fs.String("last-modified", "", "metadata.last-modified stamp (RFC 3339); default SOURCE_DATE_EPOCH, else a fixed sentinel")
+	baselineVersion := fs.String("baseline-version", "", "ISM mirror tag this plan is built against (e.g. v2026.09.4), so 'stale' can check it later")
+	format := fs.String("format", "json", "output format: json | text")
 	fs.Parse(args)
+
+	*format = formatAllowed("ssp", *format, "json", "text")
 
 	require(*in != "" && *system != "", fs)
 	controls, err := readControls(*in)
@@ -534,6 +627,9 @@ func cmdSSP(args []string) {
 	if err != nil {
 		fatal(err)
 	}
+	// Filled from --component-def: which provider component implements which
+	// control, so the plan stops binding everything to the system itself.
+	var coverage map[string][]ssp.Binding
 	// --component-def composes the plan's components from an authored
 	// component-definition (mutually exclusive with --components). --capability
 	// filters that definition's components to one capability's members.
@@ -547,13 +643,22 @@ func cmdSSP(args []string) {
 		if err != nil {
 			fatal(err)
 		}
+		// The same definition says which controls those components implement, so
+		// the plan can bind them instead of claiming the system does everything.
+		coverage, err = componentdef.ControlCoverage(data, *capability)
+		if err != nil {
+			fatal(err)
+		}
 	}
 	data, err := ssp.Build(controls, ssp.Options{
-		SystemID:   *system,
-		Title:      *title,
-		Version:    *version,
-		Profile:    *profile,
-		Components: comps,
+		SystemID:        *system,
+		Title:           *title,
+		Version:         *version,
+		Profile:         *profile,
+		Components:      comps,
+		LastModified:    resolveStamp(*lastModified, *format == "json"),
+		BaselineVersion: *baselineVersion,
+		Coverage:        coverage,
 	})
 	if *format == "json" {
 		printJSON(data, err)
@@ -578,11 +683,19 @@ func cmdFindings(args []string) {
 	controls := fs.String("controls", "", "path to controls JSON (a control array)")
 	catalog := fs.String("catalog", "", "path to an ISM resolved-profile baseline catalog (raw OSCAL JSON); mutually exclusive with --controls")
 	system := fs.String("system", "", "system being assessed (required; the stable identity key)")
-	input := fs.String("input", "", "path to the populated IRAP scaffold workbook (.xlsx) (required)")
+	input := fs.String("input", "", "path/URL to the populated IRAP scaffold workbook (.xlsx), or - for stdin (required)")
 	format := fs.String("format", "json", "output format: json | text")
 	title := fs.String("title", "", "assessment-results title (defaults to 'Assessment results')")
 	version := fs.String("version", "", "assessment-results version (default 1)")
+	lastModified := fs.String("last-modified", "", "metadata.last-modified stamp (RFC 3339); default SOURCE_DATE_EPOCH, else a fixed sentinel")
+	poamOut := fs.Bool("poam", false, "emit an OSCAL plan of action and milestones (who fixes what, by when) instead of assessment-results")
+	evidenceDir := fs.String("evidence-dir", "", "directory of evidence artefacts; a file whose name matches an evidence label is hashed and recorded as a verified reference")
+	planPath := fs.String("plan", "", "assessment plan this workbook answers; sets import-ap and rejects rows outside its scope")
+	sspPath := fs.String("ssp", "", "system security plan recording which controls are inherited (used with --exclude-inherited)")
+	excludeInherited := fs.Bool("exclude-inherited", false, "leave out rows for controls the SSP records as inherited; requires --ssp")
 	fs.Parse(args)
+
+	*format = formatAllowed("findings", *format, "json", "text")
 
 	// Exactly one of --controls / --catalog, plus --system and --input.
 	both := *controls != "" && *catalog != ""
@@ -591,26 +704,15 @@ func cmdFindings(args []string) {
 	// Map every control id to itself: Assemble only needs the map keys to
 	// validate that each finding's ControlID is in scope, and the map value is
 	// never emitted into the AR output.
-	mu := map[string]string{}
-	if *catalog != "" {
-		cat, err := readCatalog(*catalog)
-		if err != nil {
-			fatal(err)
-		}
-		for _, c := range cat.Catalog.Controls {
-			mu[c.ID] = c.ID
-		}
-	} else {
-		cs, err := readControls(*controls)
-		if err != nil {
-			fatal(err)
-		}
-		for _, c := range cs {
-			mu[c.ID] = c.ID
-		}
+	sourceBytes, mu, err := readInventory(*catalog, *controls)
+	if err != nil {
+		fatal(err)
 	}
 
-	data, err := os.ReadFile(*input)
+	// --input is the workbook; like every other input flag it takes a path, an
+	// http(s) URL, or "-" for stdin, so an assessor's file can arrive over a
+	// pipe as well as from disk.
+	data, err := resolveInput(*input)
 	if err != nil {
 		fatal(fmt.Errorf("read workbook: %w", err))
 	}
@@ -618,13 +720,96 @@ func cmdFindings(args []string) {
 	if err != nil {
 		fatal(err)
 	}
-	arBytes, err := ar.Assemble(ar.Options{
+	scope := make([]string, 0, len(mu))
+	for id := range mu {
+		scope = append(scope, id)
+	}
+	stamp := resolveStamp(*lastModified, *format == "json")
+
+	// An inherited control is the provider's to evidence, so it can be left out —
+	// but only the SSP knows which those are, and the exclusion is reported.
+	if *excludeInherited {
+		if *sspPath == "" {
+			require(false, fs) // needs the document that records inheritance
+		}
+		var dropped []string
+		findings, dropped = dropInherited(findings, *sspPath)
+		if len(dropped) > 0 {
+			fmt.Fprintf(os.Stderr, "note: excluded %d inherited control(s): %s\n",
+				len(dropped), strings.Join(dropped, ", "))
+		}
+	}
+
+	// With a plan, the results import it and the workbook must stay inside its
+	// scope: an out-of-scope finding in an assessment-results document is a scope
+	// breach, not a formatting choice.
+	importAP := ""
+	if *planPath != "" {
+		scope, err := planScope(*planPath)
+		if err != nil {
+			fatal(err)
+		}
+		var outside []string
+		for _, f := range findings {
+			if !scope[f.ControlID] {
+				outside = append(outside, f.ControlID)
+			}
+		}
+		if len(outside) > 0 {
+			sort.Strings(outside)
+			fatal(fmt.Errorf("workbook rows outside the plan's scope: %s", strings.Join(outside, ", ")))
+		}
+		importAP = *planPath
+	}
+
+	inputs, err := inputDigests(data, sourceBytes, *catalog != "", *planPath)
+	if err != nil {
+		fatal(err)
+	}
+
+	var evidenceHashes map[string]ar.EvidenceHash
+	if *evidenceDir != "" {
+		var err error
+		evidenceHashes, err = hashEvidence(*evidenceDir, findings)
+		if err != nil {
+			fatal(err)
+		}
+	}
+
+	arOpts := ar.Options{
 		SystemUUID:   *system,
 		ControlUUIDs: mu,
-		Title:        *title,
-		Version:      *version,
-		Findings:     findings,
-	})
+		ControlIDs:   scope,
+		// import-ap stays the library default: a stable URN. Pointing it at the
+		// workbook path would make the document depend on the transport the
+		// workbook arrived over (path vs stdin vs URL).
+		Title:          *title,
+		Version:        *version,
+		ImportAP:       importAP,
+		Findings:       findings,
+		LastModified:   stamp,
+		Start:          stamp,
+		EvidenceHashes: evidenceHashes,
+		Inputs:         inputs,
+	}
+
+	if *poamOut {
+		out, err := poam.Build(poam.Options{
+			SystemID:              *system,
+			Title:                 *title,
+			Version:               *version,
+			LastModified:          stamp,
+			AssessmentResultsUUID: ar.UUID(arOpts),
+			Items:                 remediationItems(findings),
+		})
+		if err != nil {
+			fatal(err)
+		}
+		fmt.Println(string(out))
+		return
+	}
+
+	arBytes, err := ar.Assemble(arOpts)
 	if err != nil {
 		fatal(err)
 	}
@@ -635,26 +820,408 @@ func cmdFindings(args []string) {
 	emitFindingsText(findings)
 }
 
+// stringList is a repeatable string flag (--ar a.json --ar b.json).
+type stringList []string
+
+func (s *stringList) String() string { return strings.Join(*s, ",") }
+
+func (s *stringList) Set(v string) error {
+	*s = append(*s, v)
+	return nil
+}
+
+// cmdRollup reads several assessment-results documents and prints one row per
+// system. It reports what the documents say; it does not judge a system it has
+// no document for, and it says so rather than showing a zero.
+func cmdRollup(args []string) {
+	fs := flag.NewFlagSet("rollup", flag.ExitOnError)
+	var ars stringList
+	fs.Var(&ars, "ar", "assessment-results document to include (repeatable)")
+	format := fs.String("format", "text", "output format: text | csv | json")
+	fs.Parse(args)
+
+	*format = formatAllowed("rollup", *format, "text", "csv", "json")
+	require(len(ars) > 0, fs)
+
+	docs := make([]rollup.Document, 0, len(ars))
+	for _, path := range ars {
+		data, err := resolveInput(path)
+		if err != nil {
+			fatal(fmt.Errorf("read %s: %w", path, err))
+		}
+		docs = append(docs, rollup.Document{Name: path, Data: data})
+	}
+	rows, err := rollup.Summarize(docs)
+	if err != nil {
+		fatal(err)
+	}
+	if err := writeRollup(os.Stdout, rows, *format); err != nil {
+		fatal(err)
+	}
+}
+
+// cmdPlan issues the assessment scope: the controls an assessor is asked to work
+// to, against a named system security plan. It is authored before the workbook,
+// which is what makes the results document's import-ap a reference rather than a
+// dead URN.
+func cmdPlan(args []string) {
+	fs := flag.NewFlagSet("plan", flag.ExitOnError)
+	controls := fs.String("controls", "", "path to controls JSON (a control array)")
+	catalog := fs.String("catalog", "", "path to an OSCAL catalog; mutually exclusive with --controls")
+	system := fs.String("system", "", "system being assessed (required)")
+	ssp := fs.String("ssp", "", "path or URI of the system security plan this plan assesses (required)")
+	title := fs.String("title", "", "assessment plan title (defaults to 'Assessment plan')")
+	version := fs.String("version", "", "assessment plan version (default 1)")
+	lastModified := fs.String("last-modified", "", "metadata.last-modified stamp (RFC 3339); default SOURCE_DATE_EPOCH, else a fixed sentinel")
+	format := fs.String("format", "json", "output format: json | text")
+	fs.Parse(args)
+
+	*format = formatAllowed("plan", *format, "json", "text")
+	both := *controls != "" && *catalog != ""
+	require((*controls != "" || *catalog != "") && !both && *system != "" && *ssp != "", fs)
+
+	var ids []string
+	if *catalog != "" {
+		cat, err := readCatalog(*catalog)
+		if err != nil {
+			fatal(err)
+		}
+		for _, c := range cat.Catalog.Controls {
+			ids = append(ids, c.ID)
+		}
+	} else {
+		cs, err := readControls(*controls)
+		if err != nil {
+			fatal(err)
+		}
+		for _, c := range cs {
+			ids = append(ids, c.ID)
+		}
+	}
+
+	stamp := resolveStamp(*lastModified, *format == "json")
+	data, err := ap.Build(ap.Options{
+		SystemID:     *system,
+		SSPHref:      *ssp,
+		ControlIDs:   ids,
+		Title:        *title,
+		Version:      *version,
+		LastModified: stamp,
+	})
+	if err != nil {
+		fatal(err)
+	}
+	if *format == "json" {
+		fmt.Println(string(data))
+		return
+	}
+	fmt.Printf("assessment plan for %s: %d control(s) in scope, importing %s\n", *system, len(ids), *ssp)
+}
+
+// cmdStale compares the baseline version a plan recorded with the version now
+// current. It is a check, so an out-of-date plan exits 1: CI needs a non-zero
+// status for "fell behind", not a line of prose someone has to read.
+func cmdStale(args []string) {
+	fs := flag.NewFlagSet("stale", flag.ExitOnError)
+	sspPath := fs.String("ssp", "", "path/URL/stdin (-) to the system security plan")
+	latest := fs.String("latest", "", "the baseline version now current (e.g. the tag you just fetched)")
+	format := fs.String("format", "text", "output format: text | json")
+	fs.Parse(args)
+
+	*format = formatAllowed("stale", *format, "text", "json")
+	require(*sspPath != "" && *latest != "", fs)
+
+	data, err := resolveInput(*sspPath)
+	if err != nil {
+		fatal(fmt.Errorf("read ssp: %w", err))
+	}
+	recorded, err := sspBaselineVersion(data)
+	if err != nil {
+		fatal(err)
+	}
+
+	behind := recorded == "" || recorded != *latest
+	if *format == "json" {
+		out, err := json.MarshalIndent(struct {
+			System   string `json:"system"`
+			Recorded string `json:"recorded-baseline"`
+			Latest   string `json:"latest-baseline"`
+			Stale    bool   `json:"stale"`
+		}{System: sspSystemID(data), Recorded: recorded, Latest: *latest, Stale: behind}, "", "  ")
+		if err != nil {
+			fatal(err)
+		}
+		fmt.Println(string(out))
+	} else {
+		writeStaleText(os.Stdout, recorded, *latest)
+	}
+	if behind {
+		os.Exit(1)
+	}
+}
+
+// sspBaselineVersion reads the au:baseline-version prop from a plan's metadata.
+// A document that is not a plan is an error, not a plan with no stamp: the two
+// failures need different fixes.
+func sspBaselineVersion(data []byte) (string, error) {
+	var probe map[string]json.RawMessage
+	if err := json.Unmarshal(data, &probe); err != nil {
+		return "", fmt.Errorf("not an OSCAL document: %w", err)
+	}
+	raw, ok := probe["system-security-plan"]
+	if !ok {
+		return "", fmt.Errorf("not a system-security-plan document")
+	}
+	var doc struct {
+		Metadata struct {
+			Props []oscal.Prop `json:"props"`
+		} `json:"metadata"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return "", fmt.Errorf("system-security-plan: %w", err)
+	}
+	return oscal.PropValue(doc.Metadata.Props, "au:baseline-version"), nil
+}
+
+// inheritedControls reads the controls an SSP binds to a provider (by-component
+// carrying the inheritance prop). That document is the record of what is
+// inherited; the workbook cannot know.
+func inheritedControls(path string) (map[string]bool, error) {
+	data, err := resolveInput(path)
+	if err != nil {
+		return nil, fmt.Errorf("read ssp: %w", err)
+	}
+	var doc struct {
+		SSP struct {
+			CI struct {
+				ImplementedRequirements []struct {
+					ControlID    string `json:"control-id"`
+					ByComponents []struct {
+						Props []oscal.Prop `json:"props"`
+					} `json:"by-components"`
+				} `json:"implemented-requirements"`
+			} `json:"control-implementation"`
+		} `json:"system-security-plan"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return nil, fmt.Errorf("ssp is not JSON: %w", err)
+	}
+	out := map[string]bool{}
+	for _, r := range doc.SSP.CI.ImplementedRequirements {
+		for _, bc := range r.ByComponents {
+			if oscal.HasProp(bc.Props, "au:inheritance") {
+				out[r.ControlID] = true
+			}
+		}
+	}
+	return out, nil
+}
+
+// readInventory reads the control inventory once and returns both its bytes
+// (for the digest the results record) and the id set Assemble validates against.
+func readInventory(catalogPath, controlsPath string) ([]byte, map[string]string, error) {
+	mu := map[string]string{}
+	if catalogPath != "" {
+		data, err := resolveInput(catalogPath)
+		if err != nil {
+			return nil, nil, fmt.Errorf("read catalogue: %w", err)
+		}
+		cat, err := ingest.CatalogFromBytes(data)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, c := range cat.Catalog.Controls {
+			mu[c.ID] = c.ID
+		}
+		return data, mu, nil
+	}
+	data, err := resolveInput(controlsPath)
+	if err != nil {
+		return nil, nil, fmt.Errorf("read controls: %w", err)
+	}
+	var cs []oscal.Control
+	if err := json.Unmarshal(data, &cs); err != nil {
+		return nil, nil, fmt.Errorf("controls are not a JSON array: %w", err)
+	}
+	for _, c := range cs {
+		mu[c.ID] = c.ID
+	}
+	return data, mu, nil
+}
+
+// dropInherited removes the rows the SSP records as implemented by a provider,
+// returning what is left and what was dropped (so the caller can say so).
+func dropInherited(findings []ar.Finding, sspPath string) ([]ar.Finding, []string) {
+	inherited, err := inheritedControls(sspPath)
+	if err != nil {
+		fatal(err)
+	}
+	kept := make([]ar.Finding, 0, len(findings))
+	var dropped []string
+	for _, f := range findings {
+		if inherited[f.ControlID] {
+			dropped = append(dropped, f.ControlID)
+			continue
+		}
+		kept = append(kept, f)
+	}
+	return kept, dropped
+}
+
+// inputDigests records what the document was computed from, by digest.
+func inputDigests(workbook, source []byte, fromCatalog bool, planPath string) ([]ar.InputDigest, error) {
+	inputs := []ar.InputDigest{{Label: "workbook", SHA256: digest.Bytes(workbook)}}
+	label := "controls"
+	if fromCatalog {
+		label = "catalogue"
+	}
+	inputs = append(inputs, ar.InputDigest{Label: label, SHA256: digest.Bytes(source)})
+	if planPath != "" {
+		planBytes, err := resolveInput(planPath)
+		if err != nil {
+			return nil, fmt.Errorf("read plan: %w", err)
+		}
+		inputs = append(inputs, ar.InputDigest{Label: "plan", SHA256: digest.Bytes(planBytes)})
+	}
+	return inputs, nil
+}
+
+// planScope reads the control ids an assessment plan puts in scope.
+func planScope(path string) (map[string]bool, error) {
+	data, err := resolveInput(path)
+	if err != nil {
+		return nil, fmt.Errorf("read plan: %w", err)
+	}
+	var doc struct {
+		Plan struct {
+			ReviewedControls struct {
+				ControlSelections []struct {
+					IncludeControls []struct {
+						ControlID string `json:"control-id"`
+					} `json:"include-controls"`
+				} `json:"control-selections"`
+			} `json:"reviewed-controls"`
+		} `json:"assessment-plan"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return nil, fmt.Errorf("plan is not JSON: %w", err)
+	}
+	scope := map[string]bool{}
+	for _, sel := range doc.Plan.ReviewedControls.ControlSelections {
+		for _, c := range sel.IncludeControls {
+			if c.ControlID != "" {
+				scope[c.ControlID] = true
+			}
+		}
+	}
+	if len(scope) == 0 {
+		return nil, fmt.Errorf("plan %s carries no controls in scope", path)
+	}
+	return scope, nil
+}
+
+// evidenceSlug renders an evidence label as a filename stem: lower-case
+// alphanumerics, every run of anything else collapsed to one dash. It is how a
+// workbook label ("Exercise report, plan v3") finds its file.
+func evidenceSlug(s string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(s) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			b.WriteRune(r)
+			dash = false
+		default:
+			if !dash && b.Len() > 0 {
+				b.WriteByte('-')
+				dash = true
+			}
+		}
+	}
+	return strings.Trim(b.String(), "-")
+}
+
+// hashEvidence matches each distinct evidence label against the files in dir and
+// records the digest and modification date of the ones it finds. A label with no
+// matching file stays unverified — the toolchain will not invent a hash.
+func hashEvidence(dir string, findings []ar.Finding) (map[string]ar.EvidenceHash, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, fmt.Errorf("read evidence dir: %w", err)
+	}
+	bySlug := map[string]string{}
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		stem := strings.TrimSuffix(name, filepath.Ext(name))
+		slug := evidenceSlug(stem)
+		if prev, dup := bySlug[slug]; dup {
+			return nil, fmt.Errorf("evidence dir: %s and %s both map to slug %q; rename one so each evidence string matches one file", prev, filepath.Join(dir, name), slug)
+		}
+		bySlug[slug] = filepath.Join(dir, name)
+	}
+
+	out := map[string]ar.EvidenceHash{}
+	seen := map[string]bool{}
+	for _, f := range findings {
+		if f.Evidence == "" || seen[f.Evidence] {
+			continue
+		}
+		seen[f.Evidence] = true
+		path, ok := bySlug[evidenceSlug(f.Evidence)]
+		if !ok {
+			continue
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("read evidence %s: %w", path, err)
+		}
+		sumHex := digest.Bytes(data)
+		info, err := os.Stat(path)
+		if err != nil {
+			return nil, err
+		}
+		out[f.Evidence] = ar.EvidenceHash{
+			SHA256:     sumHex,
+			RecordedAt: info.ModTime().UTC().Format(time.RFC3339),
+		}
+	}
+	return out, nil
+}
+
+// remediationItems selects the findings a plan of action must carry: the ones
+// the assessor recorded as not met. A "Satisfied" control needs no remediation,
+// and a blank one has no finding to remediate — neither is invented into work.
+func remediationItems(findings []ar.Finding) []poam.Item {
+	items := make([]poam.Item, 0, len(findings))
+	for _, f := range findings {
+		if f.AssessorStatus != "Not Satisfied" && f.AssessorStatus != "Partially Satisfied" {
+			continue
+		}
+		items = append(items, poam.Item{
+			ControlID:      f.ControlID,
+			AssessorStatus: f.AssessorStatus,
+			// The assessor's implementation note is what describes the gap. The
+			// raw assessor_finding cell is often just the status word, which tells
+			// the owner nothing; when there is no note, poam.Build says what is
+			// known rather than repeating the status as a description.
+			Finding:  f.Implementation,
+			Evidence: f.Evidence,
+			Owner:    f.Owner,
+			Due:      f.Due,
+		})
+	}
+	return items
+}
+
 // emitFindingsText prints a readable summary of the extracted findings: the
 // total, a count per assessor status, and one 'control: status' line per
 // finding. It only echoes the recorded statuses — never a synthetic pass/fail.
 // An absent status (the scaffold left blank) is shown as 'Not Assessed'.
 func emitFindingsText(findings []ar.Finding) {
-	counts := map[string]int{}
-	for _, f := range findings {
-		counts[displayStatus(f.AssessorStatus)]++
-	}
-	fmt.Printf("total findings: %d\n", len(findings))
-	fmt.Println("assessor status counts:")
-	for _, s := range []string{"Satisfied", "Partially Satisfied", "Not Satisfied", "Not Assessed"} {
-		if n := counts[s]; n > 0 {
-			fmt.Printf("  %s: %d\n", s, n)
-		}
-	}
-	fmt.Println("by control:")
-	for _, f := range findings {
-		fmt.Printf("  %s: %s\n", f.ControlID, displayStatus(f.AssessorStatus))
-	}
+	writeFindingsText(os.Stdout, findings)
 }
 
 // displayStatus renders an AssessorStatus for the text summary; an empty
@@ -678,6 +1245,8 @@ func cmdComponents(args []string) {
 	stateP := fs.String("state", "", "IaC state snapshot JSON ({name,type[,address]} array)")
 	format := fs.String("format", "text", "output format: text | json")
 	fs.Parse(args)
+
+	*format = formatAllowed("components", *format, "text", "json")
 
 	require(*regP != "" && *stateP != "", fs)
 
@@ -704,16 +1273,7 @@ func cmdComponents(args []string) {
 		printJSON(components.ResultJSON(res))
 		return
 	}
-	fmt.Printf("stale: %d, unmapped: %d, changed: %d\n", len(res.Stale), len(res.Unmapped), len(res.Changed))
-	for _, name := range res.Stale {
-		fmt.Printf("  - %s%s  (in register, absent from IaC)\n", name, addrSuffix(res.AddressByKey[name]))
-	}
-	for _, name := range res.Unmapped {
-		fmt.Printf("  + %s%s  (in IaC, not in register)\n", name, addrSuffix(res.AddressByKey[name]))
-	}
-	for _, name := range res.Changed {
-		fmt.Printf("  ~ %s%s  (type drift between register and IaC)\n", name, addrSuffix(res.AddressByKey[name]))
-	}
+	writeComponentsText(os.Stdout, res)
 }
 
 // addrSuffix renders an "(address: ...)" suffix, or an empty string when the
@@ -728,9 +1288,11 @@ func addrSuffix(addr string) string {
 
 func cmdValidate(args []string) {
 	fs := flag.NewFlagSet("validate", flag.ExitOnError)
-	in := fs.String("file", "", "path to an OSCAL document (catalog or system-security-plan JSON)")
+	in := fs.String("file", "", "path to an OSCAL document (catalog, SSP, component-definition or assessment-results JSON)")
 	format := fs.String("format", "text", "output format: text | json")
 	fs.Parse(args)
+
+	*format = formatAllowed("validate", *format, "text", "json")
 
 	require(*in != "", fs)
 	// A path of "-" reads stdin, so oscal-cli can pipe between verbs
@@ -743,18 +1305,24 @@ func cmdValidate(args []string) {
 	res := validate.Validate(data)
 	if *format == "json" {
 		printJSON(validate.ProblemsJSON(res))
-	} else {
-		if res.OK {
-			fmt.Printf("ok: %s is a conformant %s document\n", *in, res.Kind)
-			return
+		// The machine-readable mode must carry the same verdict as the text
+		// mode: printing {"ok":false} and exiting 0 let a CI gate keyed on the
+		// exit code pass a non-conformant document.
+		if !res.OK {
+			os.Exit(1)
 		}
-		text, err := validate.ProblemsText(res)
-		if err != nil {
-			fatal(err)
-		}
-		fmt.Fprintf(os.Stderr, "%s is NOT a conformant %s document:\n%s", *in, res.Kind, text)
-		os.Exit(1)
+		return
 	}
+	if res.OK {
+		fmt.Printf("ok: %s is a conformant %s document\n", *in, res.Kind)
+		return
+	}
+	text, err := validate.ProblemsText(res)
+	if err != nil {
+		fatal(err)
+	}
+	fmt.Fprintf(os.Stderr, "%s is NOT a conformant %s document:\n%s", *in, res.Kind, text)
+	os.Exit(1)
 }
 
 // cmdAssess renders an assessor workbook from a component-definition document.
@@ -768,6 +1336,8 @@ func cmdAssess(args []string) {
 	format := fs.String("format", "xlsx", "output format: xlsx (default) | json | text")
 	out := fs.String("out", "", "output file path (required for --format xlsx)")
 	fs.Parse(args)
+
+	*format = formatAllowed("assess", *format, "xlsx", "json", "text")
 
 	require(*in != "", fs)
 	data, err := resolveInput(*in)
@@ -806,9 +1376,7 @@ func cmdAssess(args []string) {
 		}
 		fmt.Fprintf(os.Stderr, "wrote assessor scaffold workbook to %s (%d controls)\n", *out, len(reqs))
 	default:
-		for _, r := range reqs {
-			fmt.Printf("[%s] %s (%s) — %s\n", r.Domain, r.ControlID, r.SourceID, r.Description)
-		}
+		writeAssessText(os.Stdout, reqs)
 	}
 }
 
@@ -819,6 +1387,8 @@ func cmdLegacy(args []string) {
 	format := fs.String("format", "text", "output format: text | json | controls")
 	connector := fs.String("connector", "", "extract rows from a file first: xlsx | pdf (else --input is raw RawRow JSON)")
 	fs.Parse(args)
+
+	*format = formatAllowed("legacy", *format, "text", "json", "controls")
 
 	require(*in != "", fs)
 	data, err := resolveInput(*in)
@@ -859,25 +1429,7 @@ func cmdLegacy(args []string) {
 		fmt.Println(out.JSON())
 		return
 	}
-	fmt.Printf("accepted: %d   review queue: %d (threshold %.2f)\n",
-		len(out.Accepted), len(out.ReviewQueue), *threshold)
-	if len(out.Accepted) > 0 {
-		fmt.Println("\naccepted:")
-		for _, r := range out.Accepted {
-			fmt.Printf("  acc  %s  %s  %s\n", r.System, r.ControlID, orFull(r.Status))
-		}
-	}
-	if len(out.ReviewQueue) > 0 {
-		fmt.Println("\nreview queue (decide before any of these become load-bearing):")
-		fmt.Print(out.ReviewText())
-	}
-}
-
-func orFull(s string) string {
-	if s == "" {
-		return "-"
-	}
-	return s
+	writeLegacyText(os.Stdout, out, *threshold)
 }
 
 // runConnector extracts RawRow claims from a legacy file via the reference
@@ -976,7 +1528,12 @@ func parseComponents(raw string) ([]ssp.Component, error) {
 				props = append(props, oscal.Prop{Name: strings.TrimSpace(pn), Value: strings.TrimSpace(pv)})
 			}
 		}
-		comps = append(comps, ssp.Component{Name: strings.TrimSpace(name), UUID: strings.TrimSpace(uuid), Props: props})
+		comps = append(comps, ssp.Component{
+			UUID:  strings.TrimSpace(uuid),
+			Type:  "service",
+			Title: strings.TrimSpace(name),
+			Props: props,
+		})
 	}
 	return comps, nil
 }
@@ -1004,6 +1561,37 @@ func readControls(path string) ([]oscal.Control, error) {
 	return arr, nil
 }
 
+// formatAllowed validates a verb's --format against the values that verb
+// implements, returning the normalised value. An unrecognised value used to
+// fall through to the verb's default branch, so a typo like "--format ymal"
+// emitted text (or JSON, for component-def) and exited 0: the caller got the
+// wrong artifact with no error. An unknown value is now a usage error (exit 2)
+// that names the legal set.
+// versionAllowed rejects an unusable --version at the usage layer, so a typo in
+// a tag exits 2 like an unknown --format, not 1 like an invalid document. The
+// value gets interpolated into a request path and a cache path, which is why
+// mirror.ValidateVersion exists at all.
+func versionAllowed(verb, v string) string {
+	if err := mirror.ValidateVersion(v); err != nil {
+		fmt.Fprintf(os.Stderr, "error: %s: %v\n", verb, err)
+		os.Exit(2)
+	}
+	return v
+}
+
+func formatAllowed(verb, got string, allowed ...string) string {
+	v := strings.ToLower(strings.TrimSpace(got))
+	for _, a := range allowed {
+		if v == a {
+			return v
+		}
+	}
+	fmt.Fprintf(os.Stderr, "error: %s: invalid --format %q (allowed: %s)\n",
+		verb, got, strings.Join(allowed, ", "))
+	os.Exit(2)
+	return ""
+}
+
 // require prints the flag-set usage and exits 2 when cond is false. Every
 // verb's missing-argument guard collapses to one call instead of ten copies
 // of `fs.Usage(); os.Exit(2)`.
@@ -1015,7 +1603,192 @@ func require(cond bool, fs *flag.FlagSet) {
 	os.Exit(2)
 }
 
+// resolveStamp resolves metadata.last-modified for an authored document. The
+// precedence is the flag, then SOURCE_DATE_EPOCH, then a fixed sentinel, so the
+// default output stays byte-identical across runs. When the sentinel is used for
+// a document that is actually emitted, say so: a placeholder date must never be
+// mistaken for a record of when the document was written.
+func resolveStamp(explicit string, emit bool) string {
+	stamp, err := oscalmeta.Resolve(explicit)
+	if err != nil {
+		fatal(err)
+	}
+	if emit && stamp.Synthetic() {
+		fmt.Fprintf(os.Stderr,
+			"note: metadata.last-modified stamped %s (pass --last-modified or set SOURCE_DATE_EPOCH for a real date)\n",
+			stamp.LastModified)
+	}
+	return stamp.LastModified
+}
+
 func fatal(err error) {
 	fmt.Fprintln(os.Stderr, "error:", err)
 	os.Exit(1)
+}
+
+// ---- shared text renderers ----
+//
+// The human-readable text output of each verb is written through these
+// io.Writer helpers, used by both the CLI (os.Stdout) and the serve API
+// (a strings.Builder), so the two front ends cannot drift apart.
+
+func writeApplyText(w io.Writer, controls []oscal.Control) {
+	for _, c := range controls {
+		fmt.Fprintf(w, "%s\t%s\n", c.ID, c.Title)
+	}
+}
+
+func writeDiffText(w io.Writer, res diff.Result) {
+	fmt.Fprintf(w, "added: %d, removed: %d, changed: %d\n", len(res.Added), len(res.Removed), len(res.Changed))
+	for _, id := range res.Added {
+		fmt.Fprintf(w, "  + %s\n", id)
+	}
+	for _, id := range res.Removed {
+		fmt.Fprintf(w, "  - %s\n", id)
+	}
+	for _, id := range res.Changed {
+		fmt.Fprintf(w, "  ~ %s\n", id)
+	}
+}
+
+func writeFindingsText(w io.Writer, findings []ar.Finding) {
+	counts := map[string]int{}
+	for _, f := range findings {
+		counts[displayStatus(f.AssessorStatus)]++
+	}
+	fmt.Fprintf(w, "total findings: %d\n", len(findings))
+	fmt.Fprintln(w, "assessor status counts:")
+	for _, s := range []string{"Satisfied", "Partially Satisfied", "Not Satisfied", "Not Assessed"} {
+		if n := counts[s]; n > 0 {
+			fmt.Fprintf(w, "  %s: %d\n", s, n)
+		}
+	}
+	fmt.Fprintln(w, "by control:")
+	for _, f := range findings {
+		fmt.Fprintf(w, "  %s: %s\n", f.ControlID, displayStatus(f.AssessorStatus))
+	}
+}
+
+func writeComponentsText(w io.Writer, res components.Result) {
+	fmt.Fprintf(w, "stale: %d, unmapped: %d, changed: %d\n", len(res.Stale), len(res.Unmapped), len(res.Changed))
+	for _, name := range res.Stale {
+		fmt.Fprintf(w, "  - %s%s  (in register, absent from IaC)\n", name, addrSuffix(res.AddressByKey[name]))
+	}
+	for _, name := range res.Unmapped {
+		fmt.Fprintf(w, "  + %s%s  (in IaC, not in register)\n", name, addrSuffix(res.AddressByKey[name]))
+	}
+	for _, name := range res.Changed {
+		fmt.Fprintf(w, "  ~ %s%s  (type drift between register and IaC)\n", name, addrSuffix(res.AddressByKey[name]))
+	}
+}
+
+func writeComponentDefText(w io.Writer, doc componentdef.Document) {
+	for _, c := range doc.ComponentDefinition.Components {
+		ids := []string{}
+		for _, ci := range c.ControlImps {
+			for _, r := range ci.ImplementedReqs {
+				ids = append(ids, r.ControlID)
+			}
+		}
+		supports := strings.Join(ids, ",")
+		if supports == "" {
+			supports = "none"
+		}
+		fmt.Fprintf(w, "component %s (%s) supports: %s\n", c.Title, c.UUID, supports)
+	}
+}
+
+func writeAssessText(w io.Writer, reqs []componentdef.ControlReq) {
+	for _, r := range reqs {
+		// An authored document may carry no source-id (a flat manifest lists
+		// control ids, not benchmark numbering), so print the parenthetical
+		// only when there is something in it.
+		if r.SourceID == "" {
+			fmt.Fprintf(w, "[%s] %s — %s\n", r.Domain, r.ControlID, r.Description)
+			continue
+		}
+		fmt.Fprintf(w, "[%s] %s (%s) — %s\n", r.Domain, r.ControlID, r.SourceID, r.Description)
+	}
+}
+
+func writeLegacyText(w io.Writer, out legacy.Normalized, threshold float64) {
+	fmt.Fprintf(w, "accepted: %d   review queue: %d (threshold %.2f)\n", len(out.Accepted), len(out.ReviewQueue), threshold)
+	if len(out.Accepted) > 0 {
+		fmt.Fprintln(w, "\naccepted:")
+		for _, r := range out.Accepted {
+			fmt.Fprintf(w, "  acc  %s  %s  %s\n", r.System, r.ControlID, legacy.OrDash(r.Status))
+		}
+	}
+	if len(out.ReviewQueue) > 0 {
+		fmt.Fprintln(w, "\nreview queue (decide before any of these become load-bearing):")
+		fmt.Fprint(w, out.ReviewText())
+	}
+}
+
+// writeRollup renders the portfolio roll-up in the requested format. Shared by
+// the CLI and the serve API.
+func writeRollup(w io.Writer, rows []rollup.Row, format string) error {
+	switch format {
+	case "json":
+		out, err := json.MarshalIndent(rows, "", "  ")
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(w, string(out))
+	case "csv":
+		cw := csv.NewWriter(w)
+		_ = cw.Write([]string{"system", "scope", "satisfied", "not-satisfied", "undetermined", "last-modified"})
+		for _, r := range rows {
+			_ = cw.Write([]string{
+				r.System,
+				strconv.Itoa(r.Scope),
+				strconv.Itoa(r.Satisfied),
+				strconv.Itoa(r.NotSatisfied),
+				strconv.Itoa(r.Undetermined),
+				r.LastModified,
+			})
+		}
+		cw.Flush()
+	default:
+		tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+		fmt.Fprintln(tw, "system\tscope\tsatisfied\tnot-satisfied\tundetermined\tlast-modified")
+		for _, r := range rows {
+			fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\t%s\n",
+				r.System, r.Scope, r.Satisfied, r.NotSatisfied, r.Undetermined, r.LastModified)
+		}
+		_ = tw.Flush()
+	}
+	return nil
+}
+
+// writeStaleText renders the staleness verdict. Shared by the CLI and the API.
+func writeStaleText(w io.Writer, recorded, latest string) {
+	switch {
+	case recorded == "":
+		fmt.Fprintf(w, "no baseline version recorded in this plan; rebuild it with --baseline-version so staleness is checkable\n")
+	case recorded != latest:
+		fmt.Fprintf(w, "stale: built for %s, latest is %s\n", recorded, latest)
+	default:
+		fmt.Fprintf(w, "fresh: built for %s, latest is %s\n", recorded, latest)
+	}
+}
+
+// sspSystemID returns the system id a system-security-plan names, or "".
+func sspSystemID(data []byte) string {
+	var probe struct {
+		SSP struct {
+			SystemCharacteristics struct {
+				SystemIDs []struct {
+					ID string `json:"id"`
+				} `json:"system-ids"`
+			} `json:"system-characteristics"`
+		} `json:"system-security-plan"`
+	}
+	if err := json.Unmarshal(data, &probe); err != nil {
+		return ""
+	}
+	if len(probe.SSP.SystemCharacteristics.SystemIDs) > 0 {
+		return probe.SSP.SystemCharacteristics.SystemIDs[0].ID
+	}
+	return ""
 }

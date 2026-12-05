@@ -78,12 +78,20 @@ oscal-cli findings --catalog data/work/kubernetes-hardening.catalog.oscal.json \
 ```
 
 ```json
-{"assessment-results": {"uuid": "13bcd8de…", "note": "Records the assessor's recorded view of each control; it does not assert implementation or certification.",
-  "results": [{"findings": [
-    {"control-id": "cis-1.2.10", "assessor-status": "Satisfied", …},
-    {"control-id": "cis-1.2.18", "assessor-status": "Satisfied", …},
-    {"control-id": "sh-admission-001", "assessor-status": "Satisfied", …},
-    {"control-id": "cis-5.4.1", "assessor-status": "Satisfied", …}]}]}}
+{"assessment-results": {"uuid": "13bcd8de…",
+  "import-ap": {"href": "urn:oscal-cli:assessment-instrument"},
+  "results": [{
+    "description": "Assessment results recorded for demo-cluster.",
+    "start": "1970-01-01T00:00:00Z",
+    "reviewed-controls": {"control-selections": [{"include-controls": [
+      {"control-id": "cis-1.2.10"}, {"control-id": "cis-1.2.18"},
+      {"control-id": "sh-admission-001"}, {"control-id": "cis-5.4.1"}]}]},
+    "remarks": "Records the assessor's recorded view of each control; it does not assert implementation or certification.",
+    "findings": [
+      {"uuid": "…", "title": "Finding for cis-1.2.10", "description": "…",
+       "props": [{"name": "assessor-status", "value": "Satisfied"}],
+       "target": {"type": "objective-id", "target-id": "cis-1.2.10", "status": {"state": "satisfied"}}},
+      …]}]}}
 ```
 
 That catalog owns the four fixture controls with their provenance

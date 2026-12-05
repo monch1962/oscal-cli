@@ -4,6 +4,24 @@
 > This is the Path A implementation for the recorded decision
 > `docs/plans/2026-12-01-cloud-service-controls-as-components.md`.
 
+> **As-built (2026-12-04).** Three things landed differently from the wording
+> below, recorded here so a reader does not re-implement the gaps:
+> (1) each per-service file may carry an optional `source` — the control source
+> URI OSCAL requires on every `control-implementation` — and
+> `component-def --source URI` supplies it for a whole tree that omits it; a
+> component that lists controls with neither is an error, not a document with an
+> empty href. (2) The document uuid is provider-scoped, so aws and gcp documents
+> are not one identity. (3) `--dir` without `--provider` emits one JSON array
+> (`--format jsonl` for a record per line) rather than concatenated objects, and
+> `assess` / `ssp --component-def` accept either shape. The `controls[]` input
+> field is unchanged; its output is now OSCAL `control-implementations` /
+> `implemented-requirements`, as decision 3 specified. (4) Capability members are
+> OSCAL objects (`{"component-uuid", "description"}`), not bare uuid strings —
+> the string form is schema-invalid and made the reference validator spin for
+> minutes instead of failing fast. (5) Every authored document now stamps
+> `metadata.last-modified` and `metadata.oscal-version`, both of which OSCAL
+> requires; the stamp is deterministic by default.
+
 **Goal:** Add the missing Path A toolchain — a `component-def` verb that authors
 a conformant OSCAL component-definition document **from a directory tree of small
 per-service JSON files** (one file per cloud service, grouped by provider:

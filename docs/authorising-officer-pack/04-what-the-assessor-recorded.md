@@ -33,30 +33,42 @@ cannot be lost in the rendering. The findings are the payload you care about.
 
 Each finding binds to one control and carries the assessor's implementation
 notes, their evidence reference, and a status from a controlled vocabulary. Here
-is a real, non-satisfied finding from the committed fixture (the returned
-Meridian workbook read by the `findings` verb):
+is a real, non-satisfied finding from the committed fixture, as the
+`assessment-results` document carries it:
 
 ```json
 {
   "uuid": "4327920c-204a-4dfc-88b2-696029a764f3",
-  "control-id": "ism-0043",
-  "implementation": "Incident response plan exercised; gap on cloud provider reporting timings.",
-  "evidence": "Exercise report, plan v3",
-  "assessor-status": "Not Satisfied",
-  "assessor-finding": "Not Satisfied"
+  "title": "Finding for ism-0043",
+  "description": "Not Satisfied",
+  "props": [
+    { "name": "implementation", "value": "Incident response plan exercised; gap on cloud provider reporting timings." },
+    { "name": "evidence", "value": "Exercise report, plan v3" },
+    { "name": "assessor-status", "value": "Not Satisfied" },
+    { "name": "assessor-finding", "value": "Not Satisfied" }
+  ],
+  "target": { "type": "objective-id", "target-id": "ism-0043", "status": { "state": "not-satisfied" } }
 }
 ```
 
+The workbook row the assessor returned carries the same values as flat fields —
+`control-id`, `implementation`, `evidence`, `assessor-status`,
+`assessor-finding` — and that is exactly what the `findings` verb reads. OSCAL
+has nowhere to put them as fields, so they become props, and the two-value
+`satisfied` / `not-satisfied` state lives in `target.status`.
+
 Read it like this:
 
-- **`control-id`** — which control this finding is about.
-- **`implementation`** — what the assessor found the system actually does
+- **`target.target-id`** — which control this finding is about.
+- **`props[implementation]`** — what the assessor found the system actually does
   (here: a plan was exercised, but there is a gap).
-- **`evidence`** — the artefact the finding is based on (here: an exercise
-  report and the plan version).
-- **`assessor-status` / `assessor-finding`** — the status from the controlled
-  vocabulary. What matters is that it is the assessor's *recording* of what they
-  saw, not a machine judgement.
+- **`props[evidence]`** — the artefact the finding is based on (here: an
+  exercise report and the plan version).
+- **`props[assessor-status]` / `props[assessor-finding]`** — the status from the
+  controlled vocabulary, kept in its original wording. What matters is that it
+  is the assessor's *recording* of what they saw, not a machine judgement; the
+  four-word vocabulary collapses to OSCAL's two states, and the four words
+  survive beside it.
 
 ## The status vocabulary
 

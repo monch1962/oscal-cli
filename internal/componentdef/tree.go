@@ -15,6 +15,13 @@ import (
 // relative-path order so the output is deterministic. A file placed directly
 // under root (not in a provider dir) is an error.
 func BuildTree(root string) ([]TreeDoc, error) {
+	return BuildTreeWith(root, BuildOptions{})
+}
+
+// BuildTreeWith is BuildTree with an explicit default control source, applied to
+// service files that do not carry their own. The Provider field is set per
+// directory and ignored here.
+func BuildTreeWith(root string, opts BuildOptions) ([]TreeDoc, error) {
 	providerFiles, err := walk(root)
 	if err != nil {
 		return nil, err
@@ -41,7 +48,13 @@ func BuildTree(root string) ([]TreeDoc, error) {
 			}
 			m = append(m, mc)
 		}
-		docs = append(docs, TreeDoc{Provider: provider, Document: Build(m)})
+		scoped := opts
+		scoped.Provider = provider
+		doc, err := BuildWith(m, scoped)
+		if err != nil {
+			return nil, err
+		}
+		docs = append(docs, TreeDoc{Provider: provider, Document: doc})
 	}
 	return docs, nil
 }
