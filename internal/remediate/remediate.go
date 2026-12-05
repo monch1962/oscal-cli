@@ -16,7 +16,7 @@ import (
 	"strings"
 
 	"github.com/monch1962/oscal-cli/internal/oscal"
-	"github.com/monch1962/oscal-cli/internal/oscalmeta"
+	"github.com/monch1962/oscal-cli/internal/poam"
 )
 
 // Row is one line of the client's response.
@@ -60,7 +60,7 @@ func rank(s string) (int, bool) {
 func Merge(o Options) ([]byte, Result, error) {
 	var res Result
 
-	var doc document
+	var doc poam.Document
 	if err := json.Unmarshal(o.POAM, &doc); err != nil {
 		return nil, res, fmt.Errorf("not an OSCAL document: %w", err)
 	}
@@ -95,7 +95,7 @@ func Merge(o Options) ([]byte, Result, error) {
 
 		end := ""
 		if to == "closed" {
-			end = isoDate(row.CompletedOn) // required, and checked in checkTransition
+			end = poam.ISODate(row.CompletedOn) // required, and checked in checkTransition
 		}
 		desc := strings.TrimSpace(row.Note)
 		if desc == "" {
@@ -106,7 +106,7 @@ func Merge(o Options) ([]byte, Result, error) {
 			continue
 		}
 
-		entry := riskLogEntry{
+		entry := poam.RiskLogEntry{
 			UUID:         oscal.DeriveUUID("risk-log", r.UUID, to, end, desc),
 			Title:        "Status: " + to,
 			Description:  desc,
@@ -124,13 +124,13 @@ func Merge(o Options) ([]byte, Result, error) {
 			entry.Props = append(entry.Props, oscal.Prop{Name: "au:recorded-by", Value: o.By})
 		}
 		if r.RiskLog == nil {
-			r.RiskLog = &riskLog{}
+			r.RiskLog = &poam.RiskLog{}
 		}
 		r.RiskLog.Entries = append(r.RiskLog.Entries, entry)
 		r.Status = to
 
 		if to == "closed" {
-			r.Remediations = append(r.Remediations, response{
+			r.Remediations = append(r.Remediations, poam.Response{
 				UUID:        oscal.DeriveUUID("response", r.UUID, "completed", end),
 				Lifecycle:   "completed",
 				Title:       "Completed " + row.CompletedOn,
@@ -172,7 +172,7 @@ func checkTransition(control, from, to string, row Row) error {
 	}
 	if to == "closed" {
 		var missing []string
-		if isoDate(row.CompletedOn) == "" {
+		if poam.ISODate(row.CompletedOn) == "" {
 			missing = append(missing, "completed_on (an ISO date)")
 		}
 		if strings.TrimSpace(row.Evidence) == "" {
@@ -193,7 +193,7 @@ func checkTransition(control, from, to string, row Row) error {
 	return nil
 }
 
-func riskIndex(p *plan) (map[string]int, error) {
+func riskIndex(p *poam.Plan) (map[string]int, error) {
 	out := map[string]int{}
 	byUUID := map[string]int{}
 	for i, r := range p.Risks {
@@ -216,88 +216,14 @@ func riskIndex(p *plan) (map[string]int, error) {
 	return out, nil
 }
 
-func lastEntry(r *risk) *riskLogEntry {
+func lastEntry(r *poam.Risk) *poam.RiskLogEntry {
 	if r.RiskLog == nil || len(r.RiskLog.Entries) == 0 {
 		return nil
 	}
 	return &r.RiskLog.Entries[len(r.RiskLog.Entries)-1]
 }
 
-func isoDate(s string) string {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return ""
-	}
-	if len(s) == 10 && s[4] == '-' && s[7] == '-' {
-		return s + "T00:00:00Z"
-	}
-	return ""
-}
-
 // ---- the members this package rounds trips ----
-
-type document struct {
-	Plan plan `json:"plan-of-action-and-milestones"`
-}
-
-type plan struct {
-	UUID      string             `json:"uuid"`
-	Metadata  oscalmeta.Metadata `json:"metadata"`
-	SystemID  *systemID          `json:"system-id,omitempty"`
-	Risks     []risk             `json:"risks,omitempty"`
-	PoamItems []poamItem         `json:"poam-items"`
-}
-
-type systemID struct {
-	ID string `json:"id"`
-}
-
-type risk struct {
-	UUID         string       `json:"uuid"`
-	Title        string       `json:"title"`
-	Description  string       `json:"description"`
-	Statement    string       `json:"statement"`
-	Status       string       `json:"status"`
-	Deadline     string       `json:"deadline,omitempty"`
-	Props        []oscal.Prop `json:"props,omitempty"`
-	Remediations []response   `json:"remediations,omitempty"`
-	RiskLog      *riskLog     `json:"risk-log,omitempty"`
-}
-
-type response struct {
-	UUID        string       `json:"uuid"`
-	Lifecycle   string       `json:"lifecycle"`
-	Title       string       `json:"title"`
-	Description string       `json:"description,omitempty"`
-	Props       []oscal.Prop `json:"props,omitempty"`
-}
-
-type riskLog struct {
-	Entries []riskLogEntry `json:"entries"`
-}
-
-type riskLogEntry struct {
-	UUID         string       `json:"uuid"`
-	Title        string       `json:"title"`
-	Description  string       `json:"description"`
-	Start        string       `json:"start,omitempty"`
-	End          string       `json:"end,omitempty"`
-	Props        []oscal.Prop `json:"props,omitempty"`
-	StatusChange string       `json:"status-change"`
-}
-
-type poamItem struct {
-	UUID         string           `json:"uuid"`
-	Title        string           `json:"title"`
-	Description  string           `json:"description"`
-	Props        []oscal.Prop     `json:"props,omitempty"`
-	RelatedRisks []associatedRisk `json:"related-risks,omitempty"`
-	Remarks      string           `json:"remarks,omitempty"`
-}
-
-type associatedRisk struct {
-	RiskUUID string `json:"risk-uuid"`
-}
 
 // sortedControls keeps result slices in the order the rows arrived, which is the
 // workbook's order; it exists so tests can assert without sorting twice.

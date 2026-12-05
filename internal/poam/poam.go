@@ -1,4 +1,4 @@
-// Package poam emits an OSCAL plan of action and milestones from the findings
+// Package poam emits an OSCAL Plan of action and milestones from the findings
 // an assessor recorded: one item per control that needs remediation, carrying
 // who owns it and when it is due.
 package poam
@@ -36,27 +36,27 @@ type Options struct {
 	Items                 []Item
 }
 
-type document struct {
-	Plan plan `json:"plan-of-action-and-milestones"`
+type Document struct {
+	Plan Plan `json:"plan-of-action-and-milestones"`
 }
 
-type plan struct {
+type Plan struct {
 	UUID      string             `json:"uuid"`
 	Metadata  oscalmeta.Metadata `json:"metadata"`
-	SystemID  *systemID          `json:"system-id,omitempty"`
-	Risks     []risk             `json:"risks,omitempty"`
-	PoamItems []poamItem         `json:"poam-items"`
+	SystemID  *SystemID          `json:"system-id,omitempty"`
+	Risks     []Risk             `json:"risks,omitempty"`
+	PoamItems []PoamItem         `json:"poam-items"`
 }
 
-// risk is the model's remediation tracker. Emitting it is what makes the POA&M
+// Risk is the model's remediation tracker. Emitting it is what makes the POA&M
 // a tracker rather than a to-do list: status, deadline, the remediation and —
 // once a merge happens — the risk log all live here.
-// systemID is the model's system identification: an object, not a bare string.
-type systemID struct {
+// SystemID is the model's system identification: an object, not a bare string.
+type SystemID struct {
 	ID string `json:"id"`
 }
 
-type risk struct {
+type Risk struct {
 	UUID         string       `json:"uuid"`
 	Title        string       `json:"title"`
 	Description  string       `json:"description"`
@@ -64,10 +64,11 @@ type risk struct {
 	Status       string       `json:"status"`
 	Deadline     string       `json:"deadline,omitempty"`
 	Props        []oscal.Prop `json:"props,omitempty"`
-	Remediations []response   `json:"remediations,omitempty"`
+	RiskLog      *RiskLog     `json:"risk-log,omitempty"`
+	Remediations []Response   `json:"remediations,omitempty"`
 }
 
-type response struct {
+type Response struct {
 	UUID        string       `json:"uuid"`
 	Lifecycle   string       `json:"lifecycle"`
 	Title       string       `json:"title"`
@@ -75,20 +76,20 @@ type response struct {
 	Props       []oscal.Prop `json:"props,omitempty"`
 }
 
-type associatedRisk struct {
+type AssociatedRisk struct {
 	RiskUUID string `json:"risk-uuid"`
 }
 
-type poamItem struct {
+type PoamItem struct {
 	UUID         string           `json:"uuid"`
 	Title        string           `json:"title"`
 	Description  string           `json:"description"`
 	Props        []oscal.Prop     `json:"props,omitempty"`
-	RelatedRisks []associatedRisk `json:"related-risks,omitempty"`
+	RelatedRisks []AssociatedRisk `json:"related-risks,omitempty"`
 	Remarks      string           `json:"remarks,omitempty"`
 }
 
-// Build renders the plan of action and milestones document. The item set is the
+// Build renders the Plan of action and milestones Document. The item set is the
 // caller's: this package does not decide what needs remediation, it records what
 // the assessor found and who is expected to act on it.
 func Build(o Options) ([]byte, error) {
@@ -101,15 +102,15 @@ func Build(o Options) ([]byte, error) {
 		version = "1"
 	}
 
-	p := plan{
+	p := Plan{
 		UUID:     oscal.DeriveUUID("poam", o.SystemID),
 		Metadata: oscalmeta.NewMetadata(title, version, o.LastModified),
 	}
 	if o.SystemID != "" {
-		p.SystemID = &systemID{ID: o.SystemID}
+		p.SystemID = &SystemID{ID: o.SystemID}
 	}
 	// No import-ssp: this toolchain does not author the SSP artefact a href
-	// would point at, and a pointer to a URN nobody serves makes a document that
+	// would point at, and a pointer to a URN nobody serves makes a Document that
 	// cannot be validated or followed. system-id carries the identity instead.
 
 	for _, it := range o.Items {
@@ -135,7 +136,7 @@ func Build(o Options) ([]byte, error) {
 		add("au:assessment-results-uuid", o.AssessmentResultsUUID)
 
 		// The rating is the client's, not ours: it goes on the risk so the
-		// document the client works from can rank its own risks.
+		// Document the client works from can rank its own risks.
 		var riskProps []oscal.Prop
 		for _, rp := range [][2]string{
 			{"au:control-id", it.ControlID},
@@ -154,7 +155,7 @@ func Build(o Options) ([]byte, error) {
 		if it.Owner != "" {
 			remediationProps = append(remediationProps, oscal.Prop{Name: "au:owner", Value: it.Owner})
 		}
-		p.Risks = append(p.Risks, risk{
+		p.Risks = append(p.Risks, Risk{
 			UUID:        riskUUID,
 			Title:       "Risk: " + it.ControlID,
 			Description: desc,
@@ -163,9 +164,9 @@ func Build(o Options) ([]byte, error) {
 			// A deadline is a date-time with a timezone in the model. Only an ISO
 			// date can be promoted to one; "next quarter" stays a prop, because a
 			// fabricated instant would be worse than no deadline.
-			Deadline: isoDeadline(it.Due),
+			Deadline: ISODate(it.Due),
 			Props:    riskProps,
-			Remediations: []response{{
+			Remediations: []Response{{
 				UUID:        oscal.DeriveUUID("remediation", o.SystemID, it.ControlID),
 				Lifecycle:   "planned",
 				Title:       "Remediate " + it.ControlID,
@@ -174,22 +175,22 @@ func Build(o Options) ([]byte, error) {
 			}},
 		})
 
-		p.PoamItems = append(p.PoamItems, poamItem{
+		p.PoamItems = append(p.PoamItems, PoamItem{
 			UUID:         oscal.DeriveUUID("poam-item", o.SystemID, it.ControlID),
 			Title:        "Remediate " + it.ControlID,
 			Description:  desc,
 			Props:        props,
-			RelatedRisks: []associatedRisk{{RiskUUID: riskUUID}},
+			RelatedRisks: []AssociatedRisk{{RiskUUID: riskUUID}},
 			Remarks:      it.ControlTitle,
 		})
 	}
 
-	return json.MarshalIndent(document{Plan: p}, "", "  ")
+	return json.MarshalIndent(Document{Plan: p}, "", "  ")
 }
 
-// isoDeadline promotes a plain ISO date to the model's date-time, and leaves
+// ISODate promotes a plain ISO date to the model's date-time, and leaves
 // anything else alone: a deadline nobody can parse is a prop, not an instant.
-func isoDeadline(due string) string {
+func ISODate(due string) string {
 	due = strings.TrimSpace(due)
 	if due == "" {
 		return ""
@@ -209,4 +210,22 @@ func isoDeadline(due string) string {
 		return due
 	}
 	return ""
+}
+
+// RiskLog is the append-only history on a risk: who changed it, when, and to
+// what. It is written by a merge, never by Build, but it lives on the shared
+// type so a document survives a round trip without losing its history.
+type RiskLog struct {
+	Entries []RiskLogEntry `json:"entries"`
+}
+
+// RiskLogEntry is one recorded change to a risk's status.
+type RiskLogEntry struct {
+	UUID         string       `json:"uuid"`
+	Title        string       `json:"title"`
+	Description  string       `json:"description"`
+	Start        string       `json:"start,omitempty"`
+	End          string       `json:"end,omitempty"`
+	Props        []oscal.Prop `json:"props,omitempty"`
+	StatusChange string       `json:"status-change"`
 }

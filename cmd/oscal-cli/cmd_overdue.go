@@ -57,7 +57,7 @@ func cmdOverdue(args []string) {
 		fmt.Fprintln(tw, "  CONTROL\tOWNER\tSTATUS\tSEVERITY\tDUE\tDAYS LATE")
 		for _, r := range late {
 			fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\t%s\t%d\n",
-				r.ControlID, dash(r.Owner), r.Status, dash(r.Severity), r.Deadline, r.DaysLate)
+				r.ControlID, dashIfEmpty(r.Owner), r.Status, dashIfEmpty(r.Severity), r.Deadline, r.DaysLate)
 		}
 		tw.Flush()
 	}
@@ -85,11 +85,4 @@ func overdueDay(asOf string) (time.Time, error) {
 	}
 	now := time.Now().UTC()
 	return time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC), nil
-}
-
-func dash(s string) string {
-	if s == "" {
-		return "-"
-	}
-	return s
 }
