@@ -126,6 +126,7 @@ matter and a sample of what comes out. This is the long form of the
 ./bin/oscal-cli report --ar meridian.assessment-results.json --format pdf \
   --brand report/brand/standard/brand.json --out meridian-report.pdf
 ./bin/oscal-cli report --doctor
+./bin/oscal-cli report --check-template --brand report/brand/standard/brand.json
 
 # The report model as a Confluence Cloud page; the dry run needs no token
 ./bin/oscal-cli publish --ar meridian.assessment-results.json \

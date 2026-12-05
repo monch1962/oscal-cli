@@ -169,11 +169,14 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
   oscal-cli report   --ar FILE [--poam FILE] [--client NAME] [--marking M]
                       [--title T] [--format json|text|md|docx|pdf|html] [--brand PACK]
                       [--out FILE] [--pdf-engine auto|soffice|chromium|none] [--doctor]
+                      [--check-template]
                       build the report model (exceptions, summary, appendix) that
                       every rendered format is a view of. md/docx/pdf render it
                       through a brand pack in report/brand/<pack>/; PDF converts the
                       DOCX with libreoffice or prints the HTML with a browser;
-                      --doctor says whether this machine can render
+                      --doctor says whether this machine can render; --check-template
+                      validates a brand pack (layout renders, notice present, reference
+                      .docx self-contained) before it reaches a client
   oscal-cli publish  --ar FILE --brand PACK --space KEY --base URL [--title T]
                       [--state FILE] [--email E] [--token-env VAR] [--dry-run]
                       publish the report as a Confluence Cloud page. Only pages this

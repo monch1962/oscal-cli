@@ -364,7 +364,10 @@ header/footer; its `layout.md.tmpl` supplies structure. A client pack is a copy
 of the directory with its own branding — a commit, not a build. Rendering uses
 **pandoc** (a runtime dependency, never vendored); `report --doctor` says whether
 the machine can render, and the output is byte-identical across runs because the
-renderer sets `SOURCE_DATE_EPOCH`.
+renderer sets `SOURCE_DATE_EPOCH`. A pack is checked before it is used —
+`report --check-template --brand PACK` fails on a layout that does not render,
+a missing notice, a reference document that is not a `.docx`, or an image the
+document would fetch from the internet.
 
 `--format md` gives that same layout as Markdown, `--format html` as a standalone
 page, and `--format pdf` renders it

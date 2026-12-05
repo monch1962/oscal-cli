@@ -111,3 +111,17 @@ record (`<ar>.confluence.json`) with the page id and content digest, and refuses
 to write to a page the record does not own. Identical content is a no-op; a
 change updates that page and bumps the version. `--dry-run` prints the plan
 without a token or a request.
+
+## Checking a pack
+
+Before a pack goes near a client, check it:
+
+```bash
+oscal-cli report --check-template --brand report/brand/<pack>/brand.json
+```
+
+It fails when the layout does not parse, does not render against a sample
+report, or does not render the notice; when the reference document is not a
+`.docx`; when a required part is missing; or when the document references an
+image by URL, which would make the client's copy fetch from the network when it
+is opened. It exits non-zero on any error and prints warnings without failing.

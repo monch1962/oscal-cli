@@ -30,12 +30,32 @@ func cmdReport(args []string) {
 	outPath := fs.String("out", "", "write the rendered document here (required for docx|pdf)")
 	pdfEngine := fs.String("pdf-engine", pdf.Auto, "PDF engine: auto | soffice | chromium | none")
 	doctor := fs.Bool("doctor", false, "report which renderers this machine can use")
+	checkTemplate := fs.Bool("check-template", false, "validate a brand pack (needs --brand) and stop")
 	format := fs.String("format", "json", "output format: json | text | md | docx | pdf | html")
 	fs.Parse(args)
 
 	if *doctor {
 		fmt.Println(docx.Doctor())
 		fmt.Println(pdf.Doctor())
+		return
+	}
+	if *checkTemplate {
+		require(*brandPath != "", fs)
+		b, err := docx.LoadBrand(*brandPath)
+		if err != nil {
+			fatal(err)
+		}
+		bad := 0
+		for _, issue := range docx.Check(b) {
+			fmt.Fprintln(os.Stderr, issue.String())
+			if issue.Level == "error" {
+				bad++
+			}
+		}
+		if bad > 0 {
+			os.Exit(1)
+		}
+		fmt.Printf("template %s: ok\n", b.ID)
 		return
 	}
 	*format = formatAllowed("report", *format, "json", "text", "md", "docx", "pdf", "html")

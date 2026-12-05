@@ -2087,3 +2087,47 @@ func TestPublishNamesTheMissingToken(t *testing.T) {
 		t.Errorf("exit = %d, stderr = %s", code, se)
 	}
 }
+
+func TestCheckTemplateAcceptsTheShippedPack(t *testing.T) {
+	so, se, code := run(t, []string{
+		"report", "--check-template", "--brand", fixture("report/brand/standard/brand.json"),
+	}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d: %s%s", code, so, se)
+	}
+	if !strings.Contains(so, "template standard: ok") {
+		t.Errorf("output = %q", so)
+	}
+}
+
+// The check must fail a pack a partner would otherwise deliver: a layout that
+// drops the notice is the one they are most likely to write.
+func TestCheckTemplateFailsALayoutWithNoNotice(t *testing.T) {
+	dir := t.TempDir()
+	copyFile(t, fixture("report/brand/standard/reference.docx"), filepath.Join(dir, "reference.docx"))
+	if err := os.WriteFile(filepath.Join(dir, "layout.md.tmpl"), []byte("# {{.Report.Title}}\n\nno notice here\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pack := filepath.Join(dir, "brand.json")
+	if err := os.WriteFile(pack, []byte(`{"id":"broken","reference-doc":"reference.docx","layout":"layout.md.tmpl"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, se, code := run(t, []string{"report", "--check-template", "--brand", pack}, "")
+	if code != 1 {
+		t.Fatalf("exit = %d, want 1", code)
+	}
+	if !strings.Contains(se, "notice") {
+		t.Errorf("stderr does not name the notice: %s", se)
+	}
+}
+
+func copyFile(t *testing.T, from, to string) {
+	t.Helper()
+	data, err := os.ReadFile(from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(to, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}

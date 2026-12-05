@@ -70,28 +70,12 @@ func Markdown(m report.Model, b Brand) ([]byte, error) {
 	if b.Layout == "" {
 		return nil, fmt.Errorf("brand pack has no layout file")
 	}
-	data := struct {
-		Report report.Body
-		Brand  Brand
-		Facts  []fact
-	}{Report: m.Report, Brand: b}
-	for _, f := range []fact{
-		{"Client", m.Report.Client},
-		{"System", m.Report.System},
-		{"Marking", m.Report.Marking},
-	} {
-		if f.Value != "" {
-			data.Facts = append(data.Facts, f)
-		}
-	}
+	data := viewOf(m, b)
 	src, err := os.ReadFile(b.Layout)
 	if err != nil {
 		return nil, fmt.Errorf("read layout: %w", err)
 	}
-	t, err := template.New("layout").Funcs(template.FuncMap{
-		"md":   cell,
-		"join": func(v []string) string { return cell(strings.Join(v, "; ")) },
-	}).Parse(string(src))
+	t, err := parseLayout(string(src))
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", b.Layout, err)
 	}
@@ -221,4 +205,36 @@ func runPandoc(md []byte, dir, outName string, args ...string) ([]byte, error) {
 		return nil, fmt.Errorf("pandoc: %w: %s", err, strings.TrimSpace(stderr.String()))
 	}
 	return os.ReadFile(out)
+}
+
+// parseLayout is the one place the layout's functions are defined, so the
+// renderer and the template check cannot disagree about what is available.
+func parseLayout(src string) (*template.Template, error) {
+	return template.New("layout").Funcs(template.FuncMap{
+		"md":   cell,
+		"join": func(v []string) string { return cell(strings.Join(v, "; ")) },
+	}).Parse(src)
+}
+
+// view is what a layout sees. Named so the template check renders the same shape
+// the real renderer does: a check that passed a different struct would bless a
+// template that fails in production.
+type view struct {
+	Report report.Body
+	Brand  Brand
+	Facts  []fact
+}
+
+func viewOf(m report.Model, b Brand) view {
+	v := view{Report: m.Report, Brand: b}
+	for _, f := range []fact{
+		{"Client", m.Report.Client},
+		{"System", m.Report.System},
+		{"Marking", m.Report.Marking},
+	} {
+		if f.Value != "" {
+			v.Facts = append(v.Facts, f)
+		}
+	}
+	return v
 }
