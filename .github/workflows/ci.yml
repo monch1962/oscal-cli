@@ -29,6 +29,22 @@ jobs:
       - name: Build
         run: go build ./...
 
+      # The reference implementation does not implement the POA&M model — it
+      # reads one as an assessment plan and rejects it — so the JSON Schema tier
+      # is the only conformance check that document can have. Pinned by release
+      # and by the sha256 of each schema.
+      - name: Schema validation (POA&M included)
+        run: |
+          python3 -m pip install --quiet jsonschema regex
+          go build -o bin/oscal-cli ./cmd/oscal-cli
+          bin/oscal-cli findings --catalog demo/docs/ism.catalog.oscal.json \
+            --system meridian --input demo/data/meridian-irap-filled.xlsx --poam > /tmp/poam.json
+          python3 demo/scripts/validate-schema.py \
+            demo/docs/meridian.ssp.oscal.json \
+            demo/docs/meridian.assessment-plan.json \
+            demo/docs/meridian.assessment-results.oscal.json \
+            /tmp/poam.json
+
       - name: Vet
         run: go vet ./...
 

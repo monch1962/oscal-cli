@@ -40,7 +40,7 @@ type document struct {
 type plan struct {
 	UUID      string             `json:"uuid"`
 	Metadata  oscalmeta.Metadata `json:"metadata"`
-	SystemID  string             `json:"system-id,omitempty"`
+	SystemID  *systemID          `json:"system-id,omitempty"`
 	Risks     []risk             `json:"risks,omitempty"`
 	PoamItems []poamItem         `json:"poam-items"`
 }
@@ -48,10 +48,16 @@ type plan struct {
 // risk is the model's remediation tracker. Emitting it is what makes the POA&M
 // a tracker rather than a to-do list: status, deadline, the remediation and —
 // once a merge happens — the risk log all live here.
+// systemID is the model's system identification: an object, not a bare string.
+type systemID struct {
+	ID string `json:"id"`
+}
+
 type risk struct {
 	UUID         string     `json:"uuid"`
 	Title        string     `json:"title"`
 	Description  string     `json:"description"`
+	Statement    string     `json:"statement"`
 	Status       string     `json:"status"`
 	Deadline     string     `json:"deadline,omitempty"`
 	Remediations []response `json:"remediations,omitempty"`
@@ -94,7 +100,9 @@ func Build(o Options) ([]byte, error) {
 	p := plan{
 		UUID:     oscal.DeriveUUID("poam", o.SystemID),
 		Metadata: oscalmeta.NewMetadata(title, version, o.LastModified),
-		SystemID: o.SystemID,
+	}
+	if o.SystemID != "" {
+		p.SystemID = &systemID{ID: o.SystemID}
 	}
 	// No import-ssp: this toolchain does not author the SSP artefact a href
 	// would point at, and a pointer to a URN nobody serves makes a document that
@@ -131,6 +139,7 @@ func Build(o Options) ([]byte, error) {
 			UUID:        riskUUID,
 			Title:       "Risk: " + it.ControlID,
 			Description: desc,
+			Statement:   fmt.Sprintf("%s was recorded as %q, which stays a risk to this system until it is remediated. %s", it.ControlID, it.AssessorStatus, it.Finding),
 			Status:      "open",
 			// A deadline is a date-time with a timezone in the model. Only an ISO
 			// date can be promoted to one; "next quarter" stays a prop, because a

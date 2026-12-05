@@ -1159,7 +1159,9 @@ func TestFindingsPoamEmitsRemediationItems(t *testing.T) {
 
 	var doc struct {
 		Plan struct {
-			SystemID  string `json:"system-id"`
+			SystemID struct {
+				ID string `json:"id"`
+			} `json:"system-id"`
 			PoamItems []struct {
 				Title string `json:"title"`
 				Desc  string `json:"description"`
@@ -1173,7 +1175,7 @@ func TestFindingsPoamEmitsRemediationItems(t *testing.T) {
 	if err := json.Unmarshal([]byte(so), &doc); err != nil {
 		t.Fatalf("poam output is not JSON: %v\n%s", err, so)
 	}
-	if doc.Plan.SystemID != "meridian" {
+	if doc.Plan.SystemID.ID != "meridian" {
 		t.Errorf("system-id = %q, want meridian", doc.Plan.SystemID)
 	}
 	if len(doc.Plan.PoamItems) == 0 {

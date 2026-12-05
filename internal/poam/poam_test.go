@@ -42,7 +42,9 @@ func TestBuildEmitsOneItemPerRemediation(t *testing.T) {
 					Value string `json:"value"`
 				} `json:"props"`
 			} `json:"metadata"`
-			SystemID  string `json:"system-id"`
+			SystemID struct {
+				ID string `json:"id"`
+			} `json:"system-id"`
 			PoamItems []struct {
 				UUID        string `json:"uuid"`
 				Title       string `json:"title"`
@@ -62,8 +64,8 @@ func TestBuildEmitsOneItemPerRemediation(t *testing.T) {
 	if p.UUID == "" {
 		t.Error("document uuid is empty")
 	}
-	if p.SystemID != "meridian" {
-		t.Errorf("system-id = %q, want meridian", p.SystemID)
+	if doc.Plan.SystemID.ID != "meridian" {
+		t.Errorf("system-id = %q, want meridian", doc.Plan.SystemID.ID)
 	}
 	if p.Metadata.OscalVersion == "" {
 		t.Error("metadata.oscal-version is empty")
@@ -170,9 +172,13 @@ func TestBuildEmitsRisksAndLinksThem(t *testing.T) {
 	}
 	var doc struct {
 		Plan struct {
+			SystemID struct {
+				ID string `json:"id"`
+			} `json:"system-id"`
 			Risks []struct {
 				UUID         string `json:"uuid"`
 				Title        string `json:"title"`
+				Statement    string `json:"statement"`
 				Status       string `json:"status"`
 				Deadline     string `json:"deadline"`
 				Remediations []struct {
@@ -196,7 +202,10 @@ func TestBuildEmitsRisksAndLinksThem(t *testing.T) {
 		t.Fatalf("risks = %d, want 2", len(doc.Plan.Risks))
 	}
 	r := doc.Plan.Risks[0]
-	if r.Status != "open" || r.Title == "" || r.Deadline != "2026-01-31T00:00:00Z" {
+	if doc.Plan.SystemID.ID != "meridian" {
+		t.Errorf("system-id = %+v, want an object carrying the id", doc.Plan.SystemID)
+	}
+	if r.Status != "open" || r.Title == "" || r.Statement == "" || r.Deadline != "2026-01-31T00:00:00Z" {
 		t.Errorf("risk = %+v", r)
 	}
 	if len(r.Remediations) != 1 || r.Remediations[0].Lifecycle != "planned" || r.Remediations[0].UUID == "" {

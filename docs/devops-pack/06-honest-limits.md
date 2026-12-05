@@ -109,18 +109,24 @@ only the Chromium path has been exercised end to end — the LibreOffice path is
 implemented and selected when present, and has not been run without LibreOffice
 installed.
 
-## The POA&M cannot be validated by the tools we use
+## The POA&M is validated by schema, not by the reference tool
 
 The reference implementation's `validate` does not implement the plan of action
 and milestones model: given a POA&M it reports "required key [assessment-plan]
 not found" and rejects `plan-of-action-and-milestones` as extraneous, because it
-tries to read the document as an assessment plan. So a POA&M is the one document
-type this toolchain emits that the reference validator cannot check at all.
+tries to read the document as an assessment plan. That gap is now covered from
+the other side: `demo/scripts/validate-schema.py` validates emitted documents
+against the release's JSON Schema, pinned by version and by the sha256 of each
+schema file, and CI runs it over the committed samples plus a freshly generated
+POA&M.
 
-A JSON-Schema check is possible in principle — the v1.2.3 release publishes
-`oscal_poam_schema.json` — but the official schemas use ECMA `\p{…}` property
-escapes, so a validator needs the `regex` module for Python or a JavaScript
-engine; neither was available on the machine this was built on, and `ajv` refuses
-the schema outright. Until one is wired into CI, the POA&M's shape rests on the
-measured schema members and unit tests, which is a weaker guarantee than every
-other document here has.
+What that check cannot do is the constraint tier — `allowed-values`, `expect`,
+cross-reference integrity — which the reference tool applies to the other document
+types. So a POA&M is schema-valid and structurally tested; it is not held to the
+same tier as the SSP and results, and a reviewer should treat that as the
+difference it is.
+
+The first run of this check found two real defects in the POA&M the tool had been
+emitting: `system-id` was a bare string where the model requires an object, and
+`risk` was missing its required `statement`. Both are fixed; the point is that
+nothing had looked.
