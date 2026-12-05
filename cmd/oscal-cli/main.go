@@ -816,38 +816,24 @@ func cmdFindings(args []string) {
 	// Exactly one of --controls / --catalog, plus --system and --input.
 	both := *controls != "" && *catalog != ""
 	require((*controls != "" || *catalog != "") && !both && *system != "" && *input != "", fs)
+	if *excludeInherited && *sspPath == "" {
+		require(false, fs) // needs the document that records inheritance
+	}
 
-	// Map every control id to itself: Assemble only needs the map keys to
-	// validate that each finding's ControlID is in scope, and the map value is
-	// never emitted into the AR output.
+	// The inventory id set is what Assemble validates findings against.
 	sourceBytes, mu, err := readInventory(*catalog, *controls)
 	if err != nil {
 		fatal(err)
 	}
-
-	// --input is the workbook; like every other input flag it takes a path, an
-	// http(s) URL, or "-" for stdin, so an assessor's file can arrive over a
-	// pipe as well as from disk.
-	data, err := resolveInput(*input)
-	if err != nil {
-		fatal(fmt.Errorf("read workbook: %w", err))
-	}
-	findings, err := findingsxlsx.Extract(data, *input)
+	data, findings, err := loadWorkbook(*input)
 	if err != nil {
 		fatal(err)
-	}
-	scope := make([]string, 0, len(mu))
-	for id := range mu {
-		scope = append(scope, id)
 	}
 	stamp := resolveStamp(*lastModified, *format == "json")
 
 	// An inherited control is the provider's to evidence, so it can be left out —
-	// but only the SSP knows which those are, and the exclusion is reported.
+	// but the exclusion is reported, never silent.
 	if *excludeInherited {
-		if *sspPath == "" {
-			require(false, fs) // needs the document that records inheritance
-		}
 		var dropped []string
 		findings, dropped = dropInherited(findings, *sspPath)
 		if len(dropped) > 0 {
@@ -856,49 +842,28 @@ func cmdFindings(args []string) {
 		}
 	}
 
-	// With a plan, the results import it and the workbook must stay inside its
-	// scope: an out-of-scope finding in an assessment-results document is a scope
-	// breach, not a formatting choice.
+	// With a plan, the workbook must stay inside its scope: an out-of-scope
+	// finding is a scope breach, not a formatting choice.
 	importAP := ""
 	if *planPath != "" {
-		scope, err := planScope(*planPath)
-		if err != nil {
+		if importAP, err = applyPlanScope(findings, *planPath); err != nil {
 			fatal(err)
 		}
-		var outside []string
-		for _, f := range findings {
-			if !scope[f.ControlID] {
-				outside = append(outside, f.ControlID)
-			}
-		}
-		if len(outside) > 0 {
-			sort.Strings(outside)
-			fatal(fmt.Errorf("workbook rows outside the plan's scope: %s", strings.Join(outside, ", ")))
-		}
-		importAP = *planPath
 	}
 
 	inputs, err := inputDigests(data, sourceBytes, *catalog != "", *planPath)
 	if err != nil {
 		fatal(err)
 	}
-
-	var evidenceHashes map[string]ar.EvidenceHash
-	if *evidenceDir != "" {
-		var err error
-		evidenceHashes, err = hashEvidence(*evidenceDir, findings)
-		if err != nil {
-			fatal(err)
-		}
+	evidenceHashes, err := hashesFor(*evidenceDir, findings)
+	if err != nil {
+		fatal(err)
 	}
 
 	arOpts := ar.Options{
-		SystemUUID:   *system,
-		ControlUUIDs: mu,
-		ControlIDs:   scope,
-		// import-ap stays the library default: a stable URN. Pointing it at the
-		// workbook path would make the document depend on the transport the
-		// workbook arrived over (path vs stdin vs URL).
+		SystemUUID:     *system,
+		ControlUUIDs:   mu,
+		ControlIDs:     idsOf(mu),
 		Title:          *title,
 		Version:        *version,
 		ImportAP:       importAP,
@@ -910,18 +875,7 @@ func cmdFindings(args []string) {
 	}
 
 	if *poamOut {
-		out, err := poam.Build(poam.Options{
-			SystemID:              *system,
-			Title:                 *title,
-			Version:               *version,
-			LastModified:          stamp,
-			AssessmentResultsUUID: ar.UUID(arOpts),
-			Items:                 remediationItems(findings),
-		})
-		if err != nil {
-			fatal(err)
-		}
-		fmt.Println(string(out))
+		emitPOAM(*system, *title, *version, stamp, arOpts, findings)
 		return
 	}
 
@@ -934,6 +888,73 @@ func cmdFindings(args []string) {
 		return
 	}
 	emitFindingsText(findings)
+}
+
+// loadWorkbook reads the filled workbook and returns its bytes (for the input
+// digest) and the rows the reader recognised.
+func loadWorkbook(path string) ([]byte, []ar.Finding, error) {
+	data, err := resolveInput(path)
+	if err != nil {
+		return nil, nil, fmt.Errorf("read workbook: %w", err)
+	}
+	rows, err := findingsxlsx.Extract(data, path)
+	if err != nil {
+		return nil, nil, err
+	}
+	return data, rows, nil
+}
+
+// applyPlanScope rejects rows outside the plan and returns the plan reference
+// the results will import.
+func applyPlanScope(findings []ar.Finding, planPath string) (string, error) {
+	scope, err := planScope(planPath)
+	if err != nil {
+		return "", err
+	}
+	var outside []string
+	for _, f := range findings {
+		if !scope[f.ControlID] {
+			outside = append(outside, f.ControlID)
+		}
+	}
+	if len(outside) > 0 {
+		sort.Strings(outside)
+		return "", fmt.Errorf("workbook rows outside the plan's scope: %s", strings.Join(outside, ", "))
+	}
+	return planPath, nil
+}
+
+// hashesFor digests the evidence artefacts, when a directory was given.
+func hashesFor(dir string, findings []ar.Finding) (map[string]ar.EvidenceHash, error) {
+	if dir == "" {
+		return nil, nil
+	}
+	return hashEvidence(dir, findings)
+}
+
+// idsOf is the scope list Assemble carries in reviewed-controls.
+func idsOf(mu map[string]string) []string {
+	out := make([]string, 0, len(mu))
+	for id := range mu {
+		out = append(out, id)
+	}
+	return out
+}
+
+// emitPOAM writes the plan of action and milestones for what failed.
+func emitPOAM(system, title, version, stamp string, arOpts ar.Options, findings []ar.Finding) {
+	out, err := poam.Build(poam.Options{
+		SystemID:              system,
+		Title:                 title,
+		Version:               version,
+		LastModified:          stamp,
+		AssessmentResultsUUID: ar.UUID(arOpts),
+		Items:                 remediationItems(findings),
+	})
+	if err != nil {
+		fatal(err)
+	}
+	fmt.Println(string(out))
 }
 
 // stringList is a repeatable string flag (--ar a.json --ar b.json).
