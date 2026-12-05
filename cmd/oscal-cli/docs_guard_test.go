@@ -111,9 +111,9 @@ func sourceText(t *testing.T, rel string) string {
 // fmt.Fprint from the source, which is what the binary prints as --help.
 func usageLiteral(t *testing.T, src string) string {
 	t.Helper()
-	i := strings.Index(src, "func usage()")
+	i := strings.Index(src, "const usageText = `")
 	if i < 0 {
-		t.Fatal("usage() not found in main.go")
+		t.Fatal("usageText constant not found in main.go")
 	}
 	seg := src[i:]
 	open := strings.Index(seg, "`")

@@ -1824,3 +1824,57 @@ func TestSSPDefaultsToJSON(t *testing.T) {
 		t.Errorf("default output has no system-security-plan key:\n%s", so)
 	}
 }
+
+func TestHelpForOneVerb(t *testing.T) {
+	_, se, code := run(t, []string{"help", "plan"}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0", code)
+	}
+	if !strings.Contains(se, "oscal-cli plan") || !strings.Contains(se, "--ssp") {
+		t.Errorf("help plan missing its own usage:\n%s", se)
+	}
+	if strings.Contains(se, "--classification") {
+		t.Errorf("help plan leaked another verb's flags:\n%s", se)
+	}
+	if strings.Contains(se, "Formats:") {
+		t.Errorf("help plan printed the full reference instead of one block:\n%s", se)
+	}
+}
+
+func TestHelpForVerbWithTwoBlocks(t *testing.T) {
+	// fetch has the ISM form and the --aescsf form; both must be shown.
+	_, se, code := run(t, []string{"help", "fetch"}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0", code)
+	}
+	for _, want := range []string{"--classification", "--aescsf", "--update", "--from"} {
+		if !strings.Contains(se, want) {
+			t.Errorf("help fetch missing %q:\n%s", want, se)
+		}
+	}
+	if strings.Contains(se, "--old") {
+		t.Errorf("help fetch leaked diff's flags:\n%s", se)
+	}
+}
+
+func TestHelpForUnknownVerb(t *testing.T) {
+	_, se, code := run(t, []string{"help", "frobnicate"}, "")
+	if code != 2 {
+		t.Errorf("exit = %d, want 2", code)
+	}
+	if !strings.Contains(se, `unknown verb "frobnicate"`) {
+		t.Errorf("stderr missing the unknown-verb message:\n%s", se)
+	}
+}
+
+func TestHelpWithNoArgumentIsTheFullReference(t *testing.T) {
+	_, se, code := run(t, []string{"help"}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0", code)
+	}
+	for _, want := range []string{"Verbs:", "Formats:", "oscal-cli apply", "oscal-cli serve"} {
+		if !strings.Contains(se, want) {
+			t.Errorf("full reference missing %q", want)
+		}
+	}
+}
