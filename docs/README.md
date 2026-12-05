@@ -11,9 +11,11 @@ is the deeper material.
 
 There is one idea underneath all of it. One ISM control can satisfy several
 framework obligations at once (PSPF, APRA CPS 234, SOCI CIRMP, Essential
-Eight), so the catalogue is the spine and every other framework is an overlay
-expressed as rules over that same catalogue. The documentation keeps returning
-to that idea from different audiences.
+Eight — and the 2026 expansion: Privacy Act/APPs, CPS 230, the state and
+territory policies, DSPF, HCF, Digital ID and more), so the catalogue is the
+spine and every other framework is an overlay expressed as rules over that same
+catalogue. The documentation keeps returning to that idea from different
+audiences. [`frameworks.md`](frameworks.md) is the precise list.
 
 ## Quick orientation
 
@@ -64,8 +66,13 @@ who actually decides.
 
 ## The loose documents
 
-Three standalone documents sit at the top level of `docs/`:
+Four standalone documents sit at the top level of `docs/`:
 
+- [`frameworks.md`](frameworks.md): the authoritative coverage table — all 23
+  overlay ids across 15 Australian frameworks, their trigger props, support
+  class (spine-native / overlay-mappable / metadata-only), version, and the
+  frameworks deliberately not covered with the reason. Read this before claiming
+  the tool "supports" a framework.
 - [`implementation-plan.md`](implementation-plan.md): a client-ready, phased
   plan to move a mid/large Australian enterprise from PDFs, Word, Excel and
   Confluence onto the OSCAL spine, with a named cross-walk owner and a cadence

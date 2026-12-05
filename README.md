@@ -53,6 +53,9 @@ go build -o bin/oscal-cli ./cmd/oscal-cli
 # Evaluate the Rego cross-framework overlay (one ISM control satisfying several frameworks)
 ./bin/oscal-cli map --controls testdata/controls-protected.json --policy data/au_mapping.rego
 
+# Full AU coverage: 23 overlay ids across 15 frameworks, one fixture
+./bin/oscal-cli map --controls testdata/controls-au-frameworks.json --policy data/au_mapping.rego
+
 # Emit an OSCAL System Security Plan from a control inventory
 ./bin/oscal-cli ssp --controls data/work/meridian-mutual-controls.json \
   --system meridian-prod --title "Meridian Core Banking" \
@@ -311,6 +314,33 @@ The mirror publishes a `-resolved-profile_catalog` per classification and per
 Essential Eight level. These are *already filtered* to the baseline, so picking
 the right artifact IS the selection step. No client-side re-mapping needed.
 
+## Framework coverage
+
+The spine is the ISM; every other Australian framework is an overlay over it,
+never a separate control model. `data/au_mapping.rego` ships **23 overlay ids
+across 15 frameworks**, in three support classes:
+
+- **A — spine-native** (a real OSCAL catalog): ISM, Essential Eight, and AESCSF
+  (`data/aescsf/`, built from AEMO's v2 Lite practice set).
+- **B — overlay-mappable**: PSPF, APRA CPS 234, SOCI CIRMP, Privacy Act/APPs,
+  APRA CPS 230, the eight state/territory public-sector policies, Defence DSPF,
+  Hosting Certification Framework, My Health Records s75, Digital ID
+  accreditation, AU AI guidance, TEQSA, SOCI SoNS.
+- **C — metadata-only**: Cyber Security Act 2024 reporting clocks and device
+  standards — deadlines carried as props, not fake controls.
+
+```bash
+./bin/oscal-cli map --controls testdata/controls-au-frameworks.json --policy data/au_mapping.rego
+```
+
+`docs/frameworks.md` is the authoritative table (trigger props, custodians,
+version, and the frameworks deliberately *not* covered and why — TSSR's
+obligations have ceased; the Scams Prevention Framework codes are not final).
+
+A mapping means a control **contributes to / overlaps with** an obligation. It
+never means the control satisfies the framework: that call belongs to the
+assessor and the authorising officer, on evidence.
+
 ## Design
 
 Target: one OSCAL catalog (the ISM) + overlays, `props`-tagged with the AU
@@ -348,6 +378,8 @@ internal/validate/    structural conformance check on catalog / SSP / component-
 internal/mirror/      resolve + fetch resolved-profile catalogs from the ASD GitHub mirror
 testdata/             sample ISM catalog + controls for offline tests
 data/work/            committed fixtures for walkthroughs (SSP inventory, components, IRAP scaffold)
+data/aescsf/          AESCSF v2 Lite practice catalog (AEMO) + provenance/licence boundary
+docs/frameworks.md    framework coverage table: overlay ids, props, support classes, gaps
 ```
 
 ## License
