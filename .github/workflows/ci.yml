@@ -39,11 +39,14 @@ jobs:
           go build -o bin/oscal-cli ./cmd/oscal-cli
           bin/oscal-cli findings --catalog demo/docs/ism.catalog.oscal.json \
             --system meridian --input demo/data/meridian-irap-filled.xlsx --poam > /tmp/poam.json
+          go run ./demo/scripts/mkresponse -out /tmp/responses.xlsx
+          bin/oscal-cli remediate --poam /tmp/poam.json --input /tmp/responses.xlsx \
+            --out /tmp/poam-merged.json --by ci
           python3 demo/scripts/validate-schema.py \
             demo/docs/meridian.ssp.oscal.json \
             demo/docs/meridian.assessment-plan.json \
             demo/docs/meridian.assessment-results.oscal.json \
-            /tmp/poam.json
+            /tmp/poam.json /tmp/poam-merged.json
 
       - name: Vet
         run: go vet ./...

@@ -76,6 +76,7 @@ as fresh. The long form, with every flag and a sample of each output, is
 | `report` | The report model a branded DOCX/PDF/wiki page is rendered from |
 | `stale` | Whether a baseline version still holds (exit 1 when it does not) |
 | `trend` | Two snapshots compared: closed, reopened, still-open, new, dropped |
+| `remediate` | A client's response merged into the POA&M, append-only |
 | `components` | A component register checked against IaC state |
 | `component-def` | A component definition as a catalogue or OSCAL view, per provider with `--dir` |
 | `legacy` | Normalise PDF/Word/Excel/Confluence extractions into the spine |
@@ -259,6 +260,35 @@ date is an ISO date — and no deadline when it is not, because "next quarter" i
 a note, not an instant — and one `remediation` at `lifecycle: planned` naming the
 owner. The item points at its risk with `related-risks`, which is what lets a
 later response update the risk without touching the assessment it came from.
+
+## Remediation round-trip (`remediate`)
+
+The assessment is evidence; the POA&M is the living record. `remediate` merges
+the client's response into it, and never touches the assessment:
+
+```bash
+./bin/oscal-cli remediate --poam meridian.poam.json \
+  --input meridian.remediation-response.xlsx --out meridian.poam.json --by alice
+```
+
+The response sheet is a spreadsheet, because that is what clients fill in:
+`control_id`, `remediation_status` (one of the model's six values), `completed_on`,
+`evidence`, `note`. Every change appends a **risk-log entry** — status-change,
+start, end, who logged it — so the document says what happened and when.
+
+The rules are the feature:
+
+- forward transitions are routine; `closed → remediating` is a reopen and needs a
+  note; `closed → open` is refused (a reopened risk is being worked on);
+- `closed` needs `completed_on` and `evidence`, and appends a `completed`
+  remediation;
+- a deviation status needs a reason, because one without is an audit finding of
+  its own;
+- an unknown control is an error naming it — a mismatched workbook, not a row to
+  skip;
+- re-running the same response changes nothing, byte for byte;
+- a POA&M with no generator record is refused: merging into somebody else's plan
+  is how a client's register gets rewritten.
 
 ## Control inheritance
 

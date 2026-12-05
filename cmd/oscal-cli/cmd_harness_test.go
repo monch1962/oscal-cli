@@ -13,6 +13,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/xuri/excelize/v2"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -2197,5 +2198,75 @@ func TestTrendComparesTwoSnapshots(t *testing.T) {
 	}
 	if r.Summary.Closed != 1 || len(r.Rows) != 2 {
 		t.Errorf("result = %+v", r)
+	}
+}
+
+// End to end: a POA&M from the demo workbook, a response sheet, a merge.
+func TestRemediateClosesARiskEndToEnd(t *testing.T) {
+	dir := t.TempDir()
+	so, se, code := run(t, []string{
+		"findings", "--catalog", fixture("demo/docs/ism.catalog.oscal.json"),
+		"--system", "meridian", "--input", fixture("demo/data/meridian-irap-filled.xlsx"), "--poam",
+	}, "")
+	if code != 0 {
+		t.Fatalf("poam exit = %d: %s", code, se)
+	}
+	poamPath := filepath.Join(dir, "poam.json")
+	if err := os.WriteFile(poamPath, []byte(so), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	f := excelize.NewFile()
+	sh := f.GetSheetName(0)
+	for i, h := range []string{"control_id", "remediation_status", "completed_on", "evidence", "note"} {
+		c, _ := excelize.CoordinatesToCellName(i+1, 1)
+		f.SetCellValue(sh, c, h)
+	}
+	for i, v := range []string{"ism-0043", "closed", "2026-03-01", "board-minute-2026-03", "Report the timings"} {
+		c, _ := excelize.CoordinatesToCellName(i+1, 2)
+		f.SetCellValue(sh, c, v)
+	}
+	wbPath := filepath.Join(dir, "responses.xlsx")
+	if err := f.SaveAs(wbPath); err != nil {
+		t.Fatal(err)
+	}
+
+	out, se, code := run(t, []string{"remediate", "--poam", poamPath, "--input", wbPath, "--by", "alice"}, "")
+	if code != 0 {
+		t.Fatalf("remediate exit = %d: %s", code, se)
+	}
+	var doc struct {
+		Plan struct {
+			Risks []struct {
+				Title   string `json:"title"`
+				Status  string `json:"status"`
+				RiskLog struct {
+					Entries []struct {
+						StatusChange string                         `json:"status-change"`
+						Props        []struct{ Name, Value string } `json:"props"`
+					} `json:"entries"`
+				} `json:"risk-log"`
+			} `json:"risks"`
+		} `json:"plan-of-action-and-milestones"`
+	}
+	if err := json.Unmarshal([]byte(out), &doc); err != nil {
+		t.Fatalf("merged document is not JSON: %v", err)
+	}
+	found := false
+	for _, r := range doc.Plan.Risks {
+		if r.Title != "Risk: ism-0043" {
+			continue
+		}
+		found = true
+		if r.Status != "closed" || len(r.RiskLog.Entries) != 1 ||
+			r.RiskLog.Entries[0].StatusChange != "closed" {
+			t.Errorf("risk = %+v", r)
+		}
+	}
+	if !found {
+		t.Fatal("the merged POA&M has no risk for ism-0043")
+	}
+	if !strings.Contains(se, "closed 1") {
+		t.Errorf("summary does not report the closure: %s", se)
 	}
 }

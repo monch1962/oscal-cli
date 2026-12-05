@@ -41,6 +41,7 @@ import (
 	"flag"
 	"fmt"
 	"github.com/monch1962/oscal-cli/internal/digest"
+	"github.com/monch1962/oscal-cli/internal/remediate"
 	"github.com/monch1962/oscal-cli/internal/trend"
 	"io"
 	"net/http"
@@ -119,6 +120,8 @@ func main() {
 		cmdRollup(os.Args[2:])
 	case "trend":
 		cmdTrend(os.Args[2:])
+	case "remediate":
+		cmdRemediate(os.Args[2:])
 	case "report":
 		cmdReport(os.Args[2:])
 	case "publish":
@@ -192,6 +195,10 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
   oscal-cli trend    --old FILE --new FILE [--format text|json]
                       compare two assessment-results snapshots: what closed, what
                       reopened, what is new, and what left the scope
+  oscal-cli remediate --poam FILE --input RESPONSES.xlsx [--out FILE] [--by NAME]
+                      [--last-modified TS] [--format text|json]
+                      merge a client's remediation response into the POA&M: append-only
+                      risk-log entries, forward transitions, closing needs evidence
                       (exits 1 when the plan is behind, or records no version at all)
    oscal-cli validate --file FILE [--format text|json]
     oscal-cli assess   --component-def FILE [--format xlsx|json|text] [--out PATH]
@@ -1932,4 +1939,63 @@ func dashIfEmpty(s string) string {
 		return "-"
 	}
 	return s
+}
+
+// cmdRemediate merges the client's response into a POA&M. The document is the
+// output; the summary says what changed, because a merge that reports nothing is
+// indistinguishable from a merge that did nothing.
+func cmdRemediate(args []string) {
+	fs := flag.NewFlagSet("remediate", flag.ExitOnError)
+	poamPath := fs.String("poam", "", "plan of action and milestones to update")
+	input := fs.String("input", "", "response workbook (.xlsx): control_id, status, completed_on, evidence, note")
+	outPath := fs.String("out", "", "write the updated POA&M here (default stdout)")
+	by := fs.String("by", "", "who recorded the response (risk-log logged-by)")
+	lastModified := fs.String("last-modified", "", "merge timestamp (RFC 3339); default SOURCE_DATE_EPOCH, else a fixed sentinel")
+	format := fs.String("format", "text", "summary format: text | json")
+	fs.Parse(args)
+
+	*format = formatAllowed("remediate", *format, "text", "json")
+	require(*poamPath != "" && *input != "", fs)
+
+	poamData, err := resolveInput(*poamPath)
+	if err != nil {
+		fatal(fmt.Errorf("read poam: %w", err))
+	}
+	wb, err := resolveInput(*input)
+	if err != nil {
+		fatal(fmt.Errorf("read response workbook: %w", err))
+	}
+	rows, err := remediate.ReadResponses(wb, *input)
+	if err != nil {
+		fatal(err)
+	}
+	doc, res, err := remediate.Merge(remediate.Options{
+		POAM:  poamData,
+		Stamp: resolveStamp(*lastModified, false),
+		By:    *by,
+		Rows:  rows,
+	})
+	if err != nil {
+		fatal(err)
+	}
+
+	if *outPath != "" {
+		if err := os.WriteFile(*outPath, doc, 0o600); err != nil {
+			fatal(fmt.Errorf("write %s: %w", *outPath, err))
+		}
+		fmt.Fprintf(os.Stderr, "wrote %s (%d bytes)\n", *outPath, len(doc))
+	} else {
+		os.Stdout.Write(doc)
+	}
+
+	if *format == "json" {
+		out, err := json.MarshalIndent(res, "", "  ")
+		if err != nil {
+			fatal(err)
+		}
+		fmt.Fprintln(os.Stderr, string(out))
+		return
+	}
+	fmt.Fprintf(os.Stderr, "advanced %d  closed %d  reopened %d  unchanged %d\n",
+		len(res.Advanced), len(res.Closed), len(res.Reopened), len(res.Unchanged))
 }

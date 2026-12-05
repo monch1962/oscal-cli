@@ -1,6 +1,6 @@
 # The remediation round-trip
 
-Status: **slice A done; slice B agreed**. Date: 2026-12-05.
+Status: **slices A and B done**. Date: 2026-12-05.
 
 ## The question, and the answer
 
@@ -139,3 +139,17 @@ nothing, because rule 6 compares content, not time.
   binary.
 - Whether `remediate` should also regenerate the report. It should not: the
   report is a view of the AR, and remediation is not an assessment.
+
+## What implementation changed in the design
+
+- `logged-by` is an array of party uuids in the model, and this toolchain has no
+  parties. Rather than point at a uuid that does not exist, the person who
+  recorded a response is a prop (`au:recorded-by`) and `logged-by` is omitted.
+- The merge is a typed round trip of the members the tool emits, not a general
+  OSCAL editor; that is why it refuses a POA&M with no generator record.
+- Closing appends a `response` at `lifecycle: completed` and sets the entry's
+  `end` to the completion date; the merge timestamp is the entry's `start`, so
+  the log distinguishes when it was done from when it was recorded.
+- CI now validates a **merged** POA&M against the schema as well as the
+  generated one, using `demo/scripts/mkresponse` to build the response sheet from
+  code rather than committing a binary fixture.

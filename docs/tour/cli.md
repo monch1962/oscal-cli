@@ -117,6 +117,10 @@ matter and a sample of what comes out. This is the long form of the
 ./bin/oscal-cli report --ar meridian.assessment-results.json --format html \
   --brand report/brand/standard/brand.json --out meridian-report.html
 
+# The client's remediation response, merged into the plan of action
+./bin/oscal-cli remediate --poam meridian.poam.json \
+  --input meridian.remediation-response.xlsx --out meridian.poam.json --by alice
+
 # What changed since last year's assessment
 ./bin/oscal-cli trend --old meridian-2025.assessment-results.json \
   --new meridian-2026.assessment-results.json

@@ -15,6 +15,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/monch1962/oscal-cli/internal/remediate"
 	"github.com/monch1962/oscal-cli/internal/report"
 	"github.com/monch1962/oscal-cli/internal/trend"
 	"io"
@@ -192,6 +193,7 @@ func serveMux() *http.ServeMux {
 	mux.HandleFunc("POST /findings", handleFindings)
 	mux.HandleFunc("POST /report", handleReport)
 	mux.HandleFunc("POST /trend", handleTrend)
+	mux.HandleFunc("POST /remediate", handleRemediate)
 	mux.HandleFunc("POST /components", handleComponents)
 	mux.HandleFunc("POST /component-def", handleComponentDef)
 	mux.HandleFunc("POST /assess", handleAssess)
@@ -349,7 +351,7 @@ func handleIndex(w http.ResponseWriter, r *http.Request) {
 	for _, ep := range []string{
 		"/apply", "/diff", "/matrix", "/matrix/irap", "/map", "/ssp",
 		"/findings", "/components", "/component-def", "/assess", "/legacy",
-		"/validate", "/plan", "/rollup", "/stale", "/version", "/fetch", "/report", "/trend",
+		"/validate", "/plan", "/rollup", "/stale", "/version", "/fetch", "/report", "/trend", "/remediate",
 	} {
 		fmt.Fprintln(w, "  "+ep)
 	}
@@ -1203,6 +1205,55 @@ func handleTrend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := json.Marshal(res)
+	if err != nil {
+		apiError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeResult(w, "json", out)
+}
+
+type remediateReq struct {
+	Poam         json.RawMessage `json:"poam"`
+	Workbook     string          `json:"workbook"` // base64 .xlsx response sheet
+	By           string          `json:"by"`
+	LastModified string          `json:"last_modified"`
+	Format       string          `json:"format"`
+}
+
+func handleRemediate(w http.ResponseWriter, r *http.Request) {
+	var req remediateReq
+	if err := decodeJSON(w, r, &req); err != nil {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("decode: %w", err))
+		return
+	}
+	if _, ok := reqFormat(w, req.Format, "json"); !ok {
+		return
+	}
+	if len(req.Poam) == 0 || req.Workbook == "" {
+		apiError(w, http.StatusBadRequest, errors.New("need poam and workbook"))
+		return
+	}
+	wb, err := base64.StdEncoding.DecodeString(req.Workbook)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("workbook is not base64: %w", err))
+		return
+	}
+	rows, err := remediate.ReadResponses(wb, "api")
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	stamp, err := serveStamp(req.LastModified)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	doc, res, err := remediate.Merge(remediate.Options{POAM: req.Poam, Stamp: stamp, By: req.By, Rows: rows})
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	out, err := json.Marshal(map[string]any{"document": json.RawMessage(doc), "summary": res})
 	if err != nil {
 		apiError(w, http.StatusInternalServerError, err)
 		return
