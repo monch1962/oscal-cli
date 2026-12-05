@@ -75,3 +75,8 @@ one-spine-many-overlays model** — computed from props, never re-authored — a
 the honest boundary is structural. What it does not give you is the judgement
 itself: that stays yours, and now it has a version history safe from silent
 decay.
+
+<!-- pack-nav -->
+---
+**Previous:** [← 6. What feels wrong, and the honest limits](06-honest-limits.md) · **Next:** [8. Working it: the whole review flow offline →](08-working-the-flow.md)
+<!-- /pack-nav -->

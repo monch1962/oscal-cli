@@ -58,3 +58,8 @@ architects uncomfortable?
 The seed does intake, overlay and diff. What is the smallest slice worth shipping
 for a real engagement? A working prototype for one classified workload. A Proof
 Of Concept for a specific client with a specific sector overlay. Something else.
+
+<!-- pack-nav -->
+---
+**Previous:** [← The Australian compliance spine](04-narrative-australian-compliance-spine.md) · **Next:** [Worked example: Meridian Mutual Bank →](06-worked-example-meridian-mutual.md)
+<!-- /pack-nav -->

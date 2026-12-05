@@ -380,3 +380,8 @@ recovers the control-level facts into JSON: one row per claim, each with a
 verbatim quote and a location. It runs on a local model, and every row is
 reviewed before it becomes part of the record — the model finds the sentence,
 the assessor decides what it means.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 7 — What this buys you](07-benefits.md) · **Next:** [Appendix — Glossary for the assessor →](appendix-glossary.md)
+<!-- /pack-nav -->

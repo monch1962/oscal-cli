@@ -84,3 +84,8 @@ to hold on to: **the record can be kept honest; it cannot be made true.**
 
 If anyone tells you "the cross-walk now certifies our compliance," they have
 misunderstood the tool and the record. Point them at this chapter.
+
+<!-- pack-nav -->
+---
+**Previous:** [← 5. Ownership and cadence: the review loop](05-ownership-and-cadence.md) · **Next:** [7. What this buys you →](07-benefits.md)
+<!-- /pack-nav -->

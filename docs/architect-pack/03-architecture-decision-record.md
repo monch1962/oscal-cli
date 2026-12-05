@@ -63,3 +63,8 @@ loop human (IRAP → authorising officer).
 - `02-what-oscal-does-and-does-not-do.md`: the boundary this ADR respects.
 - `oscal-cli`: the running seed that implements the intake + overlay + diff.
 - `~/Projects/six-thinking-hats/oscal-australia-2026/analysis.md`: the decision this implements.
+
+<!-- pack-nav -->
+---
+**Previous:** [← What OSCAL does — and does not do](02-what-oscal-does-and-does-not-do.md) · **Next:** [The Australian compliance spine →](04-narrative-australian-compliance-spine.md)
+<!-- /pack-nav -->

@@ -94,3 +94,8 @@ behaves the same way under every command in this pack.
 
 The next chapter draws the exact line: where a running system stops being the
 catalogue, and why nothing the catalogue says ever certifies the system.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 0 — What this pack is for, and what it must never claim](00-framing.md) · **Next:** [Ch. 2 — The instance vs the catalogue →](02-the-instance-boundary.md)
+<!-- /pack-nav -->

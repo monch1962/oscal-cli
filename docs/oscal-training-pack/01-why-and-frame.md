@@ -169,3 +169,8 @@ studied, not skimmed. Reading the whole pack once, taking an hour to sketch
 your own version of the chapter 3 diagrams by hand as you go, will fix the
 most of the value. The remaining value only lands when you open a real OSCAL
 artifact, which is a chapter 7 action item.
+
+<!-- pack-nav -->
+---
+**Next:** [2. The facts →](02-facts.md)
+<!-- /pack-nav -->

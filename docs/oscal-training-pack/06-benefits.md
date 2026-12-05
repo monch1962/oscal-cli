@@ -192,3 +192,8 @@ compliance data is currently a pile of Word and spreadsheet files, that is a
 real, structural change. Chapter 10 gives you the framework to decide
 whether the price to get there is worth paying. Most of the time, the answer
 starts with "for one seam, yes".
+
+<!-- pack-nav -->
+---
+**Previous:** [← 5. The honest trade-offs](05-tradeoffs.md) · **Next:** [7. Adoption paths →](07-adoption.md)
+<!-- /pack-nav -->

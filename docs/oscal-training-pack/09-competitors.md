@@ -175,3 +175,8 @@ chapter 6 describes". Once that is the framing, the products largely fall
 into their roles: GRC hosts the workflow, SCAP-style tools check the systems,
 compliance-as-code tools do the OSCAL plumbing, and OSCAL is the data
 language underneath all of it.
+
+<!-- pack-nav -->
+---
+**Previous:** [← 8. OSCAL and AI security](08-ai-security.md) · **Next:** [10. Decision framework →](10-decision.md)
+<!-- /pack-nav -->

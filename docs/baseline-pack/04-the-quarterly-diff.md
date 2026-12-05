@@ -111,3 +111,8 @@ report. That is what lets you point an auditor at a concrete release and say:
 to turn each changed control into a deliberate decision about the map, anchored
 to the release you reviewed — not to let a stale baseline silently become the
 thing everyone builds and assesses against.
+
+<!-- pack-nav -->
+---
+**Previous:** [← 3. The cross-walk: one spine, many frameworks](03-the-cross-walk.md) · **Next:** [5. Ownership and cadence: the review loop →](05-ownership-and-cadence.md)
+<!-- /pack-nav -->

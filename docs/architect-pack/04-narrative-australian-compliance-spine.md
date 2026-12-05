@@ -51,3 +51,8 @@ Bring this to you ISM control owners and your security architects. Run a PROTECT
 workload's control set through it. Ask two questions: *which single control can I
 evidence once and satisfy several frameworks?* and *what changed in the ISM since my
 last assessment?* Those two answers are what the spine is for.
+
+<!-- pack-nav -->
+---
+**Previous:** [← ADR: OSCAL as the Australian compliance backbone](03-architecture-decision-record.md) · **Next:** [Questions for the architect review →](05-architect-questions.md)
+<!-- /pack-nav -->

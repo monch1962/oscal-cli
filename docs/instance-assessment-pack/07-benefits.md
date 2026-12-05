@@ -63,3 +63,8 @@ deployment" from a document-writing exercise into a set of small, offline,
 diffable, gated steps where *your* judgement is the only thing that ever
 certifies — and everything the tools do is structured, recorded, and
 repeatable.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 6 — What feels wrong, and the honest limits](06-honest-limits.md) · **Next:** [Ch. 8 — Working the whole instance assessment offline →](08-working-the-flow.md)
+<!-- /pack-nav -->

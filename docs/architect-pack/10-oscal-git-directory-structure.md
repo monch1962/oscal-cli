@@ -224,3 +224,8 @@ the smallest structure that still gives every system, baseline, and team its
 own review boundary, and no smaller. The layout should feel a little too
 small on day one; it should feel exactly right on the day the second system
 arrives.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Worked walkthrough: Meridian Mutual's first OSCAL year](09-walkthrough-meridian-year.md)
+<!-- /pack-nav -->

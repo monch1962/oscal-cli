@@ -79,3 +79,8 @@ claim (SSP), the recorded finding (AR), and the consequence (matrix) — that
 makes your review faster, more auditable, and better grounded in which baseline
 and which obligations are really at stake. What it does not give you is the
 decision itself; that stays yours, and now it has better evidence to rest on.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 6 — What feels wrong, and the honest limits](06-honest-limits.md) · **Next:** [Ch. 8 — Working it: from artefacts to a decision →](08-working-the-decision.md)
+<!-- /pack-nav -->

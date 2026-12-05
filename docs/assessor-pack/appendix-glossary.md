@@ -40,3 +40,8 @@ formats; this is the one-liner reference to keep open while you read.
   certification and it is not the plan to fix — those are the authorising
   officer's decision and the POA&M, respectively. Your AR feeds both; it is
   neither.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 8 — Working it: how to actually run an OSCAL-driven assessment](08-working-the-assessment.md)
+<!-- /pack-nav -->

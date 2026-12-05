@@ -166,3 +166,8 @@ them. Your assessment is *propagated*, not transcribed.
 5. **Your findings are the load-bearing input** — accuracy and the honesty
    rules matter because they propagate everywhere.
 6. **You are the propagation point, not the re-keying point.**
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 4 — The feedback loop: your findings become JSON](04-the-feedback-loop.md) · **Next:** [Ch. 6 — What feels wrong, and the honest limits →](06-honest-limits.md)
+<!-- /pack-nav -->

@@ -113,3 +113,8 @@ flowchart LR
     CD --> R --> T --> F --> AR --> N
     style T fill:#ffd,stroke:#aa0
 ```
+
+<!-- pack-nav -->
+---
+**Next:** [Ch. 1 — The OSCAL documents you will meet →](01-oscal-documents.md)
+<!-- /pack-nav -->

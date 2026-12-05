@@ -274,3 +274,8 @@ from, diff against releases, validate, and attach evidence to. Because the AI
 RMF is now shipped in OSCAL and the ISM keeps adding AI controls, the 
 foundation for that graph already exists. The work left, as with every
 chapter of this pack, is the mapping and the discipline, not the format.
+
+<!-- pack-nav -->
+---
+**Previous:** [← 7. Adoption paths](07-adoption.md) · **Next:** [9. Competing products →](09-competitors.md)
+<!-- /pack-nav -->

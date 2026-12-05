@@ -79,3 +79,8 @@ does not write it for you, and it does not decide it for you. When the ISM
 moves, you are the person who notices, decides, and moves the record. That is
 the job, and it was always the job; this pack just shows you the new filing
 cabinet.
+
+<!-- pack-nav -->
+---
+**Next:** [1. The OSCAL documents you own →](01-oscal-documents.md)
+<!-- /pack-nav -->

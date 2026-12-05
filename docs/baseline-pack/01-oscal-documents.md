@@ -77,3 +77,8 @@ You own the **catalog, the profiles, and the cross-walk**. Those three records
 are what every extractor, implementer, and assessor builds on. When they are
 well-formed, versioned, and reviewed, the whole model holds together; when they
 diverge, everything upstream goes stale silently.
+
+<!-- pack-nav -->
+---
+**Previous:** [← 0. What OSCAL is for a baseline and cross-walk owner](00-framing.md) · **Next:** [2. The JSON you own →](02-the-json-you-own.md)
+<!-- /pack-nav -->

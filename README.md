@@ -131,7 +131,7 @@ The chains, the verbs and the contracts stay here. Everything longer lives in `d
 | [Catalogues, frameworks and drift](docs/guide/05-catalogues.md) | What the tool knows about the ISM and the frameworks around it, how resolved profiles are flattened, and the two signals for change. |
 | [Checking the output](docs/guide/06-verification.md) | How the emitted documents are held to the reference implementation and to the published schema. |
 
-Design notes for decisions not yet shipped are in [`docs/plans/`](docs/plans/); the documentation packs for each role are in [`docs/`](docs/).
+The persona packs in [`docs/`](docs/) are written as reading orders: every document ends with links to the one before and after it, checked by a test, so a pack can be read from the top without a contents page in hand. Design notes for decisions not yet shipped are in [`docs/plans/`](docs/plans/).
 
 ## Design
 

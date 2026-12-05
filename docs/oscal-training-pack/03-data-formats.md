@@ -424,3 +424,8 @@ your compliance posture stops being a pile of documents and becomes this
 graph, where "what changed" and "what links to it" are traversable in
 milliseconds rather than weeks. The cost of standing it up is chapter 5; the
 payoff is chapter 6; and the decision is chapter 10.
+
+<!-- pack-nav -->
+---
+**Previous:** [← 2. The facts](02-facts.md) · **Next:** [4. What security architects feel →](04-perception.md)
+<!-- /pack-nav -->

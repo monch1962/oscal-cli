@@ -193,3 +193,8 @@ not, so when conformance is what you are relying on, run both.
 5. **The component drift signal surfaces scoping gaps** worth a question.
 6. **`validate` confirms shape, never truth** — exactly the distinction that
    runs through everything OSCAL touches.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 2 — Who produces each JSON](02-ownership.md) · **Next:** [Ch. 4 — The feedback loop: your findings become JSON →](04-the-feedback-loop.md)
+<!-- /pack-nav -->

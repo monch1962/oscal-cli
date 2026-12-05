@@ -197,3 +197,8 @@ set your update rhythm. None of this removes the standing-up cost of chapter
 5; it turns it from a cliff into a staircase, and it makes each step weakly
 reversible so a wrong step costs a step, not the programme. Chapter 9 prices
 the decision, and chapter 10 turns this into a concrete worksheet.
+
+<!-- pack-nav -->
+---
+**Previous:** [← 6. The benefits](06-benefits.md) · **Next:** [8. OSCAL and AI security →](08-ai-security.md)
+<!-- /pack-nav -->

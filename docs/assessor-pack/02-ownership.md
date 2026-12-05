@@ -98,3 +98,8 @@ into data, and it is the whole reason this pack exists.
 3. **Your AR is the only payload you own, and it is structured, not a memo.**
 4. **Downstream artefacts read your findings as data** — floorboards stay
    honest because they are not re-keyed.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 1 — The OSCAL models you will meet](01-oscal-models.md) · **Next:** [Ch. 3 — The JSON you are given →](03-the-json-you-receive.md)
+<!-- /pack-nav -->

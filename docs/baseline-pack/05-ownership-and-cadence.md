@@ -109,3 +109,8 @@ the annual framework pass, judged and calendar-driven), and an advance-the-
 marker rule that only moves on a real review — that is the whole governance.
 What has been missing in most shops is the named owner and the calendar, not
 the software.
+
+<!-- pack-nav -->
+---
+**Previous:** [← 4. The quarterly diff: when the ISM changes](04-the-quarterly-diff.md) · **Next:** [6. What feels wrong, and the honest limits →](06-honest-limits.md)
+<!-- /pack-nav -->

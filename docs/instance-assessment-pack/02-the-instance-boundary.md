@@ -109,3 +109,8 @@ statements about different things.
   against next quarter.
 
 Next: turning the catalogue's baseline into the scaffold you work from.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 1 — The OSCAL documents you will meet](01-oscal-documents.md) · **Next:** [Ch. 3 — The baseline and the scaffold →](03-baseline-and-scaffold.md)
+<!-- /pack-nav -->

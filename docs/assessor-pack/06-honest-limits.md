@@ -120,3 +120,8 @@ genuine, and an assessor should carry them into any engagement.
 4. **The data is only as good as its authors** — SSP included.
 5. **Actual limits (legacy extraction, standing-up cost) exist but are the
    same costs the old medium had** — OSCAL just makes them visible.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 5 — Artefact generation: one set of JSONs, many tellings](05-artefact-generation.md) · **Next:** [Ch. 7 — What this buys you →](07-benefits.md)
+<!-- /pack-nav -->

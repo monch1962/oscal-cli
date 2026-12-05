@@ -137,3 +137,8 @@ per-use-case.
 normalise → a hard gate (accepted vs review queue) → human decides the queue →
 accepted rows become the plan. Skip the gate and the migration stops being
 honest. Chapter 8 runs this whole path end to end.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 4 — The component register and your infrastructure](04-components-and-iac.md) · **Next:** [Ch. 6 — What feels wrong, and the honest limits →](06-honest-limits.md)
+<!-- /pack-nav -->

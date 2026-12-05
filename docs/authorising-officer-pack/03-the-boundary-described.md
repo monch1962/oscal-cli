@@ -127,3 +127,8 @@ flowchart LR
 
 This "claim versus recorded finding" pairing between the SSP and the AR is the
 heart of your review, and it is the subject of the next chapter.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 2 — Who produced what](02-who-produced-what.md) · **Next:** [Ch. 4 — What the assessor recorded →](04-what-the-assessor-recorded.md)
+<!-- /pack-nav -->

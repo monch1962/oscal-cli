@@ -120,3 +120,8 @@ The method of this chapter, and of the Red hat generally, is not to decide
 anything. It is to make sure that when you write the balance sheet in
 chapters 5 and 6, the balance sheet is not secretly being written by a
 feeling you refused to name.
+
+<!-- pack-nav -->
+---
+**Previous:** [← 3. The data formats](03-data-formats.md) · **Next:** [5. The honest trade-offs →](05-tradeoffs.md)
+<!-- /pack-nav -->

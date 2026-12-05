@@ -25,3 +25,8 @@ would say them.
 
 The deeper model-by-model explanation lives in the training pack's
 [`docs/oscal-training-pack/03-data-formats.md`](../oscal-training-pack/03-data-formats.md).
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 8 — Working it: the whole flow offline](08-working-the-flow.md)
+<!-- /pack-nav -->

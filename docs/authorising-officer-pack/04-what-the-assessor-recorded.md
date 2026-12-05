@@ -123,3 +123,8 @@ flowchart LR
 This pairing is the skeleton of your decision. The cross-walk in the next
 chapter adds the third dimension: which obligations each control serves, so you
 can judge what is really at stake when a control is not satisfied.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 3 — The boundary, described](03-the-boundary-described.md) · **Next:** [Ch. 5 — The cross-walk and the traceability matrix →](05-the-cross-walk-and-matrix.md)
+<!-- /pack-nav -->

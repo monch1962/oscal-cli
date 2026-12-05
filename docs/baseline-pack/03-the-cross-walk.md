@@ -87,3 +87,8 @@ The cross-walk is a **versioned judgement** that says which ISM controls
 and anchored to the release it was validated against. OSCAL and this
 toolchain make that judgement visible and diffable; they do not decide it, and
 nobody should believe they do.
+
+<!-- pack-nav -->
+---
+**Previous:** [← 2. The JSON you own](02-the-json-you-own.md) · **Next:** [4. The quarterly diff: when the ISM changes →](04-the-quarterly-diff.md)
+<!-- /pack-nav -->

@@ -186,3 +186,7 @@ looked at — and an assessment with a clean `not-satisfied` count but a large
 appears as `(unidentified)` rather than disappearing: a portfolio that quietly
 drops a system is worse than one that shows a gap.
 
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 7 — What this buys you](07-benefits.md) · **Next:** [Appendix — Glossary →](appendix-glossary.md)
+<!-- /pack-nav -->

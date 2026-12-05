@@ -103,3 +103,8 @@ flowchart LR
     W["locked facts<br/>+ blank<br/>judgement"]
     CD --> V --> A --> W
 ```
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 2 — The instance vs the catalogue](02-the-instance-boundary.md) · **Next:** [Ch. 4 — Recording a finding, and the round-trip →](04-recording-assessment.md)
+<!-- /pack-nav -->

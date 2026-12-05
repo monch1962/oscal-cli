@@ -133,3 +133,8 @@ If the controls you must report against the ISM, use the ISM-aligned flow
 ids match a catalog. The flows share the same principle: the toolchain renders
 a scaffold and records a view; the human tests and judges. That is the boundary
 this whole pack exists to keep sharp.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 7 — What this buys you](07-benefits.md) · **Next:** [Glossary →](appendix-glossary.md)
+<!-- /pack-nav -->

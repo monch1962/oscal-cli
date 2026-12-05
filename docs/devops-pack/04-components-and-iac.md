@@ -232,3 +232,8 @@ and `--component-def` are mutually exclusive. Each plan component carries a
 **Takeaway:** `component-def` + `ssp --component-def` make the service catalogue
 a *generated, verified, composable* asset rather than a hand-kept list. Chapter
 8 runs it end to end.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 3 — The JSON you generate](03-json-you-generate.md) · **Next:** [Ch. 5 — The migration path →](05-migration-path.md)
+<!-- /pack-nav -->

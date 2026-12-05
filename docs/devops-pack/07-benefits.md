@@ -88,3 +88,8 @@ feel: byte-diffable records, machine-raised drift with provenance, a migration
 that leaves a review queue, and one pipe from legacy to plan. Each one is
 mechanism-backed, not a slogan — and the honest list at the end is the other
 half of why to trust the toolchain at all.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 6 — What feels wrong, and the honest limits](06-honest-limits.md) · **Next:** [Ch. 8 — Working it: the whole flow offline →](08-working-the-flow.md)
+<!-- /pack-nav -->

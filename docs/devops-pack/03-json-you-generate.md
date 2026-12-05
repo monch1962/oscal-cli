@@ -149,3 +149,8 @@ for no reason, no diff would ever be trustworthy.
 that names a boundary and its components with stable identifiers, and carries
 provenance as OSCAL props. That file is the thing an assessor reads and the
 thing you version.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 2 — The toolchain map: verbs to jobs](02-toolchain-map.md) · **Next:** [Ch. 4 — The component register and your infrastructure →](04-components-and-iac.md)
+<!-- /pack-nav -->

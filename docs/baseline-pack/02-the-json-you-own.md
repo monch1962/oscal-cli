@@ -124,3 +124,8 @@ Two facts about the JSON this reads:
 - When you re-fetch a new ISM release, the shape is identical — only the
   **set of controls and their props** change. That stability is what makes the
   quarterly diff readable at all.
+
+<!-- pack-nav -->
+---
+**Previous:** [← 1. The OSCAL documents you own](01-oscal-documents.md) · **Next:** [3. The cross-walk: one spine, many frameworks →](03-the-cross-walk.md)
+<!-- /pack-nav -->

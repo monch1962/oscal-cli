@@ -151,3 +151,8 @@ scores in 9.3, the decision verdict in 10.6) are views and should be tested,
 not cited. Nothing in this pack is legal or certification advice, and the
 standard's own boundaries (chapter 1.3) mean no OSCAL document asserts
 compliance or safety on its own.
+
+<!-- pack-nav -->
+---
+**Previous:** [← 10. Decision framework](10-decision.md)
+<!-- /pack-nav -->

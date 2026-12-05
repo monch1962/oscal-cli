@@ -94,3 +94,8 @@ To keep this honest, the limits from chapter 6 in their positive register:
 4. **Sources are encoded in the data** — attribution stops being a puzzle.
 5. **The honesty rules are structural, not just your discipline.**
 6. **It makes the after faster, never the judging lighter** — and it never certifies.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 6 — What feels wrong, and the honest limits](06-honest-limits.md) · **Next:** [Ch. 8 — Working it: how to actually run an OSCAL-driven assessment →](08-working-the-assessment.md)
+<!-- /pack-nav -->

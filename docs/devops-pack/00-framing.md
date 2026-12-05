@@ -108,3 +108,8 @@ one thing your tooling *can* claim for you is honest provenance: where a value
 came from, and whether the thing you govern still exists in your
 infrastructure. That is enough — and it is more than the spreadsheets ever
 gave you.
+
+<!-- pack-nav -->
+---
+**Next:** [Ch. 1 — The OSCAL documents you will meet →](01-oscal-documents.md)
+<!-- /pack-nav -->

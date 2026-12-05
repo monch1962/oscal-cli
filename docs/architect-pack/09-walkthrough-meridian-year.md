@@ -1125,3 +1125,8 @@ that goes from "evidence locked in spreadsheets" to "a versioned, diffable,
 assessor-ready control position" — without once asserting that any of it is
 true, and closing the loop when the assessor's view comes back as data.
 Assessment decides that. The tool makes the discipline possible.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Architect session brief: OSCAL for the Australian compliance spine](08-architect-session-brief.md) · **Next:** [Where do the OSCAL files live? Choosing a git directory structure →](10-oscal-git-directory-structure.md)
+<!-- /pack-nav -->

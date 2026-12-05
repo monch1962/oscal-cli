@@ -133,3 +133,8 @@ lets an IRAP matrix feed a dashboard or a quarterly ISM diff feed a ticket.
 **Takeaway:** you reach for `legacy`, `ssp`, `components`, and `validate` most
 days; `matrix`/`map` when a traceability question comes up; `fetch`/`diff` when
 the ISM releases. Each is one job, pipe-friendly, and deterministic.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 1 — The OSCAL documents you will meet](01-oscal-documents.md) · **Next:** [Ch. 3 — The JSON you generate →](03-json-you-generate.md)
+<!-- /pack-nav -->

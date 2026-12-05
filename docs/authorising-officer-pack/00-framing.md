@@ -113,3 +113,8 @@ Nothing in this toolchain can or will certify a control as implemented — and
 that is exactly as it should be, because it protects the one thing that is
 yours alone: the decision. What you are being handed is more reliable evidence
 to weigh, not a pre-digested verdict.
+
+<!-- pack-nav -->
+---
+**Next:** [Ch. 1 — The documents you are handed →](01-the-documents-you-receive.md)
+<!-- /pack-nav -->

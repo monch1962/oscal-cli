@@ -32,3 +32,8 @@ specific to the most general.
    been independently re-tested and it does not decide anything — you do.
 2. The cross-walk *links* a control to a framework; it never certifies that the
    control *satisfies* the framework.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 8 — Working it: from artefacts to a decision](08-working-the-decision.md)
+<!-- /pack-nav -->

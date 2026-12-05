@@ -28,3 +28,8 @@ most specific to the most general.
 1. A mapping says *contributes-to* or *overlaps*, never *satisfies*.
 2. A control with no honest ISM anchor is recorded `no_direct_ism_anchor: true`
    with empty `ism_ids` — never linked to a nearest-guess control.
+
+<!-- pack-nav -->
+---
+**Previous:** [← 8. Working it: the whole review flow offline](08-working-the-flow.md)
+<!-- /pack-nav -->

@@ -140,3 +140,8 @@ normaliser does not know about, so CI asserts the structure instead: a real PDF
 with the same page count. The byte-identical claim is re-run with
 `OSCAL_PDF_BYTE_IDENTICAL=1` on a machine whose engine has been checked. Calling
 that "reproducible" without the qualifier is how a gate becomes a lie.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 5 — The migration path](05-migration-path.md) · **Next:** [Ch. 7 — What this buys you →](07-benefits.md)
+<!-- /pack-nav -->

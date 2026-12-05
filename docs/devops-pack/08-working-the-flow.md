@@ -208,3 +208,8 @@ plan, validate its shape, surface the drift against your IaC, and prove the
 output is byte-deterministic so it can live in a pipeline. The migration gate
 and the drift signal are the parts that keep the record honest — everything
 else is a deterministic shape produced from inputs you already hold.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 7 — What this buys you](07-benefits.md) · **Next:** [Glossary →](appendix-glossary.md)
+<!-- /pack-nav -->

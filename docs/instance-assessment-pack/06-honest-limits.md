@@ -54,3 +54,8 @@ tie to a catalog (the `findings` fail-closed). Neither is a defect. They are the
 same honesty contract as the locked/editable workbook split, expressed where it
 matters most. Your value in this workflow is exactly the part the limits
 protect: the human judgement the tools record but never replace.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 5 — The living surface: drift against your infrastructure](05-components-drift.md) · **Next:** [Ch. 7 — What this buys you →](07-benefits.md)
+<!-- /pack-nav -->

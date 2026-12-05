@@ -111,3 +111,8 @@ in a workbook. It has not tested the control. Nothing in this toolchain can
 or will certify a control as implemented. Your assessment remains the only
 thing that can speak to that, and it is recorded as data — not handed to an
 automaton to be rubber-stamped.
+
+<!-- pack-nav -->
+---
+**Next:** [Ch. 1 — The OSCAL models you will meet →](01-oscal-models.md)
+<!-- /pack-nav -->

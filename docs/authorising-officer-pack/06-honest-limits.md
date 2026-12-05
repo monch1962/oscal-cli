@@ -92,3 +92,8 @@ carried carefully; it does not prove the evidence was right.** If anyone tells
 you "the records say we are compliant, so we are," they have misunderstood both
 the tool and the record. That sentence is the one this chapter exists to make
 you say differently.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 5 — The cross-walk and the traceability matrix](05-the-cross-walk-and-matrix.md) · **Next:** [Ch. 7 — What this buys you →](07-benefits.md)
+<!-- /pack-nav -->

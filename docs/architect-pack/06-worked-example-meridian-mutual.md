@@ -123,3 +123,8 @@ overlays" and asking them to look at Meridian Mutual and say whether it is a
 sound model for a real bank. If it survives that scrutiny, the approach is
 worth building out; if it does not, this example is where the flaw shows up
 cheaply.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Questions for the architect review](05-architect-questions.md) · **Next:** [Who owns the ISM to PSPF/APRA/SOCI cross-walk →](07-crosswalk-ownership.md)
+<!-- /pack-nav -->

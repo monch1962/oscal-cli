@@ -137,3 +137,8 @@ you get the linkage without the adoption cost, then "build the spine" becomes
 you already run (quarterly, with the ISM diff). That is the honest closing
 position: a defensible yes-at-scale now, held lightly enough to re-test when
 the evidence moves.
+
+<!-- pack-nav -->
+---
+**Previous:** [← 9. Competing products](09-competitors.md) · **Next:** [Appendix: Glossary and sources →](appendix-glossary.md)
+<!-- /pack-nav -->

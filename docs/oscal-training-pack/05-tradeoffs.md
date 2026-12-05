@@ -192,3 +192,8 @@ the payoff is strategic and structural: it is the alignment of your control
 data, rather than an immediate automation windfall. The Yellow hat in
 chapter 6 shows the exact shape of that payoff, and chapter 10 weighs the two
 against each other.
+
+<!-- pack-nav -->
+---
+**Previous:** [← 4. What security architects feel](04-perception.md) · **Next:** [6. The benefits →](06-benefits.md)
+<!-- /pack-nav -->

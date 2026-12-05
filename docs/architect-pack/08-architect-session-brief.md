@@ -203,3 +203,8 @@ The room leaves with the architecture tested against a concrete school, the
 decision loop challenged, and the ownership question answered, and with the
 facilitator holding three recorded decisions rather than a room full of polite
 agreement. The pack is cheap to destroy early; that is the point.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Who owns the ISM to PSPF/APRA/SOCI cross-walk](07-crosswalk-ownership.md) · **Next:** [Worked walkthrough: Meridian Mutual's first OSCAL year →](09-walkthrough-meridian-year.md)
+<!-- /pack-nav -->

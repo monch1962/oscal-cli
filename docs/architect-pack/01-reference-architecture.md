@@ -76,3 +76,8 @@ This architecture reconstructs the OSCAL analyses in `~/Projects/six-thinking-ha
 for Australia, OSCAL is clearly way forward at the baseline layer (ASD ships it, no
 competitor) and a multi-format posture remains right because evidence is vendor-native
 and the report/decision is human. This doc is the implementation of that decision.
+
+<!-- pack-nav -->
+---
+**Next:** [What OSCAL does — and does not do →](02-what-oscal-does-and-does-not-do.md)
+<!-- /pack-nav -->

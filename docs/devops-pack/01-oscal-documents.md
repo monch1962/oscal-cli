@@ -98,3 +98,8 @@ keeps those components honest against your infrastructure.
 **Takeaway:** of the four models, you produce the `system-security-plan`, you
 read the `catalog` and `profile`, and you hand the `assessment-results` to the
 teams who remediate. The glossary at the back lists the terms.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 0 — What OSCAL is for a platform engineer](00-framing.md) · **Next:** [Ch. 2 — The toolchain map: verbs to jobs →](02-toolchain-map.md)
+<!-- /pack-nav -->

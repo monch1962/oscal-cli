@@ -67,20 +67,25 @@ func repoRoot(t *testing.T) string {
 	return filepath.Dir(filepath.Dir(wd))
 }
 
+// markdownFiles is every page a reader can be sent to from the front page or a
+// pack's navigation: the README, the guides, and the persona packs.
 func markdownFiles(t *testing.T) []string {
 	t.Helper()
 	base := repoRoot(t)
 	files := []string{filepath.Join(base, "README.md")}
-	guides, err := filepath.Glob(filepath.Join(base, "docs", "guide", "*.md"))
-	if err != nil {
-		t.Fatal(err)
+	for _, pattern := range []string{"docs/guide/*.md", "docs/*-pack/*.md"} {
+		matches, err := filepath.Glob(filepath.Join(base, filepath.FromSlash(pattern)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, matches...)
 	}
-	return append(files, guides...)
+	return files
 }
 
 // Every anchor and relative link resolves, so a reader never finds a promise
 // with no page behind it.
-func TestReadmeLinksResolve(t *testing.T) {
+func TestDocumentationLinksResolve(t *testing.T) {
 	for _, f := range markdownFiles(t) {
 		own, links := readMarkdown(t, f)
 		for _, link := range links {

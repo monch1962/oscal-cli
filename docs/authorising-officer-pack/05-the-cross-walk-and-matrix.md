@@ -102,3 +102,8 @@ flowchart LR
 The one sentence to hold onto: **the matrix shows the reach of a control, the
 AR shows its status, and only you decide what the two together mean for
 approval.**
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 4 — What the assessor recorded](04-what-the-assessor-recorded.md) · **Next:** [Ch. 6 — What feels wrong, and the honest limits →](06-honest-limits.md)
+<!-- /pack-nav -->

@@ -253,3 +253,8 @@ underlying truth; and your role — the human judgement — has not moved an inc
 4. **Deterministic uuids make your results diffable year over year.**
 5. **The workbook is the interface; you never hand-write OSCAL JSON.**
 6. **It records your view; it does not certify.**
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 3 — The JSON you are given](03-the-json-you-receive.md) · **Next:** [Ch. 5 — Artefact generation: one set of JSONs, many tellings →](05-artefact-generation.md)
+<!-- /pack-nav -->

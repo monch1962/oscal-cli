@@ -264,3 +264,8 @@ growing body of regulator-shipped content, genuine benefits, and genuine
 adoption friction. Every chapter that follows is an unpacking of that last
 clause, because the benefits and the friction are both real and both worth
 understanding precisely.
+
+<!-- pack-nav -->
+---
+**Previous:** [← 1. Why OSCAL, why now](01-why-and-frame.md) · **Next:** [3. The data formats →](03-data-formats.md)
+<!-- /pack-nav -->

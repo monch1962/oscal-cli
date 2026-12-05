@@ -164,3 +164,8 @@ flowchart LR
     style ARH fill:#afc,stroke:#0a0
     style AR fill:#afc,stroke:#0a0
 ```
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 3 — The baseline and the scaffold](03-baseline-and-scaffold.md) · **Next:** [Ch. 5 — The living surface: drift against your infrastructure →](05-components-drift.md)
+<!-- /pack-nav -->

@@ -109,3 +109,8 @@ has been missing is the named owner and the calendar, not the software.
 These are the questions to answer before the cross-walk is load-bearing in a
 client engagement, because once it is in an assessment, the weakest link is
 not the tool, it is the map no one takes responsibility for.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Worked example: Meridian Mutual Bank](06-worked-example-meridian-mutual.md) · **Next:** [Architect session brief: OSCAL for the Australian compliance spine →](08-architect-session-brief.md)
+<!-- /pack-nav -->

@@ -148,3 +148,8 @@ findings as data and diff them against the previous round.
 3. **SSP = the boundary and the system's own statement.**
 4. **Assessment-results = what you produce.**
 5. **They all link by identifier** — one graph, not a pile.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 0 — What OSCAL is for a security assessor](00-framing.md) · **Next:** [Ch. 2 — Who produces each JSON →](02-ownership.md)
+<!-- /pack-nav -->

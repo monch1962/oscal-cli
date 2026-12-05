@@ -83,3 +83,8 @@ claim is it?** A claim from the system owner, a recorded view from the
 assessor, and a judgement from the baseline owner all carry the word "control"
 and all deserve *different* weight in your decision. The toolchain groups them
 under clear root keys precisely so you can tell them apart at a glance.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 1 — The documents you are handed](01-the-documents-you-receive.md) · **Next:** [Ch. 3 — The boundary, described →](03-the-boundary-described.md)
+<!-- /pack-nav -->

@@ -28,3 +28,8 @@ running an instance assessment would say them.
 
 The deeper model-by-model explanation lives in the training pack's
 [`docs/oscal-training-pack/03-data-formats.md`](../oscal-training-pack/03-data-formats.md).
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 8 — Working the whole instance assessment offline](08-working-the-flow.md)
+<!-- /pack-nav -->

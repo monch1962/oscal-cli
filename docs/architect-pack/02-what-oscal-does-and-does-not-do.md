@@ -43,3 +43,8 @@ decision.
 Ask of any vendor claim: *can it emit OSCAL?* then immediately *where does the
 evidence come from, and is it current?* The first question is necessary; the second
 is the one that determines whether you can trust the answer.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Reference architecture: one OSCAL spine, N Australian overlays](01-reference-architecture.md) · **Next:** [ADR: OSCAL as the Australian compliance backbone →](03-architecture-decision-record.md)
+<!-- /pack-nav -->

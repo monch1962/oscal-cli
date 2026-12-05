@@ -95,3 +95,8 @@ means the system is describing itself, **`assessment-results`** means an
 assessor recorded what they found, and **`catalog`/`profile`** mean you are
 looking at the rules. Names the document, names who is speaking, names how much
 to trust it — all from one line.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 0 — What OSCAL is for an authorising officer](00-framing.md) · **Next:** [Ch. 2 — Who produced what →](02-who-produced-what.md)
+<!-- /pack-nav -->

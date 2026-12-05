@@ -137,3 +137,8 @@ you have *linked* it, and validate records that the file is well-formed.
 The flow is deliberately short because the judgement is the long part. The tools
 keep the record current and honest; you keep the map right. Both are halves of
 the same job.
+
+<!-- pack-nav -->
+---
+**Previous:** [← 7. What this buys you](07-benefits.md) · **Next:** [Appendix: glossary →](appendix-glossary.md)
+<!-- /pack-nav -->

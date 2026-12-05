@@ -95,3 +95,8 @@ says "there is a new lambda you have not adopted into the register." It does
 not say the lambda is weak, attacked, or non-compliant. The next `assess` run
 you do will decide that — with you, testing the live system, recording the
 finding.
+
+<!-- pack-nav -->
+---
+**Previous:** [← Ch. 4 — Recording a finding, and the round-trip](04-recording-assessment.md) · **Next:** [Ch. 6 — What feels wrong, and the honest limits →](06-honest-limits.md)
+<!-- /pack-nav -->
