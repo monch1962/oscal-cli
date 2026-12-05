@@ -76,10 +76,14 @@ SECURITY.md.
 ## Layout
 
 ```
-cmd/oscal-cli/        CLI entry point (apply | diff | matrix | map | ssp | plan | assess |
+cmd/oscal-cli/        CLI entry point (cmd_report.go holds report and publish) (apply | diff | matrix | map | ssp | plan | assess |
                       findings | rollup | stale | components | component-def | legacy |
                       fetch | validate | serve | version)
 internal/oscal/       minimal OSCAL types (catalog, profile, props, metadata)
+internal/report/        the report model: exceptions, summary, appendix, provenance
+internal/docx/          report -> Markdown layout -> DOCX/HTML (pandoc)
+internal/pdf/           report -> PDF via soffice or a Chromium print
+internal/confluence/    report -> Confluence Cloud page (upsert + publish record)
 internal/ingest/      load an ISM OSCAL catalog (flat or nested groups)
 internal/resolve/     apply classification / Essential Eight baseline
 internal/diff/        quarterly catalog change set

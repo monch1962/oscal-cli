@@ -26,17 +26,14 @@ const Notice = "This report records what an assessor observed from the evidence 
 
 // Options is what the caller knows that the document does not.
 type Options struct {
-	AR       []byte // the assessment-results document
-	ARName   string // for error messages
-	POAM     []byte // optional plan of action and milestones
-	POAMName string
+	AR     []byte // the assessment-results document
+	ARName string // for error messages
+	POAM   []byte // optional plan of action and milestones
 	// Identity, from the engagement. Empty values are omitted from the model
 	// rather than invented.
-	Client   string
-	Marking  string
-	Title    string
-	Template string // template id, once templates exist
-	TplSHA   string // template digest, so a report can name what produced it
+	Client  string
+	Marking string
+	Title   string
 }
 
 // Model is the report's data. SchemaVersion lets a renderer refuse a model it
@@ -98,35 +95,43 @@ type Template struct {
 	SHA256 string `json:"sha256,omitempty"`
 }
 
+// The parts of an assessment-results document this package reads. Named types
+// rather than one inline struct: the shape is read twice, by two helpers.
+type arDocument struct {
+	AR struct {
+		Metadata struct {
+			Props []oscal.Prop `json:"props"`
+		} `json:"metadata"`
+		Results []arResult `json:"results"`
+	} `json:"assessment-results"`
+}
+
+type arResult struct {
+	ReviewedControls struct {
+		ControlSelections []struct {
+			IncludeControls []struct {
+				ControlID string `json:"control-id"`
+			} `json:"include-controls"`
+		} `json:"control-selections"`
+	} `json:"reviewed-controls"`
+	Findings []arFinding `json:"findings"`
+}
+
+type arFinding struct {
+	Description string       `json:"description"`
+	Props       []oscal.Prop `json:"props"`
+	Target      struct {
+		TargetID string `json:"target-id"`
+		Status   struct {
+			State   string `json:"state"`
+			Remarks string `json:"remarks"`
+		} `json:"status"`
+	} `json:"target"`
+}
+
 // Build reads the assessment-results document and produces the model.
 func Build(o Options) (Model, error) {
-	var doc struct {
-		AR struct {
-			Metadata struct {
-				Props []oscal.Prop `json:"props"`
-			} `json:"metadata"`
-			Results []struct {
-				ReviewedControls struct {
-					ControlSelections []struct {
-						IncludeControls []struct {
-							ControlID string `json:"control-id"`
-						} `json:"include-controls"`
-					} `json:"control-selections"`
-				} `json:"reviewed-controls"`
-				Findings []struct {
-					Description string       `json:"description"`
-					Props       []oscal.Prop `json:"props"`
-					Target      struct {
-						TargetID string `json:"target-id"`
-						Status   struct {
-							State   string `json:"state"`
-							Remarks string `json:"remarks"`
-						} `json:"status"`
-					} `json:"target"`
-				} `json:"findings"`
-			} `json:"results"`
-		} `json:"assessment-results"`
-	}
+	var doc arDocument
 	if err := json.Unmarshal(o.AR, &doc); err != nil {
 		return Model{}, fmt.Errorf("%s: not an OSCAL document: %w", o.ARName, err)
 	}
@@ -134,47 +139,12 @@ func Build(o Options) (Model, error) {
 		return Model{}, fmt.Errorf("%s: not an assessment-results document", o.ARName)
 	}
 
-	// Scope first: the appendix is the scope, whatever the findings say.
-	scope := map[string]bool{}
-	var order []string
-	for _, r := range doc.AR.Results {
-		for _, sel := range r.ReviewedControls.ControlSelections {
-			for _, inc := range sel.IncludeControls {
-				if inc.ControlID == "" || scope[inc.ControlID] {
-					continue
-				}
-				scope[inc.ControlID] = true
-				order = append(order, inc.ControlID)
-			}
-		}
+	scope, err := scopeOf(doc.AR.Results)
+	if err != nil {
+		return Model{}, fmt.Errorf("%s: %w", o.ARName, err)
 	}
-	if len(scope) == 0 {
-		return Model{}, fmt.Errorf("%s: assessment-results records no reviewed controls, so there is nothing to report", o.ARName)
-	}
+	determined := determinations(doc.AR.Results, scope)
 
-	// One determination per control. A second finding for the same control is a
-	// document defect; take the first and let validate have opinions about it.
-	determined := map[string]Control{}
-	for _, r := range doc.AR.Results {
-		for _, f := range r.Findings {
-			id := f.Target.TargetID
-			if id == "" || !scope[id] {
-				continue
-			}
-			if _, seen := determined[id]; seen {
-				continue
-			}
-			determined[id] = Control{
-				ControlID: id,
-				Status:    f.Target.Status.State,
-				Text:      firstNonEmpty(oscal.PropValue(f.Props, "au:implementation"), f.Description),
-				Remarks:   f.Target.Status.Remarks,
-				Evidence:  propValues(f.Props, "au:evidence"),
-			}
-		}
-	}
-
-	sort.Strings(order)
 	m := Model{SchemaVersion: 1}
 	m.Report = Body{
 		Title:   o.Title,
@@ -187,9 +157,6 @@ func Build(o Options) (Model, error) {
 			Inputs:    []Input{{Label: "assessment-results", SHA256: digest.Bytes(o.AR)}},
 		},
 	}
-	if o.Template != "" {
-		m.Report.Provenance.Template = &Template{ID: o.Template, SHA256: o.TplSHA}
-	}
 	if len(o.POAM) > 0 {
 		m.Report.Provenance.Inputs = append(m.Report.Provenance.Inputs,
 			Input{Label: "plan-of-action-and-milestones", SHA256: digest.Bytes(o.POAM)})
@@ -201,8 +168,65 @@ func Build(o Options) (Model, error) {
 			m.Report.Title = "Security assessment report"
 		}
 	}
+	tally(&m, scope, determined)
+	return m, nil
+}
 
-	for _, id := range order {
+// scopeOf is the appendix: the distinct control ids the results say were
+// reviewed, in control-id order.
+func scopeOf(results []arResult) ([]string, error) {
+	seen := map[string]bool{}
+	var ids []string
+	for _, r := range results {
+		for _, sel := range r.ReviewedControls.ControlSelections {
+			for _, inc := range sel.IncludeControls {
+				if inc.ControlID == "" || seen[inc.ControlID] {
+					continue
+				}
+				seen[inc.ControlID] = true
+				ids = append(ids, inc.ControlID)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return nil, fmt.Errorf("assessment-results records no reviewed controls, so there is nothing to report")
+	}
+	sort.Strings(ids)
+	return ids, nil
+}
+
+// determinations is one finding per control. A second finding for the same
+// control is a document defect: take the first and let validate have opinions.
+func determinations(results []arResult, scope []string) map[string]Control {
+	inScope := make(map[string]bool, len(scope))
+	for _, id := range scope {
+		inScope[id] = true
+	}
+	out := map[string]Control{}
+	for _, r := range results {
+		for _, f := range r.Findings {
+			id := f.Target.TargetID
+			if id == "" || !inScope[id] {
+				continue
+			}
+			if _, seen := out[id]; seen {
+				continue
+			}
+			out[id] = Control{
+				ControlID: id,
+				Status:    f.Target.Status.State,
+				Text:      firstNonEmpty(oscal.PropValue(f.Props, "au:implementation"), f.Description),
+				Remarks:   f.Target.Status.Remarks,
+				Evidence:  propValues(f.Props, "au:evidence"),
+			}
+		}
+	}
+	return out
+}
+
+// tally fills the appendix, the summary and the exceptions from the scope.
+func tally(m *Model, scope []string, determined map[string]Control) {
+	for _, id := range scope {
 		c, ok := determined[id]
 		if !ok {
 			c = Control{ControlID: id, Status: "undetermined"}
@@ -223,8 +247,7 @@ func Build(o Options) (Model, error) {
 			m.Report.Exceptions = append(m.Report.Exceptions, c)
 		}
 	}
-	m.Report.Summary.Scope = len(order)
-	return m, nil
+	m.Report.Summary.Scope = len(scope)
 }
 
 func firstNonEmpty(vals ...string) string {

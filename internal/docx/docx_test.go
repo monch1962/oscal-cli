@@ -163,3 +163,27 @@ func TestRenderIsDeterministic(t *testing.T) {
 		t.Fatalf("render is not a docx package (%d bytes)", len(a))
 	}
 }
+
+func TestHTMLIsStandaloneAndTheFragmentIsNot(t *testing.T) {
+	if _, err := exec.LookPath("pandoc"); err != nil {
+		t.Skip("pandoc not installed")
+	}
+	b := standard(t)
+	h, err := HTML(model(t), b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(h), "<!DOCTYPE html>") || !strings.Contains(string(h), "<style>") {
+		t.Error("standalone HTML is missing its doctype or stylesheet")
+	}
+	f, err := Fragment(model(t), b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(f), "<!DOCTYPE") || strings.Contains(string(f), "<html") {
+		t.Error("the Confluence fragment is a whole page")
+	}
+	if !strings.Contains(string(f), "<h1") {
+		t.Error("the fragment has no body")
+	}
+}

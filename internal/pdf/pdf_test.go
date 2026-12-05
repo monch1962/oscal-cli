@@ -92,3 +92,36 @@ func TestMarkdownToPDFIsReproducible(t *testing.T) {
 		t.Error("two runs of the same Markdown differ")
 	}
 }
+
+// The soffice path cannot run here (no LibreOffice), so the conversion command is
+// exercised with a stub that writes the PDF LibreOffice would. That proves the
+// plumbing and the date normalisation; it does not prove LibreOffice's output.
+func TestFromDOCXConvertsThroughSofficeAndNormalisesDates(t *testing.T) {
+	dir := t.TempDir()
+	stub := filepath.Join(dir, "soffice")
+	script := `#!/bin/sh
+outdir="$5"
+printf '%%PDF-1.4\n1 0 obj <</CreationDate (D:20261205074416+00)>> endobj\n' > "$outdir/report.pdf"
+`
+	if err := os.WriteFile(stub, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	out, err := FromDOCX([]byte("not really a docx"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.HasPrefix(out, []byte("%PDF")) {
+		t.Fatalf("not a PDF: %q", out[:12])
+	}
+	if strings.Contains(string(out), "D:2026") {
+		t.Error("the stub's wall-clock date survived")
+	}
+}
+
+func TestFromDOCXWithoutSofficeNamesIt(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	if _, err := FromDOCX([]byte("x")); err == nil || !strings.Contains(err.Error(), "soffice") {
+		t.Errorf("error = %v, want it to name soffice", err)
+	}
+}

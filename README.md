@@ -96,6 +96,7 @@ error, never a silent fallback.
 | `apply` `diff` `matrix` `map` `components` `legacy` `validate` `stale` `rollup` | `text` | `json`; `matrix`/`map` add `csv`; `matrix --irap` adds `xlsx` |
 | `ssp` `plan` `findings` `component-def` | `json` | `text` (a human summary); `component-def --dir` adds `jsonl` |
 | `assess` | `xlsx` | `text`, `json` |
+| `report` | `json` | `text`; `md`, `html`, `docx`, `pdf` need `--brand` (pdf also an engine) |
 
 Every document the tool authors carries the four metadata keys OSCAL requires —
 `title`, `last-modified`, `version`, `oscal-version` — with `last-modified`

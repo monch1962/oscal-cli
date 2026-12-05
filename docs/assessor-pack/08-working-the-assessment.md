@@ -312,3 +312,29 @@ scaffold, fill it, watch it become `assessment-results`, and prove the results
 are deterministic so they can be diffed next quarter. Nothing in the list is
 new-fangled labour — it is the same assessment, with the recording and the
 propagation handled as data around you.
+
+## Getting the report out
+
+The assessment-results document is the record; the client gets a report. One
+verb produces it from the same model, so the summary, the exceptions table and
+the appendix cannot disagree:
+
+```bash
+oscal-cli report --ar meridian.assessment-results.json \
+  --client "Example Client Pty Ltd" --marking PROTECTED --format docx \
+  --brand report/brand/standard/brand.json --out meridian-report.docx
+oscal-cli report --ar meridian.assessment-results.json --format pdf \
+  --brand report/brand/standard/brand.json --out meridian-report.pdf
+```
+
+Branding is a pack of three files in the repo (`report/brand/<pack>/`): the
+reference `.docx` carries styles and the firm's or client's logo, and the layout
+template carries structure. A client pack is a copy of the directory, so a new
+client's colours and logo do not need a code change. `report --doctor` says
+whether the machine can render PDF (LibreOffice for exact DOCX fidelity, a
+Chromium browser otherwise).
+
+Two rules worth knowing in front of a client: **undetermined is not a failure** —
+it is scope the assessor did not reach, counted and listed in the appendix — and
+the report carries a fixed notice instead of an opinion. If a client asks "does
+this say we comply?", the answer is that the report records what was observed.

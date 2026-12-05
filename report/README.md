@@ -17,8 +17,7 @@ report/brand/<pack>/
   "id": "standard",
   "reference-doc": "reference.docx",
   "layout": "layout.md.tmpl",
-  "logo": "",
-  "footer": "…"
+  "logo": ""
 }
 ```
 
@@ -28,8 +27,8 @@ be copied to start a client's.
 ## Adding a client
 
 1. Copy `standard/` to `brand/<client>/`.
-2. Edit `brand.json` — change `id`, add `logo` (a PNG the raster converter can
-   read), adjust `footer`.
+2. Edit `brand.json` — change `id`, and set `logo` (a PNG path relative to the
+   pack) if the cover carries one.
 3. Open `reference.docx` in Word and set the firm's or client's styles: fonts,
    heading colours, table style, header and footer (with the logo if it belongs
    there rather than on the cover).

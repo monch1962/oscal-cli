@@ -30,7 +30,6 @@ type Brand struct {
 	// Layout is the Markdown structure, rendered from the report model.
 	Layout string `json:"layout"`
 	Logo   string `json:"logo,omitempty"`
-	Footer string `json:"footer,omitempty"`
 }
 
 // LoadBrand reads a pack and resolves its files relative to the pack.
@@ -122,10 +121,6 @@ func Render(m report.Model, b Brand) ([]byte, error) {
 		return nil, err
 	}
 	defer os.RemoveAll(dir)
-	out := filepath.Join(dir, "report.docx")
-	if _, err := os.Stat(out); err == nil {
-		os.Remove(out)
-	}
 	data, err := runPandoc(md, dir, "report.docx", "--from=markdown", "--to=docx", "--reference-doc="+b.ReferenceDoc)
 	if err != nil {
 		return nil, fmt.Errorf("%w (pandoc is required for --format docx; install it or use --format json)", err)

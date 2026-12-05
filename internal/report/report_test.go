@@ -162,3 +162,15 @@ func TestBuildRejectsSomethingThatIsNotAssessmentResults(t *testing.T) {
 		t.Fatal("Build accepted non-JSON")
 	}
 }
+
+func TestAPOAMIsRecordedAsAnInput(t *testing.T) {
+	poam := []byte(`{"plan-of-action-and-milestones":{"uuid":"x"}}`)
+	m, err := Build(Options{AR: []byte(arFixture), ARName: "ar", POAM: poam})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := m.Report.Provenance.Inputs
+	if len(in) != 2 || in[1].Label != "plan-of-action-and-milestones" || in[1].SHA256 != digest.Bytes(poam) {
+		t.Errorf("inputs = %+v", in)
+	}
+}

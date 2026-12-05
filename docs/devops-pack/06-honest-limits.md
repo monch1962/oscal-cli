@@ -89,3 +89,22 @@ by exact name, and `validate` checks shape not truth. Every gut reaction on the
 Red list is either that, or a genuine benefit wearing a sceptic's face. Chapter
 7 names the benefits — mostly the ones on the "refutations" list, tied to the
 mechanism that actually delivers them.
+
+## The report path's dependencies
+
+`report` renders documents through tools it does not ship:
+
+| Need | What is required | Without it |
+|---|---|---|
+| DOCX, HTML, Markdown | `pandoc` | `--format json` and `text` still work; the rest say "pandoc" by name |
+| PDF, exact fidelity | LibreOffice (`soffice`) | falls back to the browser path |
+| PDF, fallback | a Chromium-family browser | `--pdf-engine none` refuses, and `report --doctor` says so |
+| Confluence | a Cloud site, space, account email and API token | `publish --dry-run` still plans the publish |
+
+None of these is vendored, and none is called by the OSCAL document verbs. The
+honest limit is that a report is only as branded as the reference `.docx`
+someone made: the tool renders structure and text, and does not invent layout.
+PDF is reproducible (the engine's wall-clock stamps are replaced in place), but
+only the Chromium path has been exercised end to end — the LibreOffice path is
+implemented and selected when present, and has not been run without LibreOffice
+installed.
