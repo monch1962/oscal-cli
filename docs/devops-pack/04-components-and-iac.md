@@ -217,9 +217,12 @@ the plan's boundary:
 ```bash
 oscal-cli component-def --dir data/services --provider aws --format json | \
   oscal-cli validate --file -        # the authored file is conformant
+oscal-cli component-def --dir data/services --provider aws --format json \
+  > aws.component-definition.json && \
+oscal-cli validate --file aws.component-definition.json
 oscal-cli ssp --controls data/work/meridian-mutual-controls.json \
   --system meridian-core --profile "#ISM_PROTECTED" \
-  --component-def data/services/aws.json --format json
+  --component-def aws.component-definition.json --format json
 ```
 
 `--capability NAME` filters that to one capability's members; `--components`

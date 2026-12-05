@@ -1,0 +1,7 @@
+{
+  "name": "aws-kms",
+  "type": "service",
+  "capability": "key-management",
+  "controls": ["ism-1405", "ism-1634"],
+  "source": "#ISM_PROTECTED"
+}

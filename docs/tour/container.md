@@ -20,10 +20,10 @@ podman build -t oscal-cli .
 # stdin -> stdout, straight through the container (no mount needed)
 curl -sL <catalog-url> | podman run -i --rm oscal-cli validate --file -
 podman run -i --rm oscal-cli matrix --irap --catalog - \
-  < data/shield-ai-catalog.oscal.json
+  < testdata/ism-catalog-irap.json
 
 # a local file: mount it read-only, then reference the mount path
-podman run -i --rm -v "$PWD/data/shield-ai-catalog.oscal.json:/catalog.json:ro" \
+podman run -i --rm -v "$PWD/testdata/ism-catalog.json:/catalog.json:ro" \
   oscal-cli apply --catalog /catalog.json --classification PROTECTED
 
 # URL ingestion and fetch still work (CA certs are baked in)

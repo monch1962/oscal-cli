@@ -2,62 +2,126 @@
 
 Every verb, in the order a compliance year uses them, with the flags that
 matter and a sample of what comes out. This is the long form of the
-[README](../README.md); `oscal-cli help <verb>` is the authoritative flag list.
+[README](../README.md); `oscal-cli help` prints the full flag reference for
+every verb in one place.
+
+<!-- docs-guard: every dispatch verb must appear below as `oscal-cli <verb>`.
+     cmd/oscal-cli/docs_guard_test.go enforces it. -->
 
 ```bash
+# ── Read the baseline ────────────────────────────────────────────────────
 # List ISM controls in scope for a baseline (from a local catalog)
 ./bin/oscal-cli apply --catalog testdata/ism-catalog.json --classification PROTECTED
 ./bin/oscal-cli apply --catalog testdata/ism-catalog.json --classification PROTECTED --essential-eight ML2
 
-# LIVE: fetch a resolved ISM baseline from the ASD GitHub mirror and list its controls
+# LIVE: resolved baselines from the ASD GitHub mirror (cached under build/ism)
+./bin/oscal-cli fetch --classification PROTECTED --version v2026.06.18
+./bin/oscal-cli fetch --classification PROTECTED   # latest (v2026.09.4)
 ./bin/oscal-cli apply --mirror --classification PROTECTED
 ./bin/oscal-cli apply --mirror --essential-eight ML1
 
+# LIVE: derive the energy-sector AESCSF catalogue from AEMO's workbook.
+# Digest-pinned (data/aescsf/source.lock), cached by digest; not committed.
+./bin/oscal-cli fetch --aescsf
+
+# ── Track the quarterly change ───────────────────────────────────────────
 # Quarterly ISM delta (track releases without re-keying PDFs)
 ./bin/oscal-cli diff --old testdata/ism-catalog-old.json --new testdata/ism-catalog.json
 
-# LIVE: diff two real ISM releases (track the quarterly churn against ASD's tags)
-./bin/oscal-cli fetch --classification PROTECTED --version v2026.06.18
-./bin/oscal-cli fetch --classification PROTECTED   # latest (v2026.09.4)
+# LIVE: the same delta between two fetched releases
 ./bin/oscal-cli diff --old build/ism/v2026.06.18/ISM_PROTECTED-baseline-resolved-profile_catalog.json \
   --new build/ism/ISM_PROTECTED-baseline-resolved-profile_catalog.json
 
+# ── Build the record ─────────────────────────────────────────────────────
 # Author-facing traceability matrix (one control satisfying several frameworks)
 ./bin/oscal-cli matrix --controls testdata/controls-protected.json
 
-# Evaluate the Rego cross-framework overlay (one ISM control satisfying several frameworks)
-./bin/oscal-cli map --controls testdata/controls-protected.json --policy data/au_mapping.rego
+# Evaluate the Rego cross-framework overlay: 23 overlay ids, 16 frameworks
+./bin/oscal-cli map --controls testdata/controls-au-frameworks.json --policy data/au_mapping.rego
 
 # Emit an OSCAL System Security Plan from a control inventory
 ./bin/oscal-cli ssp --controls data/work/meridian-mutual-controls.json \
   --system meridian-prod --title "Meridian Core Banking" \
-  --version 1.1 --profile "#ISM_PROTECTED" \
+  --version 1.1 --profile "#ISM_PROTECTED" --baseline-version v2026.09.4 \
   --last-modified 2026-12-04T09:00:00Z     # omit it for the deterministic sentinel
 
-# Structural conformance check on a catalog or plan (missing/duplicate elements -> non-zero exit)
-./bin/oscal-cli validate --file testdata/ism-catalog.json
-./bin/oscal-cli validate --file testdata/ism-catalog-irap.json
+# ── Scope the assessment, then hand it out ───────────────────────────────
+# Issue the assessment scope (an OSCAL assessment-plan) before the workbook goes out
+./bin/oscal-cli plan --controls data/work/meridian-mutual-controls.json \
+  --system meridian --ssp "./meridian.ssp.oscal.json" --format json
 
-# ...or validate an SSP straight from a pipe (ssp --format json | validate --file -)
+# Harvest a component-definition's hardening controls into an assessor workbook
+./bin/oscal-cli assess --component-def data/work/kubernetes-hardening.component-definition.json --format text
+./bin/oscal-cli assess --component-def data/work/kubernetes-hardening.component-definition.json \
+  --format xlsx --out kubernetes-assess.xlsx
+
+# ── Answer it ────────────────────────────────────────────────────────────
+# The filled IRAP scaffold becomes an OSCAL assessment-results document
+./bin/oscal-cli findings --catalog demo/docs/ism.catalog.oscal.json \
+  --system meridian --input demo/data/meridian-irap-filled.xlsx --format text
+# --poam emits the plan of action and milestones for what failed;
+# --ssp FILE --exclude-inherited drops controls the SSP records as inherited.
+
+# Several systems' results side by side, one row per system
+./bin/oscal-cli rollup --ar demo/docs/meridian.assessment-results.oscal.json
+
+# ── Keep it current ──────────────────────────────────────────────────────
+# Is the plan's recorded baseline version still the latest? (exits 1 when behind)
 ./bin/oscal-cli ssp --controls data/work/meridian-mutual-controls.json \
-  --system core-banking --profile "#ISM_PROTECTED" --format json \
-  | ./bin/oscal-cli validate --file -
+  --system meridian --profile "#ISM_PROTECTED" --baseline-version v2026.06.18 --format json \
+  | ./bin/oscal-cli stale --ssp - --latest v2026.09.4
 
-# Migrate a legacy compliance store (PDF/Word/Excel/Confluence) into the spine:
-# normalize adapter rows -> accepted vs review-queue by confidence, then hand
-# accepted rows to ssp. See docs/legacy-extraction-schema.md.
+# Component register against infrastructure-as-code: a change signal, not a write
+./bin/oscal-cli components --register data/work/meridian-components.json \
+  --state data/work/meridian-iac-state.json
+
+# Author a component-definition per provider from a tree of one JSON per service
+./bin/oscal-cli component-def --dir data/services --provider aws --format json
+
+# ── Migrate the old store ────────────────────────────────────────────────
+# Normalize adapter rows -> accepted vs review-queue by confidence, then hand
+# accepted rows to ssp. See [legacy-extraction-schema](../legacy-extraction-schema.md).
 ./bin/oscal-cli legacy --input data/work/adapter_rows.json            # text summary
 ./bin/oscal-cli legacy --input data/work/adapter_rows.json --format json
 ./bin/oscal-cli legacy --input data/work/adapter_rows.json --format controls \
   | ./bin/oscal-cli ssp --controls - --system core-banking --profile "#ISM_PROTECTED" --format json
 
-# Machine-readable output (pipe into GRC tooling, CI, dashboards)
+# ── Check it ─────────────────────────────────────────────────────────────
+# Structural conformance (required elements present, ids unique; non-zero exit on failure)
+./bin/oscal-cli validate --file testdata/ism-catalog.json
+./bin/oscal-cli validate --file testdata/ism-catalog-irap.json
+
+# ...or validate an SSP straight from a pipe
+./bin/oscal-cli ssp --controls data/work/meridian-mutual-controls.json \
+  --system core-banking --profile "#ISM_PROTECTED" --format json \
+  | ./bin/oscal-cli validate --file -
+
+# ── Serve, and pin what produced a document ──────────────────────────────
+# Every verb over HTTP (loopback by default; a token is required beyond loopback)
+./bin/oscal-cli serve -addr 127.0.0.1:8080
+#   curl -s 127.0.0.1:8080/fetch?classification=PROTECTED
+#   curl -s "127.0.0.1:8080/stale?ssp=...&latest=v2026.09.4"
+
+# Which build produced a document
+./bin/oscal-cli version
+
+# The flag reference for every verb
+./bin/oscal-cli help
+```
+
+## Machine-readable output
+
+Every verb except `fetch` takes `--format`; `matrix` and `map` add `csv`;
+`matrix --irap` and `assess` add `xlsx` (requires `--out`).
+
+```bash
 ./bin/oscal-cli apply  --catalog testdata/ism-catalog.json --classification PROTECTED --format json
 ./bin/oscal-cli diff   --old testdata/ism-catalog-old.json --new testdata/ism-catalog.json --format json
 ./bin/oscal-cli matrix --controls testdata/controls-protected.json --format json
 ./bin/oscal-cli matrix --controls testdata/controls-protected.json --format csv
-./bin/oscal-cli map    --controls testdata/controls-protected.json --policy data/au_mapping.rego --format json
-./bin/oscal-cli map    --controls testdata/controls-protected.json --policy data/au_mapping.rego --format csv
+./bin/oscal-cli map    --controls testdata/controls-au-frameworks.json --policy data/au_mapping.rego --format json
+./bin/oscal-cli map    --controls testdata/controls-au-frameworks.json --policy data/au_mapping.rego --format csv
+./bin/oscal-cli rollup --ar demo/docs/meridian.assessment-results.oscal.json --format json
 ```
 
 Inputs are a local path, `-` for stdin, or an `http(s)://` URL, and `fetch`

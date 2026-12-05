@@ -380,3 +380,17 @@ func TestDocCommandsThatWriteJSONPassAFormat(t *testing.T) {
 		flush()
 	}
 }
+
+// TestTourDocumentsEveryVerb asserts docs/tour/cli.md shows every verb wired
+// into main()'s dispatch. The tour claims to cover "every verb"; without this
+// check that claim quietly rots the moment a verb is added, which is exactly
+// what happened to plan/rollup/stale/serve/version.
+func TestTourDocumentsEveryVerb(t *testing.T) {
+	src := sourceText(t, "cmd/oscal-cli/main.go")
+	tour := sourceText(t, "docs/tour/cli.md")
+	for _, verb := range sortedKeys(verbFlagSet(src)) {
+		if !strings.Contains(tour, "oscal-cli "+verb) {
+			t.Errorf("verb %q is wired into main() but docs/tour/cli.md never shows it", verb)
+		}
+	}
+}
