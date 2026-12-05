@@ -343,6 +343,23 @@ of the directory with its own branding — a commit, not a build. Rendering uses
 the machine can render, and the output is byte-identical across runs because the
 renderer sets `SOURCE_DATE_EPOCH`.
 
+`--format md` gives that same layout as Markdown, and `--format pdf` renders it
+through whichever engine the machine has — LibreOffice converting the DOCX (best
+fidelity) or a Chromium browser printing the HTML:
+
+```bash
+./bin/oscal-cli report --ar ar.json --format md \
+  --brand report/brand/standard/brand.json > report.md
+
+./bin/oscal-cli report --ar ar.json --format pdf --pdf-engine auto \
+  --brand report/brand/standard/brand.json --out report.pdf
+```
+
+PDF is reproducible too, and by a measured route rather than luck: the browser
+stamps `/CreationDate` and `/ModDate` with the clock, those strings are a fixed
+length, so they are replaced in place — no offset moves, and two runs are
+byte-identical.
+
 ## Baseline staleness
 
 An SSP built against an ISM release keeps claiming that baseline forever. Record

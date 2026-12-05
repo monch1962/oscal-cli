@@ -1973,3 +1973,71 @@ func TestReportDOCXNeedsABrandPackAndAnOutput(t *testing.T) {
 		t.Errorf("exit = %d, want 2 (usage) when --brand/--out are missing", code)
 	}
 }
+
+// Markdown is the layout view without the converter: the same bytes pandoc
+// would turn into the DOCX.
+func TestReportWritesMarkdown(t *testing.T) {
+	so, se, code := run(t, []string{
+		"report", "--ar", fixture("demo/docs/meridian.assessment-results.oscal.json"),
+		"--format", "md", "--brand", fixture("report/brand/standard/brand.json"),
+	}, "")
+	if code != 0 {
+		t.Fatalf("report --format md exit = %d: %s", code, se)
+	}
+	for _, want := range []string{"# Security assessment — meridian", "## Summary", "## Appendix"} {
+		if !strings.Contains(so, want) {
+			t.Errorf("markdown missing %q", want)
+		}
+	}
+}
+
+func TestReportWritesPDFAndItIsReproducible(t *testing.T) {
+	so, _, _ := run(t, []string{"report", "--doctor"}, "")
+	if !strings.Contains(so, "pdf:") || strings.Contains(so, "no engine") {
+		t.Skip("no PDF engine on this machine")
+	}
+	dir := t.TempDir()
+	args := func(out string) []string {
+		return []string{
+			"report", "--ar", fixture("demo/docs/meridian.assessment-results.oscal.json"),
+			"--client", "Example Client", "--marking", "PROTECTED", "--format", "pdf",
+			"--brand", fixture("report/brand/standard/brand.json"), "--out", out,
+		}
+	}
+	first, second := filepath.Join(dir, "a.pdf"), filepath.Join(dir, "b.pdf")
+	if _, se, code := run(t, args(first), ""); code != 0 {
+		t.Fatalf("report --format pdf exit = %d: %s", code, se)
+	}
+	if _, se, code := run(t, args(second), ""); code != 0 {
+		t.Fatalf("second pdf exit = %d: %s", code, se)
+	}
+	a, err := os.ReadFile(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(a), "%PDF") {
+		t.Fatalf("output is not a PDF (%d bytes)", len(a))
+	}
+	if string(a) != string(b) {
+		t.Error("two PDFs of the same report differ")
+	}
+}
+
+func TestReportPDFNeedsAnOutputAndHonoursNone(t *testing.T) {
+	ar := fixture("demo/docs/meridian.assessment-results.oscal.json")
+	brand := fixture("report/brand/standard/brand.json")
+	if _, _, code := run(t, []string{"report", "--ar", ar, "--format", "pdf", "--brand", brand}, ""); code != 2 {
+		t.Errorf("exit = %d, want 2 when --out is missing", code)
+	}
+	_, se, code := run(t, []string{
+		"report", "--ar", ar, "--format", "pdf", "--brand", brand,
+		"--out", filepath.Join(t.TempDir(), "x.pdf"), "--pdf-engine", "none",
+	}, "")
+	if code != 1 || !strings.Contains(se, "disabled") {
+		t.Errorf("--pdf-engine none: exit = %d, stderr = %s", code, se)
+	}
+}

@@ -117,6 +117,10 @@ matter and a sample of what comes out. This is the long form of the
 ./bin/oscal-cli report --ar meridian.assessment-results.json --client "Example Client" \
   --marking PROTECTED --format docx --brand report/brand/standard/brand.json \
   --out meridian-report.docx
+./bin/oscal-cli report --ar meridian.assessment-results.json --format md \
+  --brand report/brand/standard/brand.json
+./bin/oscal-cli report --ar meridian.assessment-results.json --format pdf \
+  --brand report/brand/standard/brand.json --out meridian-report.pdf
 ./bin/oscal-cli report --doctor
 
 ```

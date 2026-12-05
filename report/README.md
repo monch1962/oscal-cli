@@ -68,4 +68,30 @@ DOCX rendering uses **pandoc** (a runtime dependency, never vendored;
 deterministic: the renderer sets `SOURCE_DATE_EPOCH`, and a test renders twice
 and compares bytes.
 
-PDF is the next slice and will use the same pack, with an engine of its own.
+## Markdown and PDF
+
+`--format md` writes the layout itself — useful for review, for a wiki, or for
+pasting into a ticket:
+
+```bash
+oscal-cli report --ar ar.json --format md --brand report/brand/<pack>/brand.json
+```
+
+`--format pdf` renders through the first engine that works:
+
+| `--pdf-engine` | Path | Fidelity |
+|---|---|---|
+| `soffice` | LibreOffice converts the DOCX | exact: the branded Word document |
+| `chromium` | pandoc builds HTML, the browser prints it | good; a print stylesheet, not the DOCX layout |
+| `auto` | soffice if installed, else chromium | |
+| `none` | refuses | |
+
+Neither engine is deterministic on its own: the browser and LibreOffice stamp
+`/CreationDate` and `/ModDate` with the clock. Those strings are fixed length, so
+the renderer replaces them with a fixed date in place — no cross-reference offset
+moves, and two runs of the same report are byte-identical (measured: 4 differing
+bytes before, 0 after).
+
+The HTML path applies a small print stylesheet (A4, 20 mm margins, bordered
+tables with navy headers). It is deliberately plain: a PDF that must match the
+branded DOCX exactly should be produced with `soffice`.

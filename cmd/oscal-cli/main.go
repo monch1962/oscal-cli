@@ -42,6 +42,7 @@ import (
 	"fmt"
 	"github.com/monch1962/oscal-cli/internal/digest"
 	"github.com/monch1962/oscal-cli/internal/docx"
+	"github.com/monch1962/oscal-cli/internal/pdf"
 	"github.com/monch1962/oscal-cli/internal/report"
 	"io"
 	"net/http"
@@ -167,11 +168,12 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
     oscal-cli rollup   --ar FILE [--ar FILE ...] [--format text|csv|json]
                       one row per system: scope, satisfied, not-satisfied, undetermined
   oscal-cli report   --ar FILE [--poam FILE] [--client NAME] [--marking M]
-                      [--title T] [--format json|text|docx] [--brand PACK] [--out FILE]
-                      [--doctor]
+                      [--title T] [--format json|text|md|docx|pdf] [--brand PACK]
+                      [--out FILE] [--pdf-engine auto|soffice|chromium|none] [--doctor]
                       build the report model (exceptions, summary, appendix) that
-                      every rendered format is a view of. --format docx renders it
-                      through a brand pack in report/brand/<pack>/ (pandoc required);
+                      every rendered format is a view of. md/docx/pdf render it
+                      through a brand pack in report/brand/<pack>/; PDF converts the
+                      DOCX with libreoffice or prints the HTML with a browser;
                       --doctor says whether this machine can render
    oscal-cli plan     --controls FILE | --catalog FILE --system NAME --ssp HREF
                       [--title T] [--version V] [--last-modified TS] [--format json|text]
@@ -1912,18 +1914,23 @@ func cmdReport(args []string) {
 	marking := fs.String("marking", "", "classification marking, e.g. PROTECTED")
 	title := fs.String("title", "", "report title (default: Security assessment — <system>)")
 	brandPath := fs.String("brand", "", "path to a brand pack (report/brand/<pack>/brand.json) for --format docx")
-	outPath := fs.String("out", "", "write the rendered document here (required for --format docx)")
+	outPath := fs.String("out", "", "write the rendered document here (required for --format docx|pdf)")
+	pdfEngine := fs.String("pdf-engine", pdf.Auto, "PDF engine: auto | soffice | chromium | none")
 	doctor := fs.Bool("doctor", false, "report which renderers this machine can use")
-	format := fs.String("format", "json", "output format: json | text | docx")
+	format := fs.String("format", "json", "output format: json | text | md | docx | pdf")
 	fs.Parse(args)
 
 	if *doctor {
 		fmt.Println(docx.Doctor())
+		fmt.Println(pdf.Doctor())
 		return
 	}
-	*format = formatAllowed("report", *format, "json", "text", "docx")
+	*format = formatAllowed("report", *format, "json", "text", "md", "docx", "pdf")
 	require(*arPath != "", fs)
-	if *format == "docx" {
+	switch *format {
+	case "md":
+		require(*brandPath != "", fs)
+	case "docx", "pdf":
 		require(*brandPath != "" && *outPath != "", fs)
 	}
 
@@ -1952,13 +1959,63 @@ func cmdReport(args []string) {
 		fatal(err)
 	}
 
-	if *format == "docx" {
+	if *format == "md" || *format == "docx" || *format == "pdf" {
 		b, err := docx.LoadBrand(*brandPath)
 		if err != nil {
 			fatal(err)
 		}
 		m.Report.Provenance.Renderer = docx.Engine()
 		m.Report.Provenance.Template = &report.Template{ID: b.ID, SHA256: refDigest(b.ReferenceDoc)}
+
+		if *format == "md" {
+			md, err := docx.Markdown(m, b)
+			if err != nil {
+				fatal(err)
+			}
+			if *outPath == "" {
+				os.Stdout.Write(md)
+				return
+			}
+			if err := os.WriteFile(*outPath, md, 0o644); err != nil {
+				fatal(fmt.Errorf("write %s: %w", *outPath, err))
+			}
+			fmt.Fprintf(os.Stderr, "wrote %s (%d bytes, template %s)\n", *outPath, len(md), b.ID)
+			return
+		}
+
+		if *format == "pdf" {
+			engine, err := pdf.Select(*pdfEngine)
+			if err != nil {
+				fatal(err)
+			}
+			var data []byte
+			if engine == pdf.Soffice {
+				d, err := docx.Render(m, b)
+				if err != nil {
+					fatal(err)
+				}
+				data, err = pdf.FromDOCX(d)
+				if err != nil {
+					fatal(err)
+				}
+			} else {
+				md, err := docx.Markdown(m, b)
+				if err != nil {
+					fatal(err)
+				}
+				data, err = pdf.FromMarkdown(md)
+				if err != nil {
+					fatal(err)
+				}
+			}
+			m.Report.Provenance.Renderer += "+pdf/" + engine
+			if err := os.WriteFile(*outPath, data, 0o600); err != nil {
+				fatal(fmt.Errorf("write %s: %w", *outPath, err))
+			}
+			fmt.Fprintf(os.Stderr, "wrote %s (%d bytes, template %s, pdf via %s)\n", *outPath, len(data), b.ID, engine)
+			return
+		}
+
 		data, err := docx.Render(m, b)
 		if err != nil {
 			fatal(err)
