@@ -1,6 +1,6 @@
 # The remediation round-trip
 
-Status: **agreed — slice A next**. Date: 2026-12-05.
+Status: **slice A done; slice B agreed**. Date: 2026-12-05.
 
 ## The question, and the answer
 
@@ -57,6 +57,15 @@ removing them would break every consumer of the current output.
 
 Determinism is unaffected: derived uuids, and the deadline is a fact from the
 workbook rather than a clock reading.
+
+Slice A is implemented: `findings --poam` emits one `risk` per item, with
+`status: open`, a `deadline` only when the due is an ISO date, one `response` at
+`lifecycle: planned`, and `related-risks` from the item.
+
+Measured while implementing: the reference validator cannot check this document
+type at all — it reads a POA&M as an assessment plan and rejects it. That gap is
+recorded in the devops pack's honest-limits chapter, because it means the POA&M
+is the one emitted document without a conformance check.
 
 ## Slice B — `remediate`, the merge
 

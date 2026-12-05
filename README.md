@@ -253,6 +253,13 @@ if the workbook is not a recognised scaffold, and maps columns by cell
 reference so an auditor who leaves a cell blank cannot silently shift the
 data.
 
+The POA&M is a tracker, not a to-do list: each item is paired with a `risk`
+carrying the model's own `status` (`open`), a `deadline` when the workbook's due
+date is an ISO date — and no deadline when it is not, because "next quarter" is
+a note, not an instant — and one `remediation` at `lifecycle: planned` naming the
+owner. The item points at its risk with `related-risks`, which is what lets a
+later response update the risk without touching the assessment it came from.
+
 ## Control inheritance
 
 When `ssp --component-def` supplies a provider's definition, a control that

@@ -153,3 +153,68 @@ func TestBuildKeepsAnUnownedItem(t *testing.T) {
 		}
 	}
 }
+
+// A POA&M that only lists items is a to-do list. The model carries risks with a
+// status, a deadline and a remediation, so the document says how bad each one is
+// and when it must be resolved — and the item points at its risk.
+func TestBuildEmitsRisksAndLinksThem(t *testing.T) {
+	items := []Item{
+		{ControlID: "ism-0009", ControlTitle: "Crypto", AssessorStatus: "Not Satisfied",
+			Finding: "Key rotation is manual.", Owner: "alice", Due: "2026-01-31"},
+		{ControlID: "ism-0043", AssessorStatus: "Not Satisfied",
+			Finding: "Reporting timings unclear.", Due: "next quarter"},
+	}
+	data, err := Build(Options{SystemID: "meridian", LastModified: "1970-01-01T00:00:00Z", Items: items})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Plan struct {
+			Risks []struct {
+				UUID         string `json:"uuid"`
+				Title        string `json:"title"`
+				Status       string `json:"status"`
+				Deadline     string `json:"deadline"`
+				Remediations []struct {
+					UUID      string `json:"uuid"`
+					Lifecycle string `json:"lifecycle"`
+					Title     string `json:"title"`
+				} `json:"remediations"`
+			} `json:"risks"`
+			PoamItems []struct {
+				UUID         string `json:"uuid"`
+				RelatedRisks []struct {
+					RiskUUID string `json:"risk-uuid"`
+				} `json:"related-risks"`
+			} `json:"poam-items"`
+		} `json:"plan-of-action-and-milestones"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Plan.Risks) != 2 {
+		t.Fatalf("risks = %d, want 2", len(doc.Plan.Risks))
+	}
+	r := doc.Plan.Risks[0]
+	if r.Status != "open" || r.Title == "" || r.Deadline != "2026-01-31T00:00:00Z" {
+		t.Errorf("risk = %+v", r)
+	}
+	if len(r.Remediations) != 1 || r.Remediations[0].Lifecycle != "planned" || r.Remediations[0].UUID == "" {
+		t.Errorf("remediation = %+v", r.Remediations)
+	}
+	if doc.Plan.Risks[1].Deadline != "" {
+		t.Errorf("non-ISO due produced a deadline: %q", doc.Plan.Risks[1].Deadline)
+	}
+	if len(doc.Plan.PoamItems) != 2 || len(doc.Plan.PoamItems[0].RelatedRisks) != 1 ||
+		doc.Plan.PoamItems[0].RelatedRisks[0].RiskUUID != r.UUID {
+		t.Errorf("item does not point at its risk: %+v", doc.Plan.PoamItems)
+	}
+
+	again, err := Build(Options{SystemID: "meridian", LastModified: "1970-01-01T00:00:00Z", Items: items})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(again) != string(data) {
+		t.Error("two builds of the same items differ")
+	}
+}

@@ -108,3 +108,19 @@ PDF is reproducible (the engine's wall-clock stamps are replaced in place), but
 only the Chromium path has been exercised end to end — the LibreOffice path is
 implemented and selected when present, and has not been run without LibreOffice
 installed.
+
+## The POA&M cannot be validated by the tools we use
+
+The reference implementation's `validate` does not implement the plan of action
+and milestones model: given a POA&M it reports "required key [assessment-plan]
+not found" and rejects `plan-of-action-and-milestones` as extraneous, because it
+tries to read the document as an assessment plan. So a POA&M is the one document
+type this toolchain emits that the reference validator cannot check at all.
+
+A JSON-Schema check is possible in principle — the v1.2.3 release publishes
+`oscal_poam_schema.json` — but the official schemas use ECMA `\p{…}` property
+escapes, so a validator needs the `regex` module for Python or a JavaScript
+engine; neither was available on the machine this was built on, and `ajv` refuses
+the schema outright. Until one is wired into CI, the POA&M's shape rests on the
+measured schema members and unit tests, which is a weaker guarantee than every
+other document here has.

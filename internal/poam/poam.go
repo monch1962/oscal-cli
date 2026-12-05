@@ -6,6 +6,7 @@ package poam
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/monch1962/oscal-cli/internal/oscal"
 	"github.com/monch1962/oscal-cli/internal/oscalmeta"
@@ -40,15 +41,41 @@ type plan struct {
 	UUID      string             `json:"uuid"`
 	Metadata  oscalmeta.Metadata `json:"metadata"`
 	SystemID  string             `json:"system-id,omitempty"`
+	Risks     []risk             `json:"risks,omitempty"`
 	PoamItems []poamItem         `json:"poam-items"`
 }
 
-type poamItem struct {
+// risk is the model's remediation tracker. Emitting it is what makes the POA&M
+// a tracker rather than a to-do list: status, deadline, the remediation and —
+// once a merge happens — the risk log all live here.
+type risk struct {
+	UUID         string     `json:"uuid"`
+	Title        string     `json:"title"`
+	Description  string     `json:"description"`
+	Status       string     `json:"status"`
+	Deadline     string     `json:"deadline,omitempty"`
+	Remediations []response `json:"remediations,omitempty"`
+}
+
+type response struct {
 	UUID        string       `json:"uuid"`
+	Lifecycle   string       `json:"lifecycle"`
 	Title       string       `json:"title"`
-	Description string       `json:"description"`
+	Description string       `json:"description,omitempty"`
 	Props       []oscal.Prop `json:"props,omitempty"`
-	Remarks     string       `json:"remarks,omitempty"`
+}
+
+type associatedRisk struct {
+	RiskUUID string `json:"risk-uuid"`
+}
+
+type poamItem struct {
+	UUID         string           `json:"uuid"`
+	Title        string           `json:"title"`
+	Description  string           `json:"description"`
+	Props        []oscal.Prop     `json:"props,omitempty"`
+	RelatedRisks []associatedRisk `json:"related-risks,omitempty"`
+	Remarks      string           `json:"remarks,omitempty"`
 }
 
 // Build renders the plan of action and milestones document. The item set is the
@@ -95,14 +122,62 @@ func Build(o Options) ([]byte, error) {
 		add("au:evidence", it.Evidence)
 		add("au:assessment-results-uuid", o.AssessmentResultsUUID)
 
-		p.PoamItems = append(p.PoamItems, poamItem{
-			UUID:        oscal.DeriveUUID("poam-item", o.SystemID, it.ControlID),
-			Title:       "Remediate " + it.ControlID,
+		riskUUID := oscal.DeriveUUID("risk", o.SystemID, it.ControlID)
+		var remediationProps []oscal.Prop
+		if it.Owner != "" {
+			remediationProps = append(remediationProps, oscal.Prop{Name: "au:owner", Value: it.Owner})
+		}
+		p.Risks = append(p.Risks, risk{
+			UUID:        riskUUID,
+			Title:       "Risk: " + it.ControlID,
 			Description: desc,
-			Props:       props,
-			Remarks:     it.ControlTitle,
+			Status:      "open",
+			// A deadline is a date-time with a timezone in the model. Only an ISO
+			// date can be promoted to one; "next quarter" stays a prop, because a
+			// fabricated instant would be worse than no deadline.
+			Deadline: isoDeadline(it.Due),
+			Remediations: []response{{
+				UUID:        oscal.DeriveUUID("remediation", o.SystemID, it.ControlID),
+				Lifecycle:   "planned",
+				Title:       "Remediate " + it.ControlID,
+				Description: desc,
+				Props:       remediationProps,
+			}},
+		})
+
+		p.PoamItems = append(p.PoamItems, poamItem{
+			UUID:         oscal.DeriveUUID("poam-item", o.SystemID, it.ControlID),
+			Title:        "Remediate " + it.ControlID,
+			Description:  desc,
+			Props:        props,
+			RelatedRisks: []associatedRisk{{RiskUUID: riskUUID}},
+			Remarks:      it.ControlTitle,
 		})
 	}
 
 	return json.MarshalIndent(document{Plan: p}, "", "  ")
+}
+
+// isoDeadline promotes a plain ISO date to the model's date-time, and leaves
+// anything else alone: a deadline nobody can parse is a prop, not an instant.
+func isoDeadline(due string) string {
+	due = strings.TrimSpace(due)
+	if due == "" {
+		return ""
+	}
+	if len(due) == 10 && due[4] == '-' && due[7] == '-' {
+		for i, c := range due {
+			if i == 4 || i == 7 {
+				continue
+			}
+			if c < '0' || c > '9' {
+				return ""
+			}
+		}
+		return due + "T00:00:00Z"
+	}
+	if strings.Contains(due, "T") {
+		return due
+	}
+	return ""
 }
