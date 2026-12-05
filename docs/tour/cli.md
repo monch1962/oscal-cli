@@ -108,6 +108,11 @@ matter and a sample of what comes out. This is the long form of the
 # The flag reference: one verb, or all of them
 ./bin/oscal-cli help plan
 ./bin/oscal-cli help
+# The report model: what every branded document is rendered from
+./bin/oscal-cli report --ar meridian.assessment-results.json --client "Example Client" \
+  --marking PROTECTED --format json
+./bin/oscal-cli report --ar meridian.assessment-results.json --format text
+
 ```
 
 ## Machine-readable output

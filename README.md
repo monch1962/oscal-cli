@@ -73,6 +73,7 @@ as fresh. The long form, with every flag and a sample of each output, is
 | `assess` | The IRAP workbook (`xlsx`) an assessor fills |
 | `findings` | Assessment results from a filled workbook; `--poam` adds the POA&M |
 | `rollup` | Several assessment-results documents side by side |
+| `report` | The report model a branded DOCX/PDF/wiki page is rendered from |
 | `stale` | Whether a baseline version still holds (exit 1 when it does not) |
 | `components` | A component register checked against IaC state |
 | `component-def` | A component definition as a catalogue or OSCAL view, per provider with `--dir` |
@@ -308,6 +309,25 @@ document with no `system-id` still appears — as `(unidentified)` — because a
 portfolio that refuses to load because of one old file helps nobody; a file that
 is not assessment-results is an error, named, because silently skipping it would
 make the view look complete.
+
+## Reports (`report`)
+
+`report` builds the model a client document is rendered from: title, client,
+marking, a summary (scope, satisfied, not-satisfied, undetermined), the
+exceptions the assessor actually recorded, and the whole scope as an appendix.
+
+```bash
+./bin/oscal-cli report --ar meridian.assessment-results.json \
+  --client "Example Client Pty Ltd" --marking PROTECTED --format json
+```
+
+Undetermined is counted, never listed as a failure: nobody said it failed. The
+model carries the assessment-results' own vocabulary and a fixed notice — it
+does not assert compliance, because a rendered sentence is still the tool
+speaking. Every output format is a view of this model, so the summary, the
+appendix and the wiki page cannot disagree. Templates (brand pack for identity,
+Word template for layout) are the next slice; the design is
+[docs/plans/2026-12-05-report.md](docs/plans/2026-12-05-report.md).
 
 ## Baseline staleness
 

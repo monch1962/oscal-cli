@@ -41,6 +41,7 @@ import (
 	"flag"
 	"fmt"
 	"github.com/monch1962/oscal-cli/internal/digest"
+	"github.com/monch1962/oscal-cli/internal/report"
 	"io"
 	"net/http"
 	"os"
@@ -116,6 +117,8 @@ func main() {
 		cmdPlan(os.Args[2:])
 	case "rollup":
 		cmdRollup(os.Args[2:])
+	case "report":
+		cmdReport(os.Args[2:])
 	case "help", "-h", "--help":
 		usageFor(os.Args[2:])
 	default:
@@ -162,6 +165,10 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
                       derive the AESCSF catalog from AEMO's published workbook
     oscal-cli rollup   --ar FILE [--ar FILE ...] [--format text|csv|json]
                       one row per system: scope, satisfied, not-satisfied, undetermined
+  oscal-cli report   --ar FILE [--poam FILE] [--client NAME] [--marking M]
+                      [--title T] [--template ID] [--format json|text]
+                      build the report model (exceptions, summary, appendix) that
+                      every rendered format is a view of; templates supply branding
    oscal-cli plan     --controls FILE | --catalog FILE --system NAME --ssp HREF
                       [--title T] [--version V] [--last-modified TS] [--format json|text]
                       issue the assessment scope (an OSCAL assessment-plan) before the workbook goes out
@@ -1888,4 +1895,90 @@ func sspSystemID(data []byte) string {
 		return probe.SSP.SystemCharacteristics.SystemIDs[0].ID
 	}
 	return ""
+}
+
+// cmdReport builds the report model. Rendering is a separate step on purpose:
+// the model is the thing that can be tested, diffed and guarded, and every
+// format is a view of it.
+func cmdReport(args []string) {
+	fs := flag.NewFlagSet("report", flag.ExitOnError)
+	arPath := fs.String("ar", "", "path/URL/stdin (-) to the assessment-results document")
+	poamPath := fs.String("poam", "", "path/URL/stdin (-) to the plan of action and milestones")
+	client := fs.String("client", "", "client name for the cover page")
+	marking := fs.String("marking", "", "classification marking, e.g. PROTECTED")
+	title := fs.String("title", "", "report title (default: Security assessment — <system>)")
+	tpl := fs.String("template", "", "layout template id, recorded in provenance")
+	format := fs.String("format", "json", "output format: json | text")
+	fs.Parse(args)
+
+	*format = formatAllowed("report", *format, "json", "text")
+	require(*arPath != "", fs)
+
+	arData, err := resolveInput(*arPath)
+	if err != nil {
+		fatal(fmt.Errorf("read assessment results: %w", err))
+	}
+	var poamData []byte
+	if *poamPath != "" {
+		poamData, err = resolveInput(*poamPath)
+		if err != nil {
+			fatal(fmt.Errorf("read poam: %w", err))
+		}
+	}
+
+	m, err := report.Build(report.Options{
+		AR:       arData,
+		ARName:   *arPath,
+		POAM:     poamData,
+		POAMName: *poamPath,
+		Client:   *client,
+		Marking:  *marking,
+		Title:    *title,
+		Template: *tpl,
+	})
+	if err != nil {
+		fatal(err)
+	}
+
+	if *format == "json" {
+		out, err := json.MarshalIndent(m, "", "  ")
+		if err != nil {
+			fatal(err)
+		}
+		fmt.Println(string(out))
+		return
+	}
+	writeReportText(os.Stdout, m)
+}
+
+func writeReportText(w io.Writer, m report.Model) {
+	r := m.Report
+	fmt.Fprintln(w, r.Title)
+	for _, line := range []struct{ k, v string }{
+		{"Client", r.Client}, {"System", r.System}, {"Marking", r.Marking},
+	} {
+		if line.v != "" {
+			fmt.Fprintf(w, "%-8s %s\n", line.k+":", line.v)
+		}
+	}
+	fmt.Fprintf(w, "\nscope %d  satisfied %d  not-satisfied %d  undetermined %d\n",
+		r.Summary.Scope, r.Summary.Satisfied, r.Summary.NotSatisfied, r.Summary.Undetermined)
+	if len(r.Exceptions) == 0 {
+		fmt.Fprintln(w, "\nno exceptions recorded")
+	} else {
+		fmt.Fprintf(w, "\nexceptions (%d):\n", len(r.Exceptions))
+		for _, c := range r.Exceptions {
+			fmt.Fprintf(w, "  %-12s %s\n", c.ControlID, firstNonEmptyText(c.Text, c.Remarks))
+		}
+	}
+	fmt.Fprintf(w, "\n%s\n", r.Notice)
+}
+
+func firstNonEmptyText(vals ...string) string {
+	for _, v := range vals {
+		if strings.TrimSpace(v) != "" {
+			return v
+		}
+	}
+	return "(no note recorded)"
 }

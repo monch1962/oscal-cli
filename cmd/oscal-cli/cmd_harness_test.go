@@ -1878,3 +1878,58 @@ func TestHelpWithNoArgumentIsTheFullReference(t *testing.T) {
 		}
 	}
 }
+
+// The report model is the authority every renderer reads, so its counts must be
+// the assessor's, not a second opinion.
+func TestReportBuildsAModelFromAssessmentResults(t *testing.T) {
+	so, se, code := run(t, []string{
+		"report", "--ar", fixture("demo/docs/meridian.assessment-results.oscal.json"),
+		"--client", "Example Client", "--marking", "PROTECTED",
+	}, "")
+	if code != 0 {
+		t.Fatalf("report exit = %d: %s", code, se)
+	}
+	var m struct {
+		SchemaVersion int `json:"schema-version"`
+		Report        struct {
+			Client  string `json:"client"`
+			Marking string `json:"marking"`
+			Summary struct {
+				Scope        int `json:"scope"`
+				Satisfied    int `json:"satisfied"`
+				NotSatisfied int `json:"not-satisfied"`
+				Undetermined int `json:"undetermined"`
+			} `json:"summary"`
+			Exceptions []struct{ ControlID, Status string } `json:"exceptions"`
+			Appendix   []struct{ ControlID, Status string } `json:"appendix"`
+			Notice     string                               `json:"notice"`
+			Provenance struct {
+				Inputs []struct{ Label, SHA256 string } `json:"inputs"`
+			} `json:"provenance"`
+		} `json:"report"`
+	}
+	if err := json.Unmarshal([]byte(so), &m); err != nil {
+		t.Fatalf("report model is not JSON (%v):\n%s", err, so)
+	}
+	if m.SchemaVersion != 1 {
+		t.Errorf("schema-version = %d", m.SchemaVersion)
+	}
+	if m.Report.Summary.Scope == 0 || len(m.Report.Appendix) != m.Report.Summary.Scope {
+		t.Errorf("appendix (%d) does not cover the scope (%d)", len(m.Report.Appendix), m.Report.Summary.Scope)
+	}
+	if len(m.Report.Exceptions) != m.Report.Summary.NotSatisfied {
+		t.Errorf("exceptions = %d but not-satisfied = %d", len(m.Report.Exceptions), m.Report.Summary.NotSatisfied)
+	}
+	if m.Report.Client != "Example Client" || m.Report.Marking != "PROTECTED" {
+		t.Errorf("client/marking = %q/%q", m.Report.Client, m.Report.Marking)
+	}
+	if m.Report.Notice == "" || len(m.Report.Provenance.Inputs) == 0 {
+		t.Error("model is missing its notice or its input record")
+	}
+
+	if _, _, code := run(t, []string{
+		"report", "--ar", fixture("demo/docs/meridian.assessment-results.oscal.json"), "--format", "text",
+	}, ""); code != 0 {
+		t.Errorf("report --format text exit = %d", code)
+	}
+}
