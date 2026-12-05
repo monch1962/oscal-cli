@@ -305,7 +305,11 @@ func docFiles(t *testing.T) []string {
 			t.Fatal(err)
 		}
 		for _, m := range matches {
-			if strings.Contains(m, string(filepath.Separator)+"docs"+string(filepath.Separator)+"plans"+string(filepath.Separator)) {
+			// docs/plans/ records decisions and docs/prompts/ is a model-facing
+			// contract for extraction. Neither describes the JSON this tool
+			// emits, so a shape rule would be checking the wrong document.
+			if strings.Contains(m, string(filepath.Separator)+"docs"+string(filepath.Separator)+"plans"+string(filepath.Separator)) ||
+				strings.Contains(m, string(filepath.Separator)+"docs"+string(filepath.Separator)+"prompts"+string(filepath.Separator)) {
 				continue
 			}
 			files = append(files, m)
