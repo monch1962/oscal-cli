@@ -354,3 +354,25 @@ func TestAssembleNamesTheSystem(t *testing.T) {
 		t.Errorf("system-id prop = %q, want meridian", system)
 	}
 }
+
+func TestFindingsCarryRiskAndRemediationProps(t *testing.T) {
+	out, err := Assemble(Options{
+		SystemUUID:   "sys",
+		ControlUUIDs: map[string]string{"ism-0009": "ism-0009"},
+		ControlIDs:   []string{"ism-0009"},
+		Findings: []Finding{{
+			ControlID: "ism-0009", AssessorStatus: "Not Satisfied", Implementation: "i",
+			Owner: "alice", Due: "2026-01-31", Severity: "high", Likelihood: "High", Impact: "Medium",
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out)
+	for _, want := range []string{`"name": "owner"`, `"value": "alice"`, `"name": "due"`,
+		`"name": "severity"`, `"value": "high"`, `"name": "likelihood"`, `"name": "impact"`} {
+		if !strings.Contains(s, want) {
+			t.Errorf("AR missing %s", want)
+		}
+	}
+}

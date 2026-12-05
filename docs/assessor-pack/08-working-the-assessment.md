@@ -338,3 +338,23 @@ Two rules worth knowing in front of a client: **undetermined is not a failure** 
 it is scope the assessor did not reach, counted and listed in the appendix — and
 the report carries a fixed notice instead of an opinion. If a client asks "does
 this say we comply?", the answer is that the report records what was observed.
+
+### Optional columns the tool reads
+
+Beyond the assessor's finding, the workbook may carry remediation and risk
+columns. They are optional — a workbook without them reads exactly as before —
+and when present they travel into the assessment-results document as namespaced
+props (`au:owner`, `au:due`, `au:severity`, `au:likelihood`, `au:impact`), so the
+document a client receives names who owns the fix, by when, and how bad it is:
+
+| Column (any of these spellings) | Prop |
+|---|---|
+| `owner`, `remediation owner`, `action owner` | `au:owner` |
+| `due`, `due date`, `target date` | `au:due` |
+| `severity`, `risk rating`, `rating` | `au:severity` |
+| `likelihood`, `probability` | `au:likelihood` |
+| `impact`, `consequence` | `au:impact` |
+
+The report shows them in the exceptions table. If a workbook records none, the
+column is empty rather than filled with a default: the tool does not invent a
+severity, because a rating nobody made is worse than a blank.

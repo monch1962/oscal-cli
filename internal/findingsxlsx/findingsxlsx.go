@@ -40,6 +40,9 @@ var columnAliases = map[string][]string{
 	"component":       {"component", "component_id", "component id"},
 	"owner":           {"owner", "remediation owner", "remediation_owner", "action owner"},
 	"due":             {"due", "due date", "due_date", "target date"},
+	"likelihood":      {"likelihood", "probability"},
+	"impact":          {"impact", "consequence"},
+	"severity":        {"severity", "risk rating", "risk_rating", "rating"},
 }
 
 // statusVocab is the closed set of assessor statuses the reader recognises.
@@ -106,6 +109,9 @@ func buildFinding(cells []string, colIdx map[string]int) (ar.Finding, bool) {
 		AssessorFinding: assessorFinding, // raw, verbatim; never fabricated
 		Owner:           cellAt("owner"),
 		Due:             cellAt("due"),
+		Likelihood:      cellAt("likelihood"),
+		Impact:          cellAt("impact"),
+		Severity:        cellAt("severity"),
 	}, true
 }
 

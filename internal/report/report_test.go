@@ -174,3 +174,23 @@ func TestAPOAMIsRecordedAsAnInput(t *testing.T) {
 		t.Errorf("inputs = %+v", in)
 	}
 }
+
+// A risk rating and a remediation owner are facts the AR carries as props; the
+// model shows them so the report can be the client's register, not a copy of it.
+func TestModelCarriesSeverityAndRemediation(t *testing.T) {
+	ar := strings.Replace(arFixture,
+		`"props": [`+"\n"+`           {"name": "implementation"`,
+		`"props": [
+           {"name": "severity", "ns": "https://github.com/monch1962/oscal-cli/ns/au", "value": "high"},
+           {"name": "owner", "ns": "https://github.com/monch1962/oscal-cli/ns/au", "value": "alice"},
+           {"name": "due", "ns": "https://github.com/monch1962/oscal-cli/ns/au", "value": "2026-01-31"},
+           {"name": "implementation"`, 1)
+	m, err := Build(Options{AR: []byte(ar), ARName: "ar.json"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ex := m.Report.Exceptions[0]
+	if ex.Severity != "high" || ex.Owner != "alice" || ex.Due != "2026-01-31" {
+		t.Errorf("exception = %+v", ex)
+	}
+}

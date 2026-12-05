@@ -54,10 +54,14 @@ type Finding struct {
 	AssessorStatus  string `json:"-"`
 	AssessorFinding string `json:"-"`
 
-	// Remediation fields a plan of action needs. Optional in the workbook, and
-	// never emitted in the assessment-results document.
-	Owner string `json:"-"`
-	Due   string `json:"-"`
+	// Remediation and risk, optional in the workbook. Emitted as props on the
+	// finding so the assessment-results document is the client's register:
+	// whoever opens it can see who owns the fix, by when, and how bad it is.
+	Owner      string `json:"-"`
+	Due        string `json:"-"`
+	Severity   string `json:"-"`
+	Likelihood string `json:"-"`
+	Impact     string `json:"-"`
 }
 
 // Document is the top-level OSCAL assessment-results envelope.
@@ -281,6 +285,11 @@ func Assemble(o Options) ([]byte, error) {
 			{"au:evidence", f.Evidence},
 			{"au:assessor-status", f.AssessorStatus},
 			{"au:assessor-finding", f.AssessorFinding},
+			{"au:owner", f.Owner},
+			{"au:due", f.Due},
+			{"au:severity", f.Severity},
+			{"au:likelihood", f.Likelihood},
+			{"au:impact", f.Impact},
 		} {
 			if p.value != "" {
 				props = append(props, oscal.Prop{Name: p.name, Value: p.value})

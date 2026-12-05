@@ -73,6 +73,13 @@ type Control struct {
 	Text      string   `json:"text,omitempty"`
 	Remarks   string   `json:"remarks,omitempty"`
 	Evidence  []string `json:"evidence,omitempty"`
+	// Risk and remediation, as recorded. Absent means the assessor recorded
+	// none, which the report states by omission rather than by guessing.
+	Severity   string `json:"severity,omitempty"`
+	Likelihood string `json:"likelihood,omitempty"`
+	Impact     string `json:"impact,omitempty"`
+	Owner      string `json:"owner,omitempty"`
+	Due        string `json:"due,omitempty"`
 }
 
 // Provenance records what the report was computed from.
@@ -213,11 +220,16 @@ func determinations(results []arResult, scope []string) map[string]Control {
 				continue
 			}
 			out[id] = Control{
-				ControlID: id,
-				Status:    f.Target.Status.State,
-				Text:      firstNonEmpty(oscal.PropValue(f.Props, "au:implementation"), f.Description),
-				Remarks:   f.Target.Status.Remarks,
-				Evidence:  propValues(f.Props, "au:evidence"),
+				ControlID:  id,
+				Status:     f.Target.Status.State,
+				Text:       firstNonEmpty(oscal.PropValue(f.Props, "au:implementation"), f.Description),
+				Remarks:    f.Target.Status.Remarks,
+				Evidence:   propValues(f.Props, "au:evidence"),
+				Severity:   oscal.PropValue(f.Props, "au:severity"),
+				Likelihood: oscal.PropValue(f.Props, "au:likelihood"),
+				Impact:     oscal.PropValue(f.Props, "au:impact"),
+				Owner:      oscal.PropValue(f.Props, "au:owner"),
+				Due:        oscal.PropValue(f.Props, "au:due"),
 			}
 		}
 	}

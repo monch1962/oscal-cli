@@ -3,6 +3,9 @@ package findingsxlsx
 import (
 	"archive/zip"
 	"bytes"
+	"github.com/xuri/excelize/v2"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -265,5 +268,46 @@ func TestExtractWithoutOwnerAndDueIsFine(t *testing.T) {
 	}
 	if rows[0].Owner != "" || rows[0].Due != "" {
 		t.Errorf("owner/due = %q/%q, want empty", rows[0].Owner, rows[0].Due)
+	}
+}
+
+// Remediation and risk columns are optional: a scaffold without them reads as
+// before, and a workbook that carries them records what it was given.
+func TestReadsRiskAndRemediationColumns(t *testing.T) {
+	f := excelize.NewFile()
+	sh := f.GetSheetName(0)
+	headers := []string{"control_id", "implementation", "evidence", "assessor_finding",
+		"owner", "due date", "likelihood", "impact", "severity"}
+	for i, h := range headers {
+		cell, _ := excelize.CoordinatesToCellName(i+1, 1)
+		f.SetCellValue(sh, cell, h)
+	}
+	row := []string{"ism-0009", "impl", "ev", "Not Satisfied",
+		"alice@example.com", "2026-01-31", "High", "Medium", "high"}
+	for i, v := range row {
+		cell, _ := excelize.CoordinatesToCellName(i+1, 2)
+		f.SetCellValue(sh, cell, v)
+	}
+	path := filepath.Join(t.TempDir(), "wb.xlsx")
+	if err := f.SaveAs(path); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Extract(data, "wb.xlsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("findings = %d", len(got))
+	}
+	g := got[0]
+	if g.Owner != "alice@example.com" || g.Due != "2026-01-31" {
+		t.Errorf("remediation = %q / %q", g.Owner, g.Due)
+	}
+	if g.Likelihood != "High" || g.Impact != "Medium" || g.Severity != "high" {
+		t.Errorf("risk = %q / %q / %q", g.Likelihood, g.Impact, g.Severity)
 	}
 }

@@ -50,7 +50,7 @@ No code change and no rebuild: the pack is data.
 | `{{.Report.Title}}` | report title |
 | `{{.Report.Client}}`, `{{.Report.System}}`, `{{.Report.Marking}}` | engagement identity |
 | `{{.Report.Summary.Scope}}` … | counts |
-| `{{range .Report.Exceptions}}` | exceptions the assessor recorded as not satisfied |
+| `{{range .Report.Exceptions}}` | exceptions the assessor recorded as not satisfied, with `Severity`, `Likelihood`, `Impact`, `Owner` and `Due` when the workbook carried them |
 | `{{range .Report.Appendix}}` | the whole scope |
 | `{{.Report.Provenance.Generator}}`, `{{.Brand.ID}}` | provenance |
 | `{{.Report.Notice}}` | the fixed disclaimer — keep it |

@@ -13,9 +13,9 @@
 
 ## Exceptions
 
-{{if .Report.Exceptions}}| Control | Finding | Evidence |
-|---|---|---|
-{{range .Report.Exceptions}}| {{.ControlID}} | {{md .Text}} | {{join .Evidence}} |
+{{if .Report.Exceptions}}| Control | Severity | Owner | Due | Finding | Evidence |
+|---|---|---|---|---|---|
+{{range .Report.Exceptions}}| {{.ControlID}} | {{.Severity}} | {{.Owner}} | {{.Due}} | {{md .Text}} | {{join .Evidence}} |
 {{end}}{{else}}No exceptions were recorded: every control in scope was assessed as satisfied.
 {{end}}
 ## Appendix
