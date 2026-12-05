@@ -16,6 +16,7 @@ import (
 	"flag"
 	"fmt"
 	"github.com/monch1962/oscal-cli/internal/report"
+	"github.com/monch1962/oscal-cli/internal/trend"
 	"io"
 	"net"
 	"net/http"
@@ -190,6 +191,7 @@ func serveMux() *http.ServeMux {
 	mux.HandleFunc("POST /ssp", handleSSP)
 	mux.HandleFunc("POST /findings", handleFindings)
 	mux.HandleFunc("POST /report", handleReport)
+	mux.HandleFunc("POST /trend", handleTrend)
 	mux.HandleFunc("POST /components", handleComponents)
 	mux.HandleFunc("POST /component-def", handleComponentDef)
 	mux.HandleFunc("POST /assess", handleAssess)
@@ -347,7 +349,7 @@ func handleIndex(w http.ResponseWriter, r *http.Request) {
 	for _, ep := range []string{
 		"/apply", "/diff", "/matrix", "/matrix/irap", "/map", "/ssp",
 		"/findings", "/components", "/component-def", "/assess", "/legacy",
-		"/validate", "/plan", "/rollup", "/stale", "/version", "/fetch", "/report",
+		"/validate", "/plan", "/rollup", "/stale", "/version", "/fetch", "/report", "/trend",
 	} {
 		fmt.Fprintln(w, "  "+ep)
 	}
@@ -1162,6 +1164,45 @@ func handleReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := json.Marshal(m)
+	if err != nil {
+		apiError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeResult(w, "json", out)
+}
+
+type trendReq struct {
+	Old    json.RawMessage `json:"old"`
+	New    json.RawMessage `json:"new"`
+	Format string          `json:"format"`
+}
+
+func handleTrend(w http.ResponseWriter, r *http.Request) {
+	var req trendReq
+	if err := decodeJSON(w, r, &req); err != nil {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("decode: %w", err))
+		return
+	}
+	format, ok := reqFormat(w, req.Format, "json", "text")
+	if !ok {
+		return
+	}
+	if len(req.Old) == 0 || len(req.New) == 0 {
+		apiError(w, http.StatusBadRequest, errors.New("need old and new: two assessment-results documents"))
+		return
+	}
+	res, err := trend.Compare(req.Old, req.New)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	if format == "text" {
+		var b strings.Builder
+		writeTrendText(&b, res)
+		writeResult(w, format, []byte(b.String()))
+		return
+	}
+	out, err := json.Marshal(res)
 	if err != nil {
 		apiError(w, http.StatusInternalServerError, err)
 		return

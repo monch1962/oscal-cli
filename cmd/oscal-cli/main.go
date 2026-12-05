@@ -41,6 +41,7 @@ import (
 	"flag"
 	"fmt"
 	"github.com/monch1962/oscal-cli/internal/digest"
+	"github.com/monch1962/oscal-cli/internal/trend"
 	"io"
 	"net/http"
 	"os"
@@ -116,6 +117,8 @@ func main() {
 		cmdPlan(os.Args[2:])
 	case "rollup":
 		cmdRollup(os.Args[2:])
+	case "trend":
+		cmdTrend(os.Args[2:])
 	case "report":
 		cmdReport(os.Args[2:])
 	case "publish":
@@ -186,6 +189,9 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
                       issue the assessment scope (an OSCAL assessment-plan) before the workbook goes out
    oscal-cli stale    --ssp FILE --latest VERSION [--format text|json]
                       report whether the plan's recorded baseline version is still current
+  oscal-cli trend    --old FILE --new FILE [--format text|json]
+                      compare two assessment-results snapshots: what closed, what
+                      reopened, what is new, and what left the scope
                       (exits 1 when the plan is behind, or records no version at all)
    oscal-cli validate --file FILE [--format text|json]
     oscal-cli assess   --component-def FILE [--format xlsx|json|text] [--out PATH]
@@ -1874,3 +1880,56 @@ func sspSystemID(data []byte) string {
 // cmdReport builds the report model. Rendering is a separate step on purpose:
 // the model is the thing that can be tested, diffed and guarded, and every
 // format is a view of it.
+
+// cmdTrend compares two snapshots. It answers the question a single document
+// cannot: what changed since last time.
+func cmdTrend(args []string) {
+	fs := flag.NewFlagSet("trend", flag.ExitOnError)
+	oldPath := fs.String("old", "", "earlier assessment-results document")
+	newPath := fs.String("new", "", "later assessment-results document")
+	format := fs.String("format", "text", "output format: text | json")
+	fs.Parse(args)
+
+	*format = formatAllowed("trend", *format, "text", "json")
+	require(*oldPath != "" && *newPath != "", fs)
+
+	oldData, err := resolveInput(*oldPath)
+	if err != nil {
+		fatal(fmt.Errorf("read old: %w", err))
+	}
+	newData, err := resolveInput(*newPath)
+	if err != nil {
+		fatal(fmt.Errorf("read new: %w", err))
+	}
+	r, err := trend.Compare(oldData, newData)
+	if err != nil {
+		fatal(err)
+	}
+	if *format == "json" {
+		out, err := json.MarshalIndent(r, "", "  ")
+		if err != nil {
+			fatal(err)
+		}
+		fmt.Println(string(out))
+		return
+	}
+	writeTrendText(os.Stdout, r)
+}
+
+func writeTrendText(w io.Writer, r trend.Result) {
+	fmt.Fprintf(w, "%-12s %-15s %-15s %-16s %-9s %s\n", "control", "was", "now", "change", "severity", "owner")
+	for _, row := range r.Rows {
+		fmt.Fprintf(w, "%-12s %-15s %-15s %-16s %-9s %s\n",
+			row.ControlID, dashIfEmpty(row.Was), dashIfEmpty(row.Now), row.Change, dashIfEmpty(row.Severity), row.Owner)
+	}
+	s := r.Summary
+	fmt.Fprintf(w, "\nclosed %d  reopened %d  still-open %d  still-satisfied %d  new %d  dropped %d\n",
+		s.Closed, s.Reopened, s.StillOpen, s.StillSatisfied, s.New, s.Dropped)
+}
+
+func dashIfEmpty(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}

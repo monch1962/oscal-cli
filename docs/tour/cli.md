@@ -117,6 +117,10 @@ matter and a sample of what comes out. This is the long form of the
 ./bin/oscal-cli report --ar meridian.assessment-results.json --format html \
   --brand report/brand/standard/brand.json --out meridian-report.html
 
+# What changed since last year's assessment
+./bin/oscal-cli trend --old meridian-2025.assessment-results.json \
+  --new meridian-2026.assessment-results.json
+
 # ...or the client document, through a brand pack (pandoc required)
 ./bin/oscal-cli report --ar meridian.assessment-results.json --client "Example Client" \
   --marking PROTECTED --format docx --brand report/brand/standard/brand.json \

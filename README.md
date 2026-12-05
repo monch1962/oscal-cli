@@ -75,6 +75,7 @@ as fresh. The long form, with every flag and a sample of each output, is
 | `rollup` | Several assessment-results documents side by side |
 | `report` | The report model a branded DOCX/PDF/wiki page is rendered from |
 | `stale` | Whether a baseline version still holds (exit 1 when it does not) |
+| `trend` | Two snapshots compared: closed, reopened, still-open, new, dropped |
 | `components` | A component register checked against IaC state |
 | `component-def` | A component definition as a catalogue or OSCAL view, per provider with `--dir` |
 | `legacy` | Normalise PDF/Word/Excel/Confluence extractions into the spine |
@@ -386,6 +387,29 @@ PDF is reproducible too, and by a measured route rather than luck: the browser
 stamps `/CreationDate` and `/ModDate` with the clock, those strings are a fixed
 length, so they are replaced in place — no offset moves, and two runs are
 byte-identical.
+
+## Trend (`trend`)
+
+One document says where a system stands. Two say whether the assessment was
+worth doing:
+
+```bash
+./bin/oscal-cli trend --old meridian-2025.assessment-results.json \
+  --new meridian-2026.assessment-results.json
+```
+
+```text
+control      was             now             change           severity  owner
+ism-0043     not-satisfied   satisfied       closed           high      alice
+ism-1405     not-satisfied   not-satisfied   still-open       high
+ism-0009     satisfied       not-satisfied   reopened         medium    bob
+```
+
+Six transitions, because they are six different conversations: **closed**
+(the fix held), **reopened** (it did not), **still-open** (nobody acted),
+**still-satisfied**, **new** (scope arrived), **dropped** (scope left — which may
+be good, or may be a system quietly going out of scope). `--format json` gives
+the same rows for a dashboard.
 
 ## Baseline staleness
 

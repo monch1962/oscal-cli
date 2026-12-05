@@ -1001,3 +1001,37 @@ func TestServeReportJSON(t *testing.T) {
 		t.Errorf("missing ar: status = %d, want 400", resp.StatusCode)
 	}
 }
+
+func TestServeTrendJSON(t *testing.T) {
+	ar := func(findings string) map[string]any {
+		return map[string]any{"assessment-results": map[string]any{
+			"uuid": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+			"metadata": map[string]any{"title": "AR", "last-modified": "1970-01-01T00:00:00Z",
+				"version": "1", "oscal-version": "1.2.3"},
+			"results": []any{map[string]any{
+				"uuid": "bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb", "title": "AR", "description": "x",
+				"reviewed-controls": map[string]any{"control-selections": []any{map[string]any{
+					"include-controls": []any{map[string]any{"control-id": "ism-1"}}}}},
+				"findings": json.RawMessage(findings),
+			}},
+		}}
+	}
+	f := `[{"uuid":"cccccccc-3333-4333-8333-cccccccccccc","title":"ism-1","description":"x","target":{"type":"objective-id","target-id":"ism-1","status":{"state":"not-satisfied"}}}]`
+	g := `[{"uuid":"cccccccc-3333-4333-8333-cccccccccccc","title":"ism-1","description":"x","target":{"type":"objective-id","target-id":"ism-1","status":{"state":"satisfied"}}}]`
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/trend", map[string]any{"old": ar(f), "new": ar(g)})
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, body: %s", resp.StatusCode, body)
+	}
+	var r struct {
+		Summary struct {
+			Closed int `json:"closed"`
+		} `json:"summary"`
+	}
+	if err := json.Unmarshal(body, &r); err != nil {
+		t.Fatalf("not JSON: %v: %s", err, body)
+	}
+	if r.Summary.Closed != 1 {
+		t.Errorf("closed = %d, want 1", r.Summary.Closed)
+	}
+}

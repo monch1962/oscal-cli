@@ -2131,3 +2131,57 @@ func copyFile(t *testing.T, from, to string) {
 		t.Fatal(err)
 	}
 }
+
+// Two snapshots of one system: the CLI must say what closed, not just how many
+// findings each document holds.
+func TestTrendComparesTwoSnapshots(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, body string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	ar := func(findings string, scope string) string {
+		return `{"assessment-results":{"uuid":"aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+"metadata":{"title":"AR","last-modified":"1970-01-01T00:00:00Z","version":"1","oscal-version":"1.2.3"},
+"results":[{"uuid":"bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb","title":"AR","description":"x",
+"reviewed-controls":{"control-selections":[{"include-controls":[` + scope + `]}]},
+"findings":[` + findings + `]}]}}`
+	}
+	f := func(id, state string) string {
+		return `{"uuid":"cccccccc-3333-4333-8333-cccccccccccc","title":"` + id + `","description":"x","target":{"type":"objective-id","target-id":"` + id + `","status":{"state":"` + state + `"}}}`
+	}
+	oldPath := write("old.json", ar(f("ism-1", "not-satisfied")+","+f("ism-2", "satisfied"),
+		`{"control-id":"ism-1"},{"control-id":"ism-2"}`))
+	newPath := write("new.json", ar(f("ism-1", "satisfied")+","+f("ism-2", "satisfied"),
+		`{"control-id":"ism-1"},{"control-id":"ism-2"}`))
+
+	so, se, code := run(t, []string{"trend", "--old", oldPath, "--new", newPath}, "")
+	if code != 0 {
+		t.Fatalf("trend exit = %d: %s", code, se)
+	}
+	for _, want := range []string{"closed 1", "reopened 0", "ism-1", "closed"} {
+		if !strings.Contains(so, want) {
+			t.Errorf("text output missing %q:\n%s", want, so)
+		}
+	}
+
+	so, se, code = run(t, []string{"trend", "--old", oldPath, "--new", newPath, "--format", "json"}, "")
+	if code != 0 {
+		t.Fatalf("json exit = %d: %s", code, se)
+	}
+	var r struct {
+		Summary struct {
+			Closed int `json:"closed"`
+		} `json:"summary"`
+		Rows []struct{ ControlID, Change string } `json:"rows"`
+	}
+	if err := json.Unmarshal([]byte(so), &r); err != nil {
+		t.Fatalf("not JSON: %v", err)
+	}
+	if r.Summary.Closed != 1 || len(r.Rows) != 2 {
+		t.Errorf("result = %+v", r)
+	}
+}
