@@ -1,0 +1,152 @@
+[
+  {
+    "id": "ism-1637",
+    "title": "An outsourced cloud service register is developed, implemented and maintained",
+    "props": [
+      {"name": "au:classification", "value": "PROTECTED"},
+      {"name": "au:regulator", "value": "asd, apra"}
+    ]
+  },
+  {
+    "id": "ism-1570",
+    "title": "Outsourced cloud service providers undergo an IRAP assessment at least every 24 months",
+    "props": [
+      {"name": "au:classification", "value": "PROTECTED"},
+      {"name": "au:essential-eight", "value": "ML2"},
+      {"name": "au:sector", "value": "finance"},
+      {"name": "au:regulator", "value": "asd, apra"},
+      {"name": "apra:notification-hours", "value": "72"}
+    ]
+  },
+  {
+    "id": "ism-2112",
+    "title": "Disable direct external data access for AI applications handling classified data",
+    "props": [
+      {"name": "au:classification", "value": "PROTECTED"},
+      {"name": "au:sector", "value": "finance"},
+      {"name": "au:regulator", "value": "asd"}
+    ]
+  },
+  {
+    "id": "ism-2001",
+    "title": "Personal information is protected from misuse, interference, loss and unauthorised access",
+    "props": [
+      {"name": "au:classification", "value": "PROTECTED"},
+      {"name": "au:privacy", "value": "app11"},
+      {"name": "au:regulator", "value": "oaic"}
+    ]
+  },
+  {
+    "id": "ism-2002",
+    "title": "Cross-border disclosure and automated decision-making are disclosed and governed",
+    "props": [
+      {"name": "au:privacy", "value": "app8, app1-adm"}
+    ]
+  },
+  {
+    "id": "ism-2100",
+    "title": "Cyber security roles and responsibilities are assigned under the state policy",
+    "props": [
+      {"name": "au:jurisdiction", "value": "nsw, vic"}
+    ]
+  },
+  {
+    "id": "ism-2101",
+    "title": "Information security management system is certified or assessed by the jurisdiction",
+    "props": [
+      {"name": "au:jurisdiction", "value": "qld, sa, wa"}
+    ]
+  },
+  {
+    "id": "ism-2102",
+    "title": "Agency cyber security maturity is reported against the territory policy",
+    "props": [
+      {"name": "au:jurisdiction", "value": "tas, act, nt"}
+    ]
+  },
+  {
+    "id": "ism-2200",
+    "title": "Security governance arrangements are documented for Defence industry entities",
+    "props": [
+      {"name": "au:classification", "value": "PROTECTED"},
+      {"name": "au:regulator", "value": "defence"}
+    ]
+  },
+  {
+    "id": "ism-2201",
+    "title": "Hosting arrangements are certified under the Hosting Certification Framework",
+    "props": [
+      {"name": "au:hosting", "value": "certified"}
+    ]
+  },
+  {
+    "id": "ism-2202",
+    "title": "Physical and information security obligations for the My Health Record system are met",
+    "props": [
+      {"name": "au:health-record", "value": "mhr-s75"}
+    ]
+  },
+  {
+    "id": "ism-2203",
+    "title": "Identity proofing and biometric handling meet the accreditation rules",
+    "props": [
+      {"name": "au:digital-id", "value": "accreditation"}
+    ]
+  },
+  {
+    "id": "ism-2204",
+    "title": "AI systems are governed against the national AI adoption practices",
+    "props": [
+      {"name": "au:ai-practice", "value": "naic-guidance"}
+    ]
+  },
+  {
+    "id": "ism-2205",
+    "title": "Higher education providers monitor and report cyber security risk",
+    "props": [
+      {"name": "au:sector", "value": "education"}
+    ]
+  },
+  {
+    "id": "ism-2206",
+    "title": "Incident response plans and cyber exercises are conducted for systems of national significance",
+    "props": [
+      {"name": "au:sons", "value": "enhanced-cyber-security-obligations"}
+    ]
+  },
+  {
+    "id": "ism-2207",
+    "title": "Energy sector operational technology is hardened and monitored",
+    "props": [
+      {"name": "au:sector", "value": "energy"}
+    ]
+  },
+  {
+    "id": "ism-2208",
+    "title": "Ransomware payments are reported within the statutory period",
+    "props": [
+      {"name": "au:incident-reporting", "value": "ransomware-payment=72"}
+    ]
+  },
+  {
+    "id": "ism-2209",
+    "title": "Connectable products meet the smart device security standards",
+    "props": [
+      {"name": "au:device-standard", "value": "smart-device-2026"}
+    ]
+  },
+  {
+    "id": "ism-2210",
+    "title": "Critical operations are identified and tolerances are set",
+    "props": [
+      {"name": "au:critical-operation", "value": "core-banking"}
+    ]
+  },
+  {
+    "id": "ism-2211",
+    "title": "A control in scope of government data handling but no other framework",
+    "props": [
+      {"name": "au:classification", "value": "OFFICIAL:Sensitive"}
+    ]
+  }
+]
