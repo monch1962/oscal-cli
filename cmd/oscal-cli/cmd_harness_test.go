@@ -1933,3 +1933,43 @@ func TestReportBuildsAModelFromAssessmentResults(t *testing.T) {
 		t.Errorf("report --format text exit = %d", code)
 	}
 }
+
+// The client document is rendered through a pack from the repo; when pandoc is
+// absent the verb says so rather than producing a broken file.
+func TestReportRendersDOCXThroughABrandPack(t *testing.T) {
+	so, _, code := run(t, []string{"report", "--doctor"}, "")
+	if code != 0 || !strings.Contains(so, "docx:") {
+		t.Fatalf("doctor exit = %d: %s", code, so)
+	}
+	if strings.Contains(so, "not found") {
+		t.Skip("pandoc is not installed on this machine")
+	}
+	out := filepath.Join(t.TempDir(), "report.docx")
+	_, se, code := run(t, []string{
+		"report", "--ar", fixture("demo/docs/meridian.assessment-results.oscal.json"),
+		"--client", "Example Client", "--format", "docx",
+		"--brand", fixture("report/brand/standard/brand.json"), "--out", out,
+	}, "")
+	if code != 0 {
+		t.Fatalf("report --format docx exit = %d: %s", code, se)
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data) < 2000 || string(data[:2]) != "PK" {
+		t.Fatalf("output is not a docx package (%d bytes)", len(data))
+	}
+	if !strings.Contains(se, "template standard") {
+		t.Errorf("stderr does not name the template: %s", se)
+	}
+}
+
+func TestReportDOCXNeedsABrandPackAndAnOutput(t *testing.T) {
+	if _, _, code := run(t, []string{
+		"report", "--ar", fixture("demo/docs/meridian.assessment-results.oscal.json"),
+		"--format", "docx",
+	}, ""); code != 2 {
+		t.Errorf("exit = %d, want 2 (usage) when --brand/--out are missing", code)
+	}
+}

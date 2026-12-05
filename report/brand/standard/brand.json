@@ -1,0 +1,7 @@
+{
+  "id": "standard",
+  "reference-doc": "reference.docx",
+  "layout": "layout.md.tmpl",
+  "footer": "oscal-cli standard report template",
+  "logo": ""
+}

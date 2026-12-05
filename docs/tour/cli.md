@@ -113,6 +113,12 @@ matter and a sample of what comes out. This is the long form of the
   --marking PROTECTED --format json
 ./bin/oscal-cli report --ar meridian.assessment-results.json --format text
 
+# ...or the client document, through a brand pack (pandoc required)
+./bin/oscal-cli report --ar meridian.assessment-results.json --client "Example Client" \
+  --marking PROTECTED --format docx --brand report/brand/standard/brand.json \
+  --out meridian-report.docx
+./bin/oscal-cli report --doctor
+
 ```
 
 ## Machine-readable output

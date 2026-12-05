@@ -81,6 +81,7 @@ type Control struct {
 // Provenance records what the report was computed from.
 type Provenance struct {
 	Generator string    `json:"generator"`
+	Renderer  string    `json:"renderer,omitempty"`
 	Inputs    []Input   `json:"inputs"`
 	Template  *Template `json:"template,omitempty"`
 }

@@ -41,6 +41,7 @@ import (
 	"flag"
 	"fmt"
 	"github.com/monch1962/oscal-cli/internal/digest"
+	"github.com/monch1962/oscal-cli/internal/docx"
 	"github.com/monch1962/oscal-cli/internal/report"
 	"io"
 	"net/http"
@@ -166,9 +167,12 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
     oscal-cli rollup   --ar FILE [--ar FILE ...] [--format text|csv|json]
                       one row per system: scope, satisfied, not-satisfied, undetermined
   oscal-cli report   --ar FILE [--poam FILE] [--client NAME] [--marking M]
-                      [--title T] [--template ID] [--format json|text]
+                      [--title T] [--format json|text|docx] [--brand PACK] [--out FILE]
+                      [--doctor]
                       build the report model (exceptions, summary, appendix) that
-                      every rendered format is a view of; templates supply branding
+                      every rendered format is a view of. --format docx renders it
+                      through a brand pack in report/brand/<pack>/ (pandoc required);
+                      --doctor says whether this machine can render
    oscal-cli plan     --controls FILE | --catalog FILE --system NAME --ssp HREF
                       [--title T] [--version V] [--last-modified TS] [--format json|text]
                       issue the assessment scope (an OSCAL assessment-plan) before the workbook goes out
@@ -1907,12 +1911,21 @@ func cmdReport(args []string) {
 	client := fs.String("client", "", "client name for the cover page")
 	marking := fs.String("marking", "", "classification marking, e.g. PROTECTED")
 	title := fs.String("title", "", "report title (default: Security assessment — <system>)")
-	tpl := fs.String("template", "", "layout template id, recorded in provenance")
-	format := fs.String("format", "json", "output format: json | text")
+	brandPath := fs.String("brand", "", "path to a brand pack (report/brand/<pack>/brand.json) for --format docx")
+	outPath := fs.String("out", "", "write the rendered document here (required for --format docx)")
+	doctor := fs.Bool("doctor", false, "report which renderers this machine can use")
+	format := fs.String("format", "json", "output format: json | text | docx")
 	fs.Parse(args)
 
-	*format = formatAllowed("report", *format, "json", "text")
+	if *doctor {
+		fmt.Println(docx.Doctor())
+		return
+	}
+	*format = formatAllowed("report", *format, "json", "text", "docx")
 	require(*arPath != "", fs)
+	if *format == "docx" {
+		require(*brandPath != "" && *outPath != "", fs)
+	}
 
 	arData, err := resolveInput(*arPath)
 	if err != nil {
@@ -1934,12 +1947,28 @@ func cmdReport(args []string) {
 		Client:   *client,
 		Marking:  *marking,
 		Title:    *title,
-		Template: *tpl,
 	})
 	if err != nil {
 		fatal(err)
 	}
 
+	if *format == "docx" {
+		b, err := docx.LoadBrand(*brandPath)
+		if err != nil {
+			fatal(err)
+		}
+		m.Report.Provenance.Renderer = docx.Engine()
+		m.Report.Provenance.Template = &report.Template{ID: b.ID, SHA256: refDigest(b.ReferenceDoc)}
+		data, err := docx.Render(m, b)
+		if err != nil {
+			fatal(err)
+		}
+		if err := os.WriteFile(*outPath, data, 0o600); err != nil {
+			fatal(fmt.Errorf("write %s: %w", *outPath, err))
+		}
+		fmt.Fprintf(os.Stderr, "wrote %s (%d bytes, template %s, %s)\n", *outPath, len(data), b.ID, m.Report.Provenance.Renderer)
+		return
+	}
 	if *format == "json" {
 		out, err := json.MarshalIndent(m, "", "  ")
 		if err != nil {
@@ -1981,4 +2010,14 @@ func firstNonEmptyText(vals ...string) string {
 		}
 	}
 	return "(no note recorded)"
+}
+
+// refDigest names the template by the bytes that produced the document. An
+// unreadable template is left unnamed rather than guessed at.
+func refDigest(path string) string {
+	sum, err := digest.File(path)
+	if err != nil {
+		return ""
+	}
+	return sum
 }

@@ -325,9 +325,23 @@ Undetermined is counted, never listed as a failure: nobody said it failed. The
 model carries the assessment-results' own vocabulary and a fixed notice — it
 does not assert compliance, because a rendered sentence is still the tool
 speaking. Every output format is a view of this model, so the summary, the
-appendix and the wiki page cannot disagree. Templates (brand pack for identity,
-Word template for layout) are the next slice; the design is
-[docs/plans/2026-12-05-report.md](docs/plans/2026-12-05-report.md).
+appendix and the wiki page cannot disagree.
+
+`--format docx` renders it through a **brand pack** — three files in
+[report/brand/](report/brand/README.md), not compiled into the binary:
+
+```bash
+./bin/oscal-cli report --ar meridian.assessment-results.json \
+  --client "Example Client Pty Ltd" --marking PROTECTED --format docx \
+  --brand report/brand/standard/brand.json --out meridian-report.docx
+```
+
+The pack's `reference.docx` supplies Word styles, fonts, colours and
+header/footer; its `layout.md.tmpl` supplies structure. A client pack is a copy
+of the directory with its own branding — a commit, not a build. Rendering uses
+**pandoc** (a runtime dependency, never vendored); `report --doctor` says whether
+the machine can render, and the output is byte-identical across runs because the
+renderer sets `SOURCE_DATE_EPOCH`.
 
 ## Baseline staleness
 

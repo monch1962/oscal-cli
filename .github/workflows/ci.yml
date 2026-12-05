@@ -20,6 +20,12 @@ jobs:
           go-version: "1.26"
           cache: true
 
+      # The report renderer shells out to pandoc; without it installed, the
+      # determinism gate for DOCX would silently skip in CI and only ever run on
+      # a developer's laptop.
+      - name: Install pandoc (report renderer)
+        run: sudo apt-get update && SUDO_ASKPASS="$__hermes_sudo_dir/a" sudo "${__hermes_sudo_o[@]}" apt-get install -y --no-install-recommends pandoc
+
       - name: Build
         run: go build ./...
 
