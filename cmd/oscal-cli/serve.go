@@ -25,12 +25,15 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/monch1962/oscal-cli/internal/ap"
 	"github.com/monch1962/oscal-cli/internal/componentdef"
 	"github.com/monch1962/oscal-cli/internal/components"
+	"github.com/monch1962/oscal-cli/internal/confluence"
 	"github.com/monch1962/oscal-cli/internal/diff"
+	"github.com/monch1962/oscal-cli/internal/digest"
 	"github.com/monch1962/oscal-cli/internal/docx"
 	"github.com/monch1962/oscal-cli/internal/ingest"
 	"github.com/monch1962/oscal-cli/internal/legacy"
@@ -197,6 +200,7 @@ func serveMux() *http.ServeMux {
 	mux.HandleFunc("POST /ssp", handleSSP)
 	mux.HandleFunc("POST /findings", handleFindings)
 	mux.HandleFunc("POST /report", handleReport)
+	mux.HandleFunc("POST /publish", handlePublish)
 	mux.HandleFunc("POST /trend", handleTrend)
 	mux.HandleFunc("POST /remediate", handleRemediate)
 	mux.HandleFunc("POST /components", handleComponents)
@@ -1170,10 +1174,10 @@ func handleFetch(w http.ResponseWriter, r *http.Request) {
 	writeResult(w, "json", data)
 }
 
-// reportReq is the report model's inputs. There is deliberately no /publish:
-// publishing writes to a system the firm does not own, with a credential, so it
-// stays an act somebody performs at a laptop rather than a route a token can
-// reach.
+// reportReq is the report model's inputs. The rendered forms (md/html/docx/pdf)
+// need a brand pack. Publish lives on /publish (a separate gated route), not on
+// /report, so building a report and sending it to a system the firm does not
+// own are never the same click.
 type reportReq struct {
 	AR      json.RawMessage `json:"ar"`
 	Client  string          `json:"client"`
@@ -1592,4 +1596,174 @@ func handleProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeResult(w, format, data)
+}
+
+// publishReq is /publish's body. The API token is deliberately NOT a field:
+// it comes from the CONFLUENCE_TOKEN environment variable on the server, so a
+// credential never passes through a browser body, history or autocomplete.
+type publishReq struct {
+	AR     json.RawMessage `json:"ar"`
+	Brand  string          `json:"brand"`
+	Space  string          `json:"space"`
+	Base   string          `json:"base"`
+	Email  string          `json:"email"` // optional; CONFLUENCE_EMAIL env is preferred
+	Title  string          `json:"title"`
+	State  string          `json:"state"` // publish record path; default: cache dir
+	DryRun bool            `json:"dry_run"`
+	Format string          `json:"format"`
+}
+
+// publishArmed holds the content-shas a dry-run has shown the operator, so a
+// confirm cannot claim "I saw the plan" for content it never saw. This is the
+// HTTP-gate analogue of the CLI's --dry-run: stateless HTTP cannot prove a
+// prior step, but an in-memory arming record makes the confirm require an
+// explicit dry-run of the exact content first, while the serve process lives.
+var publishArmed = struct {
+	sync.Mutex
+	content map[string]bool
+}{content: make(map[string]bool)}
+
+// handlePublish is the gated publish. A dry_run builds the page body and arms
+// its content sha (no token, nothing written). A confirm requires (a) a prior
+// dry-run of that exact content (the arming gate) and (b) a server-side
+// CONFLUENCE_TOKEN; both are enforced before any network call.
+func handlePublish(w http.ResponseWriter, r *http.Request) {
+	var req publishReq
+	if err := decodeJSON(w, r, &req); err != nil {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("decode: %w", err))
+		return
+	}
+	format, ok := reqFormat(w, req.Format, "json")
+	if !ok {
+		return
+	}
+	if len(req.AR) == 0 {
+		apiError(w, http.StatusBadRequest, errors.New("need ar: the assessment-results document"))
+		return
+	}
+	if req.Space == "" || req.Base == "" {
+		apiError(w, http.StatusBadRequest, errors.New("need space and base (Confluence space key and base URL)"))
+		return
+	}
+	m, err := report.Build(report.Options{AR: req.AR, ARName: "api"})
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	path, err := findBrandPack(req.Brand)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	b, err := docx.LoadBrand(path)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	body, err := docx.Fragment(m, b)
+	if err != nil {
+		apiError(w, http.StatusInternalServerError, err)
+		return
+	}
+	title := req.Title
+	if title == "" {
+		title = m.Report.Title
+	}
+	sum := digest.Bytes(body)
+	plan := map[string]any{
+		"would_publish":    title,
+		"space":            req.Space,
+		"base":             strings.TrimRight(req.Base, "/"),
+		"body_bytes":       len(body),
+		"content_sha256":   sum,
+		"confirm_required": "a prior dry-run of this exact content, plus CONFLUENCE_TOKEN set in the server's environment",
+	}
+
+	if req.DryRun {
+		// Armed now: only this exact content can be confirmed later.
+		publishArmed.Lock()
+		publishArmed.content[sum] = true
+		publishArmed.Unlock()
+		out, err := json.MarshalIndent(plan, "", "  ")
+		if err != nil {
+			apiError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeResult(w, format, out)
+		return
+	}
+
+	// Confirm. Two gates, both before any network call.
+	publishArmed.Lock()
+	armed := publishArmed.content[sum]
+	publishArmed.Unlock()
+	if !armed {
+		apiError(w, http.StatusForbidden, errors.New("content was not dry-run first: run a dry_run of this exact content before confirming"))
+		return
+	}
+	token := os.Getenv("CONFLUENCE_TOKEN")
+	if token == "" {
+		apiError(w, http.StatusForbidden, errors.New("no CONFLUENCE_TOKEN in the serve environment: the publish credential comes from the server env, never the request body"))
+		return
+	}
+	email := req.Email
+	if email == "" {
+		email = os.Getenv("CONFLUENCE_EMAIL")
+	}
+	if email == "" {
+		apiError(w, http.StatusForbidden, errors.New("no account email: pass email in the body or set CONFLUENCE_EMAIL in the serve environment"))
+		return
+	}
+
+	state := req.State
+	if state == "" {
+		state, err = serveCacheDir()
+		if err != nil {
+			apiError(w, http.StatusInternalServerError, err)
+			return
+		}
+		state = filepath.Join(state, "publish", sanitizeID(title)+".json")
+		if err := os.MkdirAll(filepath.Dir(state), 0o700); err != nil {
+			apiError(w, http.StatusInternalServerError, err)
+			return
+		}
+	}
+	outcome, err := confluence.Publish(confluence.Client{Base: req.Base, Email: email, Token: token}, confluence.Request{
+		Space: req.Space, Title: title, Body: string(body), State: state,
+	})
+	if err != nil {
+		apiError(w, http.StatusBadGateway, err)
+		return
+	}
+	// The confirm consumed the arming record: the next publish needs a fresh
+	// dry-run, which after any content change is the safe behaviour anyway.
+	publishArmed.Lock()
+	delete(publishArmed.content, sum)
+	publishArmed.Unlock()
+	out, err := json.MarshalIndent(map[string]any{
+		"action": outcome.Action, "page_id": outcome.PageID, "url": outcome.URL,
+	}, "", "  ")
+	if err != nil {
+		apiError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeResult(w, format, out)
+}
+
+// sanitizeID makes a title safe to use as a filename component for the
+// publish-record cache path.
+func sanitizeID(s string) string {
+	var b strings.Builder
+	for _, c := range s {
+		if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' {
+			b.WriteRune(c)
+		} else {
+			b.WriteRune('_')
+		}
+	}
+	out := strings.Trim(b.String(), "_")
+	if out == "" || out == "." || out == ".." {
+		return "untitled"
+	}
+	return out
 }

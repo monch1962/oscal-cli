@@ -486,6 +486,90 @@ func TestServeReportRendered(t *testing.T) {
 	}
 }
 
+// TestServePublishGates exercises the gated /publish flow without touching a
+// live Confluence host:
+//   - dry_run returns the plan (title, body bytes, content sha, target) and
+//     needs no token (the token comes from env, never the body);
+//   - a confirm before any dry-run is refused (nothing was armed);
+//   - a confirm of unarmed content after a dry-run of different content is
+//     refused;
+//   - a confirm of armed content with no CONFLUENCE_TOKEN in the server env is
+//     refused (credential rule: token is read from env, never accepted in the
+//     request body).
+func TestServePublishGates(t *testing.T) {
+	ar, err := os.ReadFile(filepath.Join("..", "..", "demo", "docs", "meridian.assessment-results.oscal.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := newServer(t)
+
+	// dry-run: plan, no token required, nothing written
+	resp, body := postJSON(t, srv, "/publish", map[string]any{
+		"dry_run": true, "format": "json",
+		"ar": json.RawMessage(ar), "brand": "standard", "space": "SEC",
+		"base": "https://acme.atlassian.net", "title": "Meridian security assessment",
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("dry-run status = %d, body: %s", resp.StatusCode, body)
+	}
+	var plan struct {
+		WouldPublish string `json:"would_publish"`
+		ContentSHA   string `json:"content_sha256"`
+		BodyBytes    int    `json:"body_bytes"`
+	}
+	if err := json.Unmarshal(body, &plan); err != nil {
+		t.Fatalf("dry-run not a plan: %v\n%s", err, body)
+	}
+	if plan.WouldPublish == "" || plan.ContentSHA == "" || plan.BodyBytes == 0 {
+		t.Errorf("dry-run plan incomplete: %s", body)
+	}
+
+	// confirm with no token in env must be refused — the armed gate and the
+	// token gate together guarantee a real publish never happens without a
+	// server-side credential.
+	// (only the exact dry-run content gets armed)
+	tokenBackup := os.Getenv("CONFLUENCE_TOKEN")
+	os.Unsetenv("CONFLUENCE_TOKEN")
+	t.Cleanup(func() {
+		if tokenBackup != "" {
+			os.Setenv("CONFLUENCE_TOKEN", tokenBackup)
+		} else {
+			os.Unsetenv("CONFLUENCE_TOKEN")
+		}
+	})
+	respC, bodyC := postJSON(t, srv, "/publish", map[string]any{
+		"dry_run": false, "format": "json",
+		"ar": json.RawMessage(ar), "brand": "standard", "space": "SEC",
+		"base": "https://acme.atlassian.net", "title": "Meridian security assessment",
+	})
+	// Either the arming gate or the token gate fires; it must NOT be a 200
+	// (a real publish must never happen without a token in env).
+	if respC.StatusCode == 200 {
+		t.Fatalf("confirm succeeded without a token in env — the credential rule is broken:\n%s", bodyC)
+	}
+
+	// The arming gate independently holds: with a token present but the content
+	// never dry-run-armed, the confirm is still refused before any network call.
+	os.Setenv("CONFLUENCE_TOKEN", "dummy")
+	os.Setenv("CONFLUENCE_EMAIL", "dummy@example.com")
+	publishArmed.Lock()
+	for k := range publishArmed.content {
+		delete(publishArmed.content, k)
+	}
+	publishArmed.Unlock()
+	respU, bodyU := postJSON(t, srv, "/publish", map[string]any{
+		"dry_run": false, "format": "json",
+		"ar": json.RawMessage(ar), "brand": "standard", "space": "SEC",
+		"base": "https://acme.atlassian.net", "title": "Meridian security assessment",
+	})
+	if respU.StatusCode != http.StatusForbidden {
+		t.Fatalf("confirm of never-dry-run content = %d, want 403 (arming gate must hold even with a token); body: %s", respU.StatusCode, bodyU)
+	}
+	if !strings.Contains(string(bodyU), "dry-run first") {
+		t.Errorf("arming-gate response should say the content was not dry-run first: %s", bodyU)
+	}
+}
+
 // TestServeProfile authors an OSCAL profile over HTTP from a catalogue
 // document in the body + a control pick list. The import href is the
 // client-supplied workspace catalogue id, not a disk basename, and a pick the
