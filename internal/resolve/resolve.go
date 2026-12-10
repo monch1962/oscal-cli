@@ -7,7 +7,10 @@
 package resolve
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 
 	"github.com/monch1962/oscal-cli/internal/oscal"
 )
@@ -46,6 +49,69 @@ type Select struct {
 
 // Loader resolves an import href to a flat control list (the catalogue).
 type Loader func(href string) ([]oscal.Control, error)
+
+// FileLoader returns a Loader that reads catalogue hrefs relative to the
+// profile's directory (the base = dir of the profile path), flattening nested
+// groups into a flat control list. It accepts the flat `controls` array and
+// the nested-groups shape the regulators ship.
+func FileLoader(profilePath string) Loader {
+	base := filepath.Dir(profilePath)
+	return func(href string) ([]oscal.Control, error) {
+		path := href
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(base, filepath.FromSlash(href))
+		}
+		return readCatalogControls(path)
+	}
+}
+
+// readCatalogControls loads a catalogue document and flattens its controls.
+func readCatalogControls(path string) ([]oscal.Control, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, &MissingImportError{Href: path}
+	}
+	var doc document
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return nil, fmt.Errorf("parse catalogue %q: %w", path, err)
+	}
+	if doc.Catalog == nil {
+		return nil, fmt.Errorf("catalogue %q has no catalog root", path)
+	}
+	return doc.Catalog.ControlList(), nil
+}
+
+// document is the on-disk OSCAL catalogue shape (root key check first).
+type document struct {
+	Catalog *catalogDoc `json:"catalog"`
+}
+
+type catalogDoc struct {
+	Controls []oscal.Control `json:"controls"`
+	Groups   []group         `json:"groups"`
+}
+
+type group struct {
+	Controls []oscal.Control `json:"controls"`
+	Groups   []group         `json:"groups"`
+}
+
+// ControlList returns flat controls plus controls reachable through nested
+// groups, in document order (flat first, then depth-first groups).
+func (c *catalogDoc) ControlList() []oscal.Control {
+	out := append([]oscal.Control(nil), c.Controls...)
+	out = append(out, c.flatten(c.Groups)...)
+	return out
+}
+
+func (c *catalogDoc) flatten(groups []group) []oscal.Control {
+	var out []oscal.Control
+	for _, g := range groups {
+		out = append(out, g.Controls...)
+		out = append(out, c.flatten(g.Groups)...)
+	}
+	return out
+}
 
 // MissingImportError is returned when an import href cannot be resolved.
 type MissingImportError struct {
