@@ -55,10 +55,12 @@ type Modify struct {
 	Alters        []Alter        `json:"alters,omitempty"`
 }
 
-// SetParameter sets a parameter's value at resolution (Cycle C).
+// SetParameter sets a parameter's value at resolution. The value field is
+// "values" (an ARRAY) per the pinned NIST profile schema — never "value" — so
+// a conformant profile's set-parameter unmarshals correctly.
 type SetParameter struct {
 	ParamID string   `json:"param-id"`
-	Values  []string `json:"value,omitempty"`
+	Values  []string `json:"values,omitempty"`
 }
 
 // Alter mutates one selected control (Cycle B).

@@ -31,7 +31,7 @@ func TestResolveFullEngineThroughCLI(t *testing.T) {
 
 	wf("sub.profile.json", `{"profile":{"uuid":"s","metadata":{"title":"sub","version":"1"},
 		"imports":[{"href":"cat.json","include-controls":[{"with-ids":["ac-1","ac-3"]}]}],
-		"modify":{"set-parameters":[{"param-id":"p1","value":["Y"]}],
+		"modify":{"set-parameters":[{"param-id":"p1","values":["Y"]}],
 		           "alters":[{"control-id":"ac-3","adds":[{"title":"respond (team)"}]}]}}}`)
 
 	wf("top.profile.json", `{"profile":{"uuid":"t","metadata":{"title":"top","version":"1"},"imports":[{"href":"sub.profile.json","include-controls":[{"with-child-controls":"no","with-ids":["ac-1"]},{"with-ids":["ac-3"]}]}],"merge":{"custom":{"groups":[{"title":"Plans","with-ids":["ac-1"]},{"title":"Responses","with-ids":["ac-3"]}]}}}}`)

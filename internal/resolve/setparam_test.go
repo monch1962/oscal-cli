@@ -9,7 +9,7 @@ import (
 
 // A parameter in a control is modelled as a part with name=="param",
 // id==param-id, prose==the set value. set-parameters replaces the prose at
-// resolution with the configured value.
+// resolution with the configured value. The schema field is "values" (array).
 func paramPart(id, val string) oscal.Part {
 	return oscal.Part{ID: id, Name: "param", Prose: val}
 }
