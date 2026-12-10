@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/monch1962/oscal-cli/internal/oscal"
 )
@@ -73,11 +74,13 @@ type Addition struct {
 	Params   []Parameter  `json:"params,omitempty"`
 }
 
-// Removal takes items out of a control by id/class/name (Cycle B).
+// Removal takes items out of a control, matching by the item's assigned name
+// (by-name), class (by-class), or id (by-id) — the NIST remove aspects. An
+// item matches when the aspect(s) present all match it.
 type Removal struct {
-	ByNameID   string `json:"by-id,omitempty"`
-	ByClass    string `json:"by-class,omitempty"`
-	ByItemName string `json:"by-item-name,omitempty"`
+	ByName  string `json:"by-name,omitempty"`
+	ByClass string `json:"by-class,omitempty"`
+	ByID    string `json:"by-id,omitempty"`
 }
 
 // Parameter is the OSCAL parameter shape used in adds/props (Cycle C).
@@ -232,7 +235,11 @@ func Resolve(p Profile, load Loader) ([]oscal.Control, error) {
 	out := applyMerge(p.Profile.Merge, imported)
 
 	if m := p.Profile.Modify; m != nil {
-		out = applyAltars(m.Alters, out)
+		var err error
+		out, err = applyAltars(m.Alters, out)
+		if err != nil {
+			return nil, err
+		}
 		out = applySetParameters(m.SetParameters, out)
 	}
 	return out, nil
@@ -351,13 +358,96 @@ func selected(imp Import, controls []oscal.Control) ([]oscal.Control, error) {
 }
 
 // applyAltars applies each alter's adds/removes to its targeted control.
-// Full NIST alter semantics live here once the alter cycles land; cycles A
-// only establishes that the pipeline calls it (no-op with no alters).
-func applyAltars(altars []Alter, controls []oscal.Control) []oscal.Control {
+// Adds insert props/params/parts and can change the title; removes drop items
+// matched by their assigned name, class, or id. Strict: an alter whose
+// control-id no selected control matches is an error (anti-dangling
+// reference), so a profile can never silently tailor a control it did not
+// pull into scope.
+func applyAltars(altars []Alter, controls []oscal.Control) ([]oscal.Control, error) {
 	if len(altars) == 0 {
-		return controls
+		return controls, nil
 	}
-	return controls
+	index := make(map[string]int, len(controls))
+	for i, c := range controls {
+		index[c.ID] = i
+	}
+	for _, a := range altars {
+		at, ok := index[a.ControlID]
+		if !ok {
+			return nil, fmt.Errorf("alter targets control %q which no import selected", a.ControlID)
+		}
+		c := &controls[at]
+
+		for _, rem := range a.Removes {
+			c.Parts = removeParts(c.Parts, rem)
+			c.Props = removeProps(c.Props, rem)
+		}
+		for _, add := range a.Adds {
+			if add.Title != "" {
+				c.Title = add.Title
+			}
+			c.Props = append(c.Props, add.Props...)
+			for _, p := range add.Params {
+				// params render as a part with name=param and id=param ID, a
+				// faithful-enough OSCAL representation for a summary baseline.
+				c.Parts = append(c.Parts, oscal.Part{ID: p.ID, Name: "param", Prose: p.Label})
+			}
+		}
+	}
+	return controls, nil
+}
+
+// removeParts drops parts matching the removal's aspects. A part matches by
+// its id (by-id) or its name (by-name / by-class — OSCAL parts declare class
+// via name, so by-class is treated as name for parts).
+func removeParts(items []oscal.Part, rem Removal) []oscal.Part {
+	if !rem.hasCriteria() {
+		return items
+	}
+	out := make([]oscal.Part, 0, len(items))
+	for _, it := range items {
+		if rem.ByID != "" && it.ID != rem.ByID {
+			out = append(out, it)
+			continue
+		}
+		if (rem.ByName != "" && it.Name != rem.ByName) || (rem.ByClass != "" && it.Name != rem.ByClass) {
+			out = append(out, it)
+			continue
+		}
+	}
+	return out
+}
+
+// removeProps drops props matching the removal's aspects. A prop matches by
+// its name (by-name) or by the class token before the ':' in its name
+// (by-class); props carry no id so by-id matches nothing.
+func removeProps(items []oscal.Prop, rem Removal) []oscal.Prop {
+	if !rem.hasCriteria() {
+		return items
+	}
+	out := make([]oscal.Prop, 0, len(items))
+	for _, it := range items {
+		if rem.ByClass != "" {
+			cls := it.Name
+			if i := strings.LastIndex(it.Name, ":"); i >= 0 {
+				cls = it.Name[:i]
+			}
+			if cls == rem.ByClass {
+				continue
+			}
+		}
+		if rem.ByName != "" && it.Name == rem.ByName {
+			continue
+		}
+		out = append(out, it)
+	}
+	return out
+}
+
+// hasCriteria reports whether a removal names at least one aspect to match on
+// — a removal with no criteria is meaningless and must not delete everything.
+func (r Removal) hasCriteria() bool {
+	return r.ByID != "" || r.ByName != "" || r.ByClass != ""
 }
 
 // applySetParameters sets parameter values declared by the profile's
