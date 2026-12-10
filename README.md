@@ -102,6 +102,7 @@ as fresh. The long form, with every flag and a sample of each output, is
 | `assess` | The IRAP workbook (`xlsx`) an assessor fills |
 | `findings` | Assessment results from a filled workbook; `--poam` adds the POA&M |
 | `rollup` | Several assessment-results documents side by side |
+| `resolve` | Combine several catalogues into one flat assessed control list, following a profile's imports (the OSCAL tailoring step) |
 | `report` | The report model a branded DOCX/PDF/wiki page is rendered from |
 | `stale` | Whether a baseline version still holds (exit 1 when it does not) |
 | `trend` | Two snapshots compared: closed, reopened, still-open, new, dropped |

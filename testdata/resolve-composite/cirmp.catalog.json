@@ -1,0 +1,13 @@
+{
+  "catalog": {
+    "uuid": "11111111-1111-4111-8111-111111111111",
+    "metadata": { "title": "CIRMP fixture", "version": "1" },
+    "controls": [
+      { "id": "CIRMP-S6", "title": "Material risk (definition)" },
+      { "id": "CIRMP-S7", "title": "General — all hazards" },
+      { "id": "CIRMP-S8", "title": "Cyber and information security hazards" },
+      { "id": "CIRMP-S8B", "title": "Credential compromise hazards" },
+      { "id": "CIRMP-S8C", "title": "Lateral movement hazards" }
+    ]
+  }
+}

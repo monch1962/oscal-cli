@@ -35,14 +35,17 @@ type Metadata struct {
 
 // Import references one source catalogue and the selection to apply to it.
 // An import with no Include selects the ENTIRE catalogue; an Exclude removes
-// controls from that selection.
+// controls from that selection. include-controls / exclude-controls are each
+// an ARRAY of select-by-id objects (the OSCAL profile schema shape), so a
+// profile can give several selectors per import.
 type Import struct {
-	Href    string  `json:"href"`
-	Include *Select `json:"include-controls,omitempty"`
-	Exclude *Select `json:"exclude-controls,omitempty"`
+	Href    string    `json:"href"`
+	Include []*Select `json:"include-controls,omitempty"`
+	Exclude []*Select `json:"exclude-controls,omitempty"`
 }
 
-// Select is an include/exclude selection by control id.
+// Select is one include/exclude selector by control id (an element of the
+// include-controls / exclude-controls array).
 type Select struct {
 	WithIDs []string `json:"with-ids,omitempty"`
 }
@@ -51,11 +54,10 @@ type Select struct {
 type Loader func(href string) ([]oscal.Control, error)
 
 // FileLoader returns a Loader that reads catalogue hrefs relative to the
-// profile's directory (the base = dir of the profile path), flattening nested
-// groups into a flat control list. It accepts the flat `controls` array and
-// the nested-groups shape the regulators ship.
-func FileLoader(profilePath string) Loader {
-	base := filepath.Dir(profilePath)
+// base directory (the profile's directory), flattening nested groups into a
+// flat control list. It accepts the flat `controls` array and the nested-
+// groups shape the regulators ship.
+func FileLoader(base string) Loader {
 	return func(href string) ([]oscal.Control, error) {
 		path := href
 		if !filepath.IsAbs(path) {
@@ -152,12 +154,12 @@ func selected(imp Import, controls []oscal.Control) ([]oscal.Control, error) {
 	}
 
 	want := order // default: entire catalogue
-	if imp.Include != nil {
-		want = imp.Include.WithIDs
+	if len(imp.Include) > 0 {
+		want = flattened(imp.Include)
 	}
 	exclude := map[string]bool{}
-	if imp.Exclude != nil {
-		for _, id := range imp.Exclude.WithIDs {
+	if len(imp.Exclude) > 0 {
+		for _, id := range flattened(imp.Exclude) {
 			exclude[id] = true
 		}
 	}
@@ -176,4 +178,14 @@ func selected(imp Import, controls []oscal.Control) ([]oscal.Control, error) {
 		out = append(out, c)
 	}
 	return out, nil
+}
+
+// flattened concatenates the with-ids across one include/exclude array, in
+// array order (the OSCAL profile schema shape).
+func flattened(sels []*Select) []string {
+	var out []string
+	for _, s := range sels {
+		out = append(out, s.WithIDs...)
+	}
+	return out
 }

@@ -20,7 +20,7 @@ func TestFileLoaderResolvesRelativeToBase(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	load := resolve.FileLoader(filepath.Join(dir, "full.profile.json"))
+	load := resolve.FileLoader(dir)
 	controls, err := load("cirmp.catalog.json")
 	noErr(t, err)
 	if len(controls) != 2 && controls[0].ID != "CIRMP-S6" {
@@ -30,7 +30,7 @@ func TestFileLoaderResolvesRelativeToBase(t *testing.T) {
 
 func TestFileLoaderMissingHrefError(t *testing.T) {
 	dir := t.TempDir()
-	load := resolve.FileLoader(filepath.Join(dir, "profile.json"))
+	load := resolve.FileLoader(dir)
 	_, err := load("nowhere.json")
 	if err == nil {
 		t.Fatal("expected error loading a missing catalogue")

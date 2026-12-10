@@ -33,6 +33,11 @@ matter and a sample of what comes out. This is the long form of the
   --new build/ism/ISM_PROTECTED-baseline-resolved-profile_catalog.json
 
 # ── Build the record ─────────────────────────────────────────────────────
+# Combine several catalogues into one flat assessed control list. The profile
+# imports each source catalogue (CIRMP flat, AESCSF nested-groups); a sibling
+# catalogue resolves relative to the profile.
+./bin/oscal-cli resolve --profile testdata/resolve-composite/composite.profile.json
+
 # Author-facing traceability matrix (one control satisfying several frameworks)
 ./bin/oscal-cli matrix --controls testdata/controls-protected.json
 

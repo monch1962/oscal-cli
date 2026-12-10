@@ -1,0 +1,26 @@
+{
+  "catalog": {
+    "uuid": "22222222-2222-4222-8222-222222222222",
+    "metadata": { "title": "AESCSF fixture (nested groups)", "version": "2" },
+    "groups": [
+      {
+        "title": "Access anti-patterns",
+        "groups": [
+          {
+            "title": "Establish Identities and Manage Authentication",
+            "controls": [
+              { "id": "access-1h", "title": "Stronger credentials, multifactor authentication" },
+              { "id": "access-1i", "title": "Multifactor authentication required for all access" }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Architecture",
+        "controls": [
+          { "id": "architecture-2b", "title": "IT separated from OT through segmentation" }
+        ]
+      }
+    ]
+  }
+}

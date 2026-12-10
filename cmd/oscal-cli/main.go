@@ -28,6 +28,7 @@
 //	                                                                     download a resolved ISM catalog
 //	validate --file FILE [--format text|json]                           structural conformance check
 //	                                                                    (catalog, SSP, component-definition, assessment-results)
+//	resolve --profile FILE [--format text|json]                         combine several catalogues into one assessed control list
 //	assess   --component-def FILE [--format xlsx|json|text] [--out PATH]  harvest a component-definition's hardening controls into an assessor scaffold workbook (xlsx requires --out)
 //	legacy   --input FILE [--threshold F] [--format text|json|controls] normalize adapter rows
 //	legacy   --connector xlsx|pdf --input FILE [--threshold F]          extract rows from a workbook/PDF, then normalize
@@ -86,6 +87,8 @@ func main() {
 	switch os.Args[1] {
 	case "apply":
 		cmdApply(os.Args[2:])
+	case "resolve":
+		cmdResolve(os.Args[2:])
 	case "diff":
 		cmdDiff(os.Args[2:])
 	case "matrix":
@@ -205,6 +208,9 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
                       merge a client's remediation response into the POA&M: append-only
                       risk-log entries, forward transitions, closing needs evidence
   oscal-cli validate --file FILE [--format text|json]
+  oscal-cli resolve  --profile FILE [--format text|json]
+                       combine several catalogues into one flat assessed control list, following a
+                       profile's imports (the OSCAL tailoring step)
   oscal-cli assess   --component-def FILE [--format xlsx|json|text] [--out PATH]
                        harvest a component-definition's hardening controls into an assessor scaffold workbook (xlsx requires --out)
   oscal-cli legacy   --input FILE [--threshold F] [--format text|json|controls]
@@ -237,6 +243,8 @@ Verbs:
   remediate      merge a client's remediation response into the POA&M, append-only
   report         build the report model (exceptions, summary, appendix) that every rendered
                  format is a view of: json, text, md, docx, pdf, html
+  resolve        combine several catalogues into one flat assessed control list, following a
+                 profile's imports (the OSCAL tailoring step)
   rollup         summarise several assessment-results documents, one row per system
   serve          expose every verb over HTTP (loopback by default; a token is required beyond loopback)
   ssp            emit an OSCAL System Security Plan from a control inventory
@@ -360,6 +368,81 @@ func cmdVersion() {
 
 // defaultRawBase is how mirror.Fetch is called when --base is not supplied.
 var defaultRawBase = "https://raw.githubusercontent.com/AustralianCyberSecurityCentre/ism-oscal"
+
+// cmdResolve composes several source catalogues into one flat assessed control
+// list, following a profile's imports. It is the OSCAL tailoring step: the
+// profile SELECTS a slice of each catalogue (include/exclude by id) and
+// resolution merges them deterministically; it never asserts compliance.
+func cmdResolve(args []string) {
+	fs := flag.NewFlagSet("resolve", flag.ExitOnError)
+	profilePath := fs.String("profile", "", "path to the OSCAL profile JSON that imports the catalogues to combine")
+	format := fs.String("format", "text", "output format: text | json")
+	fs.Parse(args)
+
+	*format = formatAllowed("resolve", *format, "text", "json")
+
+	require(*profilePath != "", fs)
+
+	data, err := resolveInput(*profilePath)
+	if err != nil {
+		fatal(err)
+	}
+	var profile resolve.Profile
+	if err := json.Unmarshal(data, &profile); err != nil {
+		fatal(fmt.Errorf("parse profile %s: %w", *profilePath, err))
+	}
+	if len(profile.Profile.Imports) == 0 {
+		fatal(fmt.Errorf("profile %s has no imports to resolve", *profilePath))
+	}
+
+	// Base import resolution on the profile's directory (local file) so a
+	// sibling catalogue resolves relative to the profile, matching the
+	// profiles generated in oscal-cirmp-soci. A profile read from stdin or a
+	// URL falls back to the working directory for its imports.
+	load := resolve.FileLoader(localProfileDir(*profilePath))
+	controls, err := resolve.Resolve(profile, load)
+	if err != nil {
+		fatal(err)
+	}
+
+	if *format == "json" {
+		out, err := json.MarshalIndent(oscal.Catalog{
+			Catalog: oscal.CatalogField{
+				// Deterministic identity: same profile path -> same catalog
+				// uuid, so emitting the same assessed list twice is byte-
+				// identical (the toolchain's identity scheme; a wording edit
+				// cannot move the identifier).
+				UUID: oscal.DeriveUUID("resolve", *profilePath, "2026-12"),
+				Metadata: oscal.Metadata{
+					Title:   "Resolved assessed control list",
+					Version: "2026-12",
+				},
+				Controls: controls,
+			},
+		}, "", "  ")
+		printJSON(out, err)
+		return
+	}
+
+	fmt.Printf("resolved %d controls in the assessed list\n", len(controls))
+	for _, c := range controls {
+		fmt.Printf("  %s\t%s\n", c.ID, c.Title)
+	}
+}
+
+// localProfileDir returns the directory a profile lives in when it is a real
+// local file, or the current directory when read from stdin or a URL (where
+// relative import hrefs resolve against the working directory).
+func localProfileDir(path string) string {
+	if path == "-" || strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") {
+		wd, err := os.Getwd()
+		if err != nil {
+			return "."
+		}
+		return wd
+	}
+	return filepath.Dir(path)
+}
 
 func cmdApply(args []string) {
 	fs := flag.NewFlagSet("apply", flag.ExitOnError)

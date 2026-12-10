@@ -40,8 +40,8 @@ func TestResolveSelectsAcrossTwoCatalogs(t *testing.T) {
 	profile := resolve.Profile{
 		Profile: resolve.ProfileBody{
 			Imports: []resolve.Import{
-				{Href: "cirmp.catalog.json", Include: &resolve.Select{WithIDs: []string{"CIRMP-S6", "CIRMP-S7"}}},
-				{Href: "aescsf.catalog.json", Include: &resolve.Select{WithIDs: []string{"access-1h", "access-1i"}}},
+				{Href: "cirmp.catalog.json", Include: []*resolve.Select{{WithIDs: []string{"CIRMP-S6", "CIRMP-S7"}}}},
+				{Href: "aescsf.catalog.json", Include: []*resolve.Select{{WithIDs: []string{"access-1h", "access-1i"}}}},
 			},
 		},
 	}
@@ -82,8 +82,8 @@ func TestResolveExcludeRemovesFromSelected(t *testing.T) {
 			Imports: []resolve.Import{
 				{
 					Href:    "cirmp.catalog.json",
-					Include: &resolve.Select{WithIDs: []string{"CIRMP-S6", "CIRMP-S7"}},
-					Exclude: &resolve.Select{WithIDs: []string{"CIRMP-S6"}},
+					Include: []*resolve.Select{{WithIDs: []string{"CIRMP-S6", "CIRMP-S7"}}},
+					Exclude: []*resolve.Select{{WithIDs: []string{"CIRMP-S6"}}},
 				},
 			},
 		},

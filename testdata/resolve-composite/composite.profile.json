@@ -1,0 +1,16 @@
+{
+  "profile": {
+    "uuid": "33333333-3333-4333-8333-333333333333",
+    "metadata": { "title": "Electricity supplier composite baseline", "version": "2026-12" },
+    "imports": [
+      {
+        "href": "cirmp.catalog.json",
+        "include-controls": [{ "with-ids": ["CIRMP-S6", "CIRMP-S7", "CIRMP-S8", "CIRMP-S8B", "CIRMP-S8C"] }]
+      },
+      {
+        "href": "aescsf.catalog.json",
+        "include-controls": [{ "with-ids": ["access-1h", "access-1i", "architecture-2b"] }]
+      }
+    ]
+  }
+}
