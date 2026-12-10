@@ -923,13 +923,12 @@ func handleLegacy(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-type validateReq struct {
-	Document json.RawMessage `json:"document"`
-	Format   string          `json:"format"`
-}
-
 func handleValidate(w http.ResponseWriter, r *http.Request) {
-	var req validateReq
+	var req struct {
+		Document json.RawMessage `json:"document"`
+		Full     bool            `json:"full"`
+		Format   string          `json:"format"`
+	}
 	if err := decodeJSON(w, r, &req); err != nil {
 		apiError(w, http.StatusBadRequest, fmt.Errorf("decode: %w", err))
 		return
@@ -939,6 +938,18 @@ func handleValidate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res := validate.Validate(req.Document)
+	if req.Full {
+		strict := validate.FullValidate(req.Document)
+		if strict.OK {
+			res = strict
+		} else {
+			res.Problems = append(res.Problems, strict.Problems...)
+			res.OK = false
+			if res.Kind == "unknown" {
+				res.Kind = strict.Kind
+			}
+		}
+	}
 	if format == "text" {
 		text, err := validate.ProblemsText(res)
 		if err != nil {

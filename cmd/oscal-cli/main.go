@@ -26,7 +26,7 @@
 //	                                                                     (compatibility) author from a flat manifest array
 //	fetch   --classification C [--essential-eight ML] [--version TAG] [--out DIR] [--base URL]
 //	                                                                     download a resolved ISM catalog
-//	validate --file FILE [--format text|json]                           structural conformance check
+//	validate --file FILE [--format text|json] [--full]                               structural conformance check (--full: against the pinned NIST schema)
 //	                                                                    (catalog, SSP, component-definition, assessment-results)
 //	resolve --profile FILE [--format text|json]                         combine several catalogues into one assessed control list
 //	assess   --component-def FILE [--format xlsx|json|text] [--out PATH]  harvest a component-definition's hardening controls into an assessor scaffold workbook (xlsx requires --out)
@@ -207,7 +207,7 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
                       [--last-modified TS] [--format text|json]
                       merge a client's remediation response into the POA&M: append-only
                       risk-log entries, forward transitions, closing needs evidence
-  oscal-cli validate --file FILE [--format text|json]
+  oscal-cli validate --file FILE [--format text|json] [--full]
   oscal-cli resolve  --profile FILE [--format text|json]
                        combine several catalogues into one flat assessed control list, following a
                        profile's imports (the OSCAL tailoring step)
@@ -1465,6 +1465,7 @@ func addrSuffix(addr string) string {
 func cmdValidate(args []string) {
 	fs := flag.NewFlagSet("validate", flag.ExitOnError)
 	in := fs.String("file", "", "path to an OSCAL document (catalog, SSP, component-definition or assessment-results JSON)")
+	full := fs.Bool("full", false, "also check the document against the pinned NIST OSCAL JSON Schema for its model (strict conformance; OFF by default because inbound vendor documents often omit mandatory metadata)")
 	format := fs.String("format", "text", "output format: text | json")
 	fs.Parse(args)
 
@@ -1479,6 +1480,26 @@ func cmdValidate(args []string) {
 		fatal(err)
 	}
 	res := validate.Validate(data)
+	if *full {
+		strict := validate.FullValidate(data)
+		// A strict run reports BOTH: the structural problems and (when the
+		// structural pass already conceded conformance) any schema problem the
+		// strict check additionally found.
+		if strict.OK {
+			// full pass overrides: the document is reference-schema conformant
+			// (which is stricter than the structural check), so its verdict is
+			// authoritative.
+			res = strict
+		} else {
+			// structural pass failed a gate the schema also enforces; carry
+			// both lists so the reader sees every problem once.
+			res.Problems = append(res.Problems, strict.Problems...)
+			res.OK = false
+			if res.Kind == "unknown" {
+				res.Kind = strict.Kind
+			}
+		}
+	}
 	if *format == "json" {
 		printJSON(validate.ProblemsJSON(res))
 		// The machine-readable mode must carry the same verdict as the text

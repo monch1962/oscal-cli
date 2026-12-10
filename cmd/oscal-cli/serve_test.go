@@ -388,6 +388,35 @@ func TestServeValidateOK(t *testing.T) {
 	}
 }
 
+// TestServeValidateFull: /validate accepts a `full` field that runs the strict
+// NIST schema conformance, so a structurally-fine catalog missing mandatory
+// metadata is rejected over HTTP exactly as it is on the CLI.
+func TestServeValidateFull(t *testing.T) {
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/validate", map[string]any{
+		"document": map[string]any{
+			"catalog": map[string]any{
+				"uuid":     "11111111-1111-4111-8111-111111111111",
+				"metadata": map[string]any{"title": "ISM", "version": "v2026.09.4"},
+				"controls": []any{map[string]any{"id": "ism-1405", "title": "event logging"}},
+			},
+		},
+		"full": true,
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, body: %s", resp.StatusCode, body)
+	}
+	var res struct {
+		OK bool `json:"ok"`
+	}
+	if err := json.Unmarshal(body, &res); err != nil {
+		t.Fatalf("unmarshal: %v\n%s", err, body)
+	}
+	if res.OK {
+		t.Errorf("full validate should reject missing oscal-version/last-modified, got OK:\n%s", body)
+	}
+}
+
 func TestServeValidateReportsProblems(t *testing.T) {
 	srv := newServer(t)
 	resp, body := postJSON(t, srv, "/validate", map[string]any{
