@@ -7,10 +7,13 @@
 package resolve
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/monch1962/oscal-cli/internal/oscal"
@@ -112,21 +115,26 @@ type Metadata struct {
 	Version string `json:"version"`
 }
 
-// Import references one source catalogue and the selection to apply to it.
-// An import with no Include selects the ENTIRE catalogue; an Exclude removes
-// controls from that selection. include-controls / exclude-controls are each
-// an ARRAY of select-by-id objects (the OSCAL profile schema shape), so a
-// profile can give several selectors per import.
+// Import references one source catalogue (or another profile) and the
+// selection to apply to it. The schema is an anyOf between include-all
+// (branch A) and include-controls (branch B), each with optional exclude-
+// controls. An import with neither IncludeAll nor Include selects the ENTIRE
+// source; Exclude removes controls from that selection.
 type Import struct {
-	Href    string    `json:"href"`
-	Include []*Select `json:"include-controls,omitempty"`
-	Exclude []*Select `json:"exclude-controls,omitempty"`
+	Href       string    `json:"href"`
+	IncludeAll bool      `json:"include-all,omitempty"`
+	Include    []*Select `json:"include-controls,omitempty"`
+	Exclude    []*Select `json:"exclude-controls,omitempty"`
 }
 
-// Select is one include/exclude selector by control id (an element of the
-// include-controls / exclude-controls array).
+// Select is one include/exclude selector (an element of the include-controls
+// / exclude-controls array). It may name controls by literal id (with-ids),
+// by wildcard pattern (matching), and may_ control whether child controls
+// follow a selected parent (with-child-controls: yes|no).
 type Select struct {
-	WithIDs []string `json:"with-ids,omitempty"`
+	WithIDs           []string `json:"with-ids,omitempty"`
+	Match             []string `json:"matching,omitempty"`
+	WithChildControls string   `json:"with-child-controls,omitempty"`
 }
 
 // Loader resolves an import href to a flat control list (the catalogue).
@@ -152,14 +160,33 @@ func readCatalogControls(path string) ([]oscal.Control, error) {
 	if err != nil {
 		return nil, &MissingImportError{Href: path}
 	}
+	return catalogControls(data, path)
+}
+
+// catalogControls parses catalogue bytes and flattens nested groups.
+func catalogControls(data []byte, src string) ([]oscal.Control, error) {
 	var doc document
 	if err := json.Unmarshal(data, &doc); err != nil {
-		return nil, fmt.Errorf("parse catalogue %q: %w", path, err)
+		return nil, fmt.Errorf("parse catalogue %q: %w", src, err)
 	}
 	if doc.Catalog == nil {
-		return nil, fmt.Errorf("catalogue %q has no catalog root", path)
+		return nil, fmt.Errorf("catalogue %q has no catalog root", src)
 	}
 	return doc.Catalog.ControlList(), nil
+}
+
+// fileRoot peeks the top-level key of an OSCAL JSON document ("catalog" vs
+// "profile") without a full decode, so an import can tell whether it
+// references a catalogue or another profile.
+func fileRoot(data []byte) string {
+	trimmed := bytes.TrimSpace(data)
+	if !bytes.HasPrefix(trimmed, []byte("{")) {
+		return ""
+	}
+	if bytes.Contains(trimmed, []byte("\"profile\"")) {
+		return "profile"
+	}
+	return "catalog"
 }
 
 // document is the on-disk OSCAL catalogue shape (root key check first).
@@ -201,6 +228,53 @@ type MissingImportError struct {
 
 func (e *MissingImportError) Error() string {
 	return fmt.Sprintf("cannot resolve import catalogue %q", e.Href)
+}
+
+// ResolveAt resolves a (already-parsed) profile, following its import hrefs
+// relative to base. The top profile may have come from disk, stdin, or a URL;
+// only its IMPORT resolves need a base. A recursion guard makes a self or
+// circular importing profile an error instead of a stack overflow (an
+// attacker-craftable input).
+func ResolveAt(base string, p Profile) ([]oscal.Control, error) {
+	return Resolve(p, fileResolver(base, map[string]bool{}))
+}
+
+// fileResolver is a Loader that reads each import href from disk and detects
+// whether it is a catalogue (flatten it) or another profile (resolve it
+// recursively, using the nested profile's own directory as its base). The
+// visiting set detects circular imports.
+func fileResolver(base string, visiting map[string]bool) Loader {
+	return func(href string) ([]oscal.Control, error) {
+		pth := href
+		if !filepath.IsAbs(pth) {
+			pth = filepath.Join(base, filepath.FromSlash(href))
+		}
+		abs, err := filepath.Abs(pth)
+		if err != nil {
+			return nil, &MissingImportError{Href: href}
+		}
+		if visiting[abs] {
+			return nil, fmt.Errorf("circular profile import %q", abs)
+		}
+		data, err := os.ReadFile(abs)
+		if err != nil {
+			return nil, &MissingImportError{Href: abs}
+		}
+
+		if fileRoot(data) == "profile" {
+			var sub Profile
+			if err := json.Unmarshal(data, &sub); err != nil {
+				return nil, fmt.Errorf("parse profile %q: %w", abs, err)
+			}
+			next := make(map[string]bool, len(visiting)+1)
+			for v := range visiting {
+				next[v] = true
+			}
+			next[abs] = true
+			return Resolve(sub, fileResolver(filepath.Dir(abs), next))
+		}
+		return catalogControls(data, abs)
+	}
 }
 
 // Resolve composes the profile's imports into one deterministic flat control
@@ -321,7 +395,10 @@ func mergeCustom(custom *MergeCustom, imported [][]oscal.Control) []oscal.Contro
 	return out
 }
 
-// selected applies the import's include/exclude to a catalogue's controls.
+// selected applies the import's include/exclude to a source control set.
+// include-all selects the entire source; include-controls names literals
+// (with-ids) and/or wildcard patterns (matching); with-child-controls:no
+// drops a selected control's children. exclude-controls then removes.
 func selected(imp Import, controls []oscal.Control) ([]oscal.Control, error) {
 	index := make(map[string]oscal.Control, len(controls))
 	order := make([]string, 0, len(controls))
@@ -331,13 +408,34 @@ func selected(imp Import, controls []oscal.Control) ([]oscal.Control, error) {
 	}
 
 	want := order // default: entire catalogue
-	if len(imp.Include) > 0 {
-		want = flattened(imp.Include)
+	if imp.IncludeAll {
+		// keep the whole source (branch A); exclude may still narrow it
+	} else if len(imp.Include) > 0 {
+		selected, err := selectByNameAndPattern(imp.Include, index)
+		if err != nil {
+			return nil, err
+		}
+		want = selected
 	}
+
 	exclude := map[string]bool{}
 	if len(imp.Exclude) > 0 {
-		for _, id := range flattened(imp.Exclude) {
+		ex, err := selectByNameAndPattern(imp.Exclude, index)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range ex {
 			exclude[id] = true
+		}
+	}
+
+	// with-child-controls:no drops the children of any selected parent. A
+	// child is a control whose id has the parent as a dotted prefix
+	// ("ac-1" -> "ac-1.1", "ac-1.2").
+	dropChildren := false
+	for _, s := range imp.Include {
+		if s.WithChildControls == "no" {
+			dropChildren = true
 		}
 	}
 
@@ -346,15 +444,72 @@ func selected(imp Import, controls []oscal.Control) ([]oscal.Control, error) {
 		if exclude[id] {
 			continue
 		}
+		if dropChildren && isChildOfSelected(id, want) {
+			continue
+		}
 		c, ok := index[id]
 		if !ok {
-			// A selection naming a control the catalogue does not ship is a
+			// A selection naming a control the source does not ship is a
 			// silent gap — surface it rather than drop it.
 			return nil, fmt.Errorf("import %q selects control %q not present in catalogue", imp.Href, id)
 		}
 		out = append(out, c)
 	}
 	return out, nil
+}
+
+// selectByNameAndPattern returns the controls selected by literal ids and
+// wildcard patterns, in source order (a pattern matches with path.Match;
+// '?' and '*' glob characters supported).
+func selectByNameAndPattern(sels []*Select, index map[string]oscal.Control) ([]string, error) {
+	selecting := map[string]bool{}
+	var out []string
+	for _, s := range sels {
+		for _, id := range s.WithIDs {
+			if !selecting[id] {
+				selecting[id] = true
+				out = append(out, id)
+			}
+		}
+		// matching is a glob over the source's control ids
+		for _, pat := range s.Match {
+			for _, srcID := range sortedKeys(index) {
+				if ok, _ := path.Match(pat, srcID); ok && !selecting[srcID] {
+					selecting[srcID] = true
+					out = append(out, srcID)
+				}
+			}
+		}
+	}
+	return out, nil
+}
+
+// isChildOfSelected reports whether cid is a child (dotted suffix) of any
+// selected control. Child = id has the form "<parent>.<rest>".
+func isChildOfSelected(cid string, selected []string) bool {
+	prefixes := map[string]bool{}
+	for _, sid := range selected {
+		prefixes[sid] = true
+	}
+	for i := len(cid) - 1; i >= 0; i-- {
+		if cid[i] == '.' {
+			if prefixes[cid[:i]] {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// sortedKeys returns the source control ids in sorted order (deterministic
+// matching: a wildcard selects in a stable order regardless of map order).
+func sortedKeys(m map[string]oscal.Control) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // applyAltars applies each alter's adds/removes to its targeted control.
@@ -483,12 +638,4 @@ func applySetParameters(params []SetParameter, controls []oscal.Control) []oscal
 	return controls
 }
 
-// flattened concatenates the with-ids across one include/exclude array, in
-// array order (the OSCAL profile schema shape).
-func flattened(sels []*Select) []string {
-	var out []string
-	for _, s := range sels {
-		out = append(out, s.WithIDs...)
-	}
-	return out
-}
+
