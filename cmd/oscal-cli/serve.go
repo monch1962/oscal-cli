@@ -1327,16 +1327,7 @@ func handleResolve(w http.ResponseWriter, r *http.Request) {
 		writeResult(w, format, []byte(b.String()))
 		return
 	}
-	out, err := json.MarshalIndent(oscal.Catalog{
-		Catalog: oscal.CatalogField{
-			UUID: oscal.DeriveUUID("resolve", string(req.Profile), "2026-12"),
-			Metadata: oscal.Metadata{
-				Title:   "Resolved assessed control list",
-				Version: "2026-12",
-			},
-			Controls: controls,
-		},
-	}, "", "  ")
+	out, err := resolvedCatalogJSON(string(req.Profile), controls)
 	if err != nil {
 		apiError(w, http.StatusInternalServerError, err)
 		return

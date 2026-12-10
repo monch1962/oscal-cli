@@ -407,20 +407,10 @@ func cmdResolve(args []string) {
 	}
 
 	if *format == "json" {
-		out, err := json.MarshalIndent(oscal.Catalog{
-			Catalog: oscal.CatalogField{
-				// Deterministic identity: same profile path -> same catalog
-				// uuid, so emitting the same assessed list twice is byte-
-				// identical (the toolchain's identity scheme; a wording edit
-				// cannot move the identifier).
-				UUID: oscal.DeriveUUID("resolve", *profilePath, "2026-12"),
-				Metadata: oscal.Metadata{
-					Title:   "Resolved assessed control list",
-					Version: "2026-12",
-				},
-				Controls: controls,
-			},
-		}, "", "  ")
+		// Deterministic identity: the same inputs always give the same catalog
+		// uuid and metadata, so emitting the same assessed list twice is
+		// byte-identical; the metadata carries the NIST-mandatory fields.
+		out, err := resolvedCatalogJSON(*profilePath, controls)
 		printJSON(out, err)
 		return
 	}

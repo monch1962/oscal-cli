@@ -50,6 +50,34 @@ func TestResolveJSONIsMachineReadable(t *testing.T) {
 	}
 }
 
+// TestResolveJSONMetadataIsNISTConformant: the emitted OSCAL catalog must carry
+// the metadata fields the NIST catalog JSON Schema REQUIRES (title, version,
+// last-modified, oscal-version) or it is not actually OSCAL. The tool claiming
+// to emit OSCAL must pass its own reference schema.
+func TestResolveJSONMetadataIsNISTConformant(t *testing.T) {
+	profile := resolveCompositeFixture() + "/composite.profile.json"
+	so, se, code := run(t, []string{"resolve", "--profile", profile, "--format", "json"}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0; stderr: %s", code, se)
+	}
+	var doc struct {
+		Catalog struct {
+			Metadata map[string]any `json:"metadata"`
+		} `json:"catalog"`
+	}
+	if err := json.Unmarshal([]byte(so), &doc); err != nil {
+		t.Fatalf("resolve --format json is not valid JSON: %v\n%s", err, so)
+	}
+	if doc.Catalog.Metadata == nil {
+		t.Fatalf("catalog.metadata missing:\n%s", so)
+	}
+	for _, required := range []string{"title", "version", "last-modified", "oscal-version"} {
+		if v, ok := doc.Catalog.Metadata[required]; !ok || v == "" {
+			t.Errorf("catalog.metadata.%s missing or empty (required by the NIST catalog schema)", required)
+		}
+	}
+}
+
 func TestResolveStrictOnMissingImport(t *testing.T) {
 	// point the profile's imports at a sibling that does not exist -> error
 	dir := t.TempDir()

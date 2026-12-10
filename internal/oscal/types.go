@@ -14,10 +14,16 @@ type CatalogField struct {
 	Controls []Control `json:"controls"`
 }
 
-// Metadata is the document title/version block.
+// Metadata is the document identity block. It carries the NIST-mandatory
+// fields for every OSCAL document: title, version, last-modified (RFC 3339
+// with timezone), and oscal-version. Writers that author documents populate
+// all four; inbound catalogs may arrive without last-modified/oscal-version
+// and are accepted with them empty.
 type Metadata struct {
-	Title   string `json:"title"`
-	Version string `json:"version"`
+	Title        string `json:"title"`
+	Version      string `json:"version"`
+	LastModified string `json:"last-modified,omitempty"`
+	OscalVersion string `json:"oscal-version,omitempty"`
 }
 
 // Control is a single security control with an id, title, props, and parts.
