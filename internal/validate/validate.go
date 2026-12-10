@@ -1,12 +1,17 @@
-// Package validate checks that an OSCAL document has the required structural
-// shape the CLI consumes and emits. It is a structural conformance check
-// against the OSCAL model fields this toolchain actually reads and writes
-// (catalog, system-security-plan, component-definition, assessment-results):
-// required elements present, non-empty,
-// unique where the model demands it. It is deliberately NOT a re-implementation
-// of the full NIST OSCAL JSON Schema metaschema; it validates the contract this
-// tool makes, so "oscal-cli emits OSCAL" is defensible for the shapes it
-// produces rather than an unverified marketing claim.
+// Package validate checks that an OSCAL document is conformant. Two checks
+// live here:
+//
+//   - Validate is a structural conformance check against the model fields this
+//     toolchain actually reads and writes (catalog, system-security-plan,
+//     component-definition, assessment-results): required elements present,
+//     non-empty, unique where the model demands it. It is the fast, always-on
+//     gate — the contract "oscal-cli emits OSCAL" makes for the shapes it
+//     produces.
+//   - FullValidate (the CLI's --full) is the strict gate: it runs a document
+//     against the pinned NIST OSCAL JSON Schema for its model, so "this is
+//     OSCAL" is a reference-schema verdict. It is opt-in because inbound vendor
+//     documents routinely omit mandatory metadata (last-modified, oscal-version)
+//     and failing every document the tool consumes would be useless.
 package validate
 
 import (

@@ -78,6 +78,32 @@ func TestResolveJSONMetadataIsNISTConformant(t *testing.T) {
 	}
 }
 
+// TestResolveOutputIsConformantAndStable: the fidelity gate. The resolve
+// output must (a) be byte-identical across runs — the determinism contract
+// that lets CI diff and cache it — and (b) pass the strict NIST schema
+// conformance check (--full), so the tool provably emits OSCAL, not just
+// something that looks like it.
+func TestResolveOutputIsConformantAndStable(t *testing.T) {
+	profile := resolveCompositeFixture() + "/composite.profile.json"
+	so, se, code := run(t, []string{"resolve", "--profile", profile, "--format", "json"}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d; stderr: %s", code, se)
+	}
+	// run again without SOURCE_DATE_EPOCH interference — the sentinel keeps
+	// last-modified stable, so identical input -> identical bytes.
+	so2, se2, code := run(t, []string{"resolve", "--profile", profile, "--format", "json"}, "")
+	if code != 0 {
+		t.Fatalf("second run exit = %d; stderr: %s", code, se2)
+	}
+	if so != so2 {
+		t.Error("resolve --format json is not byte-identical across runs (fidelity gate)")
+	}
+	// the emitted catalog must pass the strict NIST conformance check
+	if _, sev, code := run(t, []string{"validate", "--file", "-", "--full"}, so); code != 0 {
+		t.Errorf("resolve output failed validate --full (exit %d):\n%s", code, sev)
+	}
+}
+
 func TestResolveStrictOnMissingImport(t *testing.T) {
 	// point the profile's imports at a sibling that does not exist -> error
 	dir := t.TempDir()
