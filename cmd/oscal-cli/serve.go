@@ -37,6 +37,7 @@ import (
 	"github.com/monch1962/oscal-cli/internal/mirror"
 	"github.com/monch1962/oscal-cli/internal/oscal"
 	"github.com/monch1962/oscal-cli/internal/oscalmeta"
+	"github.com/monch1962/oscal-cli/internal/poam"
 	"github.com/monch1962/oscal-cli/internal/render"
 	"github.com/monch1962/oscal-cli/internal/resolve"
 	"github.com/monch1962/oscal-cli/internal/rollup"
@@ -199,6 +200,8 @@ func serveMux() *http.ServeMux {
 	mux.HandleFunc("POST /assess", handleAssess)
 	mux.HandleFunc("POST /legacy", handleLegacy)
 	mux.HandleFunc("POST /validate", handleValidate)
+	mux.HandleFunc("POST /resolve", handleResolve)
+	mux.HandleFunc("POST /overdue", handleOverdue)
 	mux.HandleFunc("POST /plan", handlePlan)
 	mux.HandleFunc("POST /rollup", handleRollup)
 	mux.HandleFunc("POST /stale", handleStale)
@@ -351,7 +354,8 @@ func handleIndex(w http.ResponseWriter, r *http.Request) {
 	for _, ep := range []string{
 		"/apply", "/diff", "/matrix", "/matrix/irap", "/map", "/ssp",
 		"/findings", "/components", "/component-def", "/assess", "/legacy",
-		"/validate", "/plan", "/rollup", "/stale", "/version", "/fetch", "/report", "/trend", "/remediate",
+		"/validate", "/resolve", "/overdue", "/plan", "/rollup", "/stale",
+		"/version", "/fetch", "/report", "/trend", "/remediate",
 	} {
 		fmt.Fprintln(w, "  "+ep)
 	}
@@ -1259,4 +1263,144 @@ func handleRemediate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeResult(w, "json", out)
+}
+
+// resolveReq is /resolve's body: a profile plus the documents (catalogues or
+// nested profiles) it imports, keyed by href. Documents travel in the request,
+// matching the serve convention, and resolve.MapLoader turns the map into the
+// same nested-profile-aware, cycle-guarded import resolution the CLI gets from
+// disk.
+type resolveReq struct {
+	Profile    json.RawMessage            `json:"profile"`
+	Catalogues map[string]json.RawMessage `json:"catalogues"`
+	Format     string                     `json:"format"`
+}
+
+func handleResolve(w http.ResponseWriter, r *http.Request) {
+	var req resolveReq
+	if err := decodeJSON(w, r, &req); err != nil {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("decode: %w", err))
+		return
+	}
+	format, ok := reqFormat(w, req.Format, "json", "text")
+	if !ok {
+		return
+	}
+	if len(req.Profile) == 0 {
+		apiError(w, http.StatusBadRequest, errors.New("need profile: the OSCAL profile to resolve"))
+		return
+	}
+	var profile resolve.Profile
+	if err := json.Unmarshal(req.Profile, &profile); err != nil {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("parse profile: %w", err))
+		return
+	}
+	if len(profile.Profile.Imports) == 0 {
+		apiError(w, http.StatusBadRequest, errors.New("profile has no imports to resolve"))
+		return
+	}
+	// Every import href the profile names must be present, including any it
+	// reaches through a nested profile; MapLoader errors on a missing href
+	// (never a silent empty contribution).
+	docs := make(map[string][]byte, len(req.Catalogues))
+	for href, c := range req.Catalogues {
+		docs[href] = c
+	}
+
+	// A deterministic catalog identity: the same profile document always
+	// yields the same resolved catalog uuid (byte-identical output), the
+	// engine's identity scheme.
+	controls, err := resolve.Resolve(profile, resolve.MapLoader(docs))
+	if err != nil {
+		// Missing import, circular profile, or a strict engine rule — all the
+		// caller's data problems, so 400 with the message to read.
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+
+	if format == "text" {
+		var b strings.Builder
+		fmt.Fprintf(&b, "resolved %d controls in the assessed list\n", len(controls))
+		for _, c := range controls {
+			fmt.Fprintf(&b, "  %s	%s\n", c.ID, c.Title)
+		}
+		writeResult(w, format, []byte(b.String()))
+		return
+	}
+	out, err := json.MarshalIndent(oscal.Catalog{
+		Catalog: oscal.CatalogField{
+			UUID: oscal.DeriveUUID("resolve", string(req.Profile), "2026-12"),
+			Metadata: oscal.Metadata{
+				Title:   "Resolved assessed control list",
+				Version: "2026-12",
+			},
+			Controls: controls,
+		},
+	}, "", "  ")
+	if err != nil {
+		apiError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeResult(w, format, out)
+}
+
+// overdueReq is /overdue's body: the POA&M document, an optional as-of date,
+// and the output format. There is no exit code over HTTP, so the verdict
+// travels as a JSON (or text) body.
+type overdueReq struct {
+	Poam   json.RawMessage `json:"poam"`
+	AsOf   string          `json:"as_of"`
+	Format string          `json:"format"`
+}
+
+func handleOverdue(w http.ResponseWriter, r *http.Request) {
+	var req overdueReq
+	if err := decodeJSON(w, r, &req); err != nil {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("decode: %w", err))
+		return
+	}
+	format, ok := reqFormat(w, req.Format, "json", "text")
+	if !ok {
+		return
+	}
+	if len(req.Poam) == 0 {
+		apiError(w, http.StatusBadRequest, errors.New("need poam: the plan of action and milestones to read"))
+		return
+	}
+	day, err := overdueDay(req.AsOf)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	late, err := poam.Overdue(req.Poam, day)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+
+	if format == "text" {
+		var b strings.Builder
+		if len(late) == 0 {
+			fmt.Fprintf(&b, "no risk is past its deadline as of %s\n", day.Format("2006-01-02"))
+		} else {
+			fmt.Fprintf(&b, "%d risk(s) past their deadline as of %s\n", len(late), day.Format("2006-01-02"))
+			for _, risk := range late {
+				fmt.Fprintf(&b, "  %s	%s	%s	%s	%s	%d\n",
+					risk.ControlID, dashIfEmpty(risk.Owner), risk.Status,
+					dashIfEmpty(risk.Severity), risk.Deadline, risk.DaysLate)
+			}
+		}
+		writeResult(w, format, []byte(b.String()))
+		return
+	}
+	out, err := json.MarshalIndent(map[string]any{
+		"as_of":   day.Format("2006-01-02"),
+		"overdue": late,
+		"count":   len(late),
+	}, "", "  ")
+	if err != nil {
+		apiError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeResult(w, format, out)
 }

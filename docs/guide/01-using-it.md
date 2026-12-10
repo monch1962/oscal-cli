@@ -91,11 +91,18 @@ curl -s localhost:8080/ -o /dev/null                       # GET / lists every e
 ```
 
 Endpoints: `/apply` `/diff` `/matrix` `/matrix/irap` `/map` `/ssp` `/findings`
-`/report` `/components` `/component-def` `/assess` `/legacy` `/validate` `/plan` `/rollup`
-`/stale` `/version` `/fetch` — each mirrors the CLI verb of the same name, with
-a `format` field selecting `text|csv|jsonl|xlsx` (default `json`). A request
-body is capped at 64 MB and an unrecognised `format` is a 400, never a silent
-fallback.
+`/report` `/components` `/component-def` `/assess` `/legacy` `/validate`
+`/resolve` `/overdue` `/plan` `/rollup` `/stale` `/version` `/fetch` — each
+mirrors the CLI verb of the same name, with a `format` field selecting
+`text|csv|jsonl|xlsx` (default `json`). A request body is capped at 64 MB and an
+unrecognised `format` is a 400, never a silent fallback.
+
+`POST /resolve` is the NIST resolution engine: a profile plus the documents it
+imports (catalogues or nested profiles, keyed by href) travel in the body, and
+the assessed control list comes back — the same nested-profile, merge/alter/
+set-parameter engine the CLI gets from disk. `POST /overdue` reads a POA&M and
+answers with the risks past their deadline (there is no exit code over HTTP, so
+the verdict is in the body).
 
 When `--token` is set, every request needs `Authorization: Bearer <token>`
 (compared in constant time); a missing or wrong token is a 401 with

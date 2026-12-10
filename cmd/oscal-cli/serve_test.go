@@ -79,7 +79,7 @@ func TestServeIndex(t *testing.T) {
 	if resp.StatusCode != 200 {
 		t.Fatalf("status = %d, want 200", resp.StatusCode)
 	}
-	for _, ep := range []string{"/apply", "/diff", "/matrix", "/matrix/irap", "/map", "/ssp", "/findings", "/components", "/component-def", "/assess", "/legacy", "/validate", "/fetch"} {
+	for _, ep := range []string{"/apply", "/diff", "/matrix", "/matrix/irap", "/map", "/ssp", "/findings", "/components", "/component-def", "/assess", "/legacy", "/validate", "/resolve", "/overdue", "/fetch"} {
 		if !strings.Contains(string(body), ep) {
 			t.Errorf("index missing %s", ep)
 		}
