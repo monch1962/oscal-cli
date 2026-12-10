@@ -31,6 +31,7 @@ import (
 	"github.com/monch1962/oscal-cli/internal/componentdef"
 	"github.com/monch1962/oscal-cli/internal/components"
 	"github.com/monch1962/oscal-cli/internal/diff"
+	"github.com/monch1962/oscal-cli/internal/docx"
 	"github.com/monch1962/oscal-cli/internal/ingest"
 	"github.com/monch1962/oscal-cli/internal/legacy"
 	"github.com/monch1962/oscal-cli/internal/mapping"
@@ -38,6 +39,7 @@ import (
 	"github.com/monch1962/oscal-cli/internal/mirror"
 	"github.com/monch1962/oscal-cli/internal/oscal"
 	"github.com/monch1962/oscal-cli/internal/oscalmeta"
+	"github.com/monch1962/oscal-cli/internal/pdf"
 	"github.com/monch1962/oscal-cli/internal/poam"
 	"github.com/monch1962/oscal-cli/internal/render"
 	"github.com/monch1962/oscal-cli/internal/resolve"
@@ -1177,6 +1179,7 @@ type reportReq struct {
 	Client  string          `json:"client"`
 	Marking string          `json:"marking"`
 	Title   string          `json:"title"`
+	Brand   string          `json:"brand"`
 	Format  string          `json:"format"`
 }
 
@@ -1186,7 +1189,8 @@ func handleReport(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusBadRequest, fmt.Errorf("decode: %w", err))
 		return
 	}
-	if _, ok := reqFormat(w, req.Format, "json"); !ok {
+	format, ok := reqFormat(w, req.Format, "json", "md", "html", "docx", "pdf")
+	if !ok {
 		return
 	}
 	if len(req.AR) == 0 {
@@ -1201,12 +1205,120 @@ func handleReport(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusBadRequest, err)
 		return
 	}
-	out, err := json.Marshal(m)
-	if err != nil {
-		apiError(w, http.StatusInternalServerError, err)
+	if format == "json" {
+		out, err := json.Marshal(m)
+		if err != nil {
+			apiError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeResult(w, format, out)
 		return
 	}
-	writeResult(w, "json", out)
+	// A rendered document needs a brand pack, resolved by name. The renderer
+	// and the content type both come from the same helper the CLI uses, so a
+	// served report is byte-for-byte what --format md would print.
+	data, ct, err := serveRender(m, format, req.Brand)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Write(data)
+}
+
+// serveRender renders the report model into markdown/html/docx/pdf via a brand
+// pack resolved by name. It returns the bytes and the content type.
+func serveRender(m report.Model, format, brand string) ([]byte, string, error) {
+	path, err := findBrandPack(brand)
+	if err != nil {
+		return nil, "", err
+	}
+	b, err := docx.LoadBrand(path)
+	if err != nil {
+		return nil, "", err
+	}
+	m.Report.Provenance.Renderer = docx.Engine()
+	m.Report.Provenance.Template = &report.Template{ID: b.ID, SHA256: refDigest(b.ReferenceDoc)}
+	switch format {
+	case "md":
+		data, err := docx.Markdown(m, b)
+		return data, "text/markdown", err
+	case "html":
+		data, err := docx.HTML(m, b)
+		return data, "text/html", err
+	case "docx":
+		data, err := docx.Render(m, b)
+		return data, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", err
+	case "pdf":
+		engine, err := pdf.Select(pdf.Auto)
+		if err != nil {
+			return nil, "", err
+		}
+		m.Report.Provenance.Renderer += "+pdf/" + engine
+		var data []byte
+		if engine == pdf.Soffice {
+			var d []byte
+			if d, err = docx.Render(m, b); err == nil {
+				data, err = pdf.FromDOCX(d)
+			}
+		} else {
+			var md []byte
+			if md, err = docx.Markdown(m, b); err == nil {
+				data, err = pdf.FromMarkdown(md)
+			}
+		}
+		return data, "application/pdf", err
+	}
+	return nil, "", fmt.Errorf("unhandled rendered format %q", format)
+}
+
+// findBrandPack resolves a brand pack name to its brand.json, searching
+// report/brand/<name> relative to the server's working directory and walkings
+// up towards the repo root. A value with a slash is taken as a literal path so
+// a caller can point at a custom pack outside the repo.
+func findBrandPack(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "", errors.New("a rendered report needs a brand pack (--brand/report/brand/<name>)")
+	}
+	if strings.Contains(name, "/") || strings.HasSuffix(name, ".json") {
+		// a literal path: resolved against the working directory so a caller
+		// can point at a custom pack outside the repo.
+		if filepath.IsAbs(name) {
+			return name, nil
+		}
+		wd, err := os.Getwd()
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(wd, name), nil
+	}
+	dir, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	for i := 0; i < 4; i++ {
+		cand := filepath.Join(dir, "report", "brand", name, "brand.json")
+		if st, serr := os.Stat(cand); serr == nil && !st.IsDir() {
+			return cand, nil
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+	}
+	return "", fmt.Errorf("brand pack %q not found under report/brand/ (looking from %s)", name, pwdOrEmpty())
+}
+
+// pwdOrEmpty is the working directory for an error message, or "" if it cannot
+// be read (the resolution loop already handled the failure path).
+func pwdOrEmpty() string {
+	dir, err := os.Getwd()
+	if err != nil {
+		return "<unknown>"
+	}
+	return dir
 }
 
 type trendReq struct {
