@@ -29,6 +29,8 @@
 //	validate --file FILE [--format text|json] [--full]                               structural conformance check (--full: against the pinned NIST schema)
 //	                                                                    (catalog, SSP, component-definition, assessment-results)
 //	resolve --profile FILE [--format text|json]                         combine several catalogues into one assessed control list
+//	profile --catalog FILE --controls id1,id2 --title T --version V [--out PATH]
+//	                                                                     author an OSCAL profile (author half of the author/resolve symmetry)
 //	assess   --component-def FILE [--format xlsx|json|text] [--out PATH]  harvest a component-definition's hardening controls into an assessor scaffold workbook (xlsx requires --out)
 //	legacy   --input FILE [--threshold F] [--format text|json|controls] normalize adapter rows
 //	legacy   --connector xlsx|pdf --input FILE [--threshold F]          extract rows from a workbook/PDF, then normalize
@@ -131,6 +133,8 @@ func main() {
 		cmdReport(os.Args[2:])
 	case "publish":
 		cmdPublish(os.Args[2:])
+	case "profile":
+		cmdProfile(os.Args[2:])
 	case "help", "-h", "--help":
 		usageFor(os.Args[2:])
 	default:
@@ -211,6 +215,10 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
   oscal-cli resolve  --profile FILE [--format text|json]
                        combine several catalogues into one flat assessed control list, following a
                        profile's imports (the OSCAL tailoring step)
+  oscal-cli profile  --catalog FILE --controls id1,id2 --title T --version V [--out PATH]
+                       author an OSCAL profile from a catalogue + a control pick list (the
+                       author half of the author/resolve symmetry; fails if a picked control
+                       is not in the catalogue)
   oscal-cli assess   --component-def FILE [--format xlsx|json|text] [--out PATH]
                        harvest a component-definition's hardening controls into an assessor scaffold workbook (xlsx requires --out)
   oscal-cli legacy   --input FILE [--threshold F] [--format text|json|controls]
@@ -238,6 +246,7 @@ Verbs:
   matrix         render a markdown traceability matrix for in-scope controls,
                  or an IRAP control-matrix scaffold with --irap
   plan           issue an assessment plan: the scope and the system security plan it assesses
+  profile        author an OSCAL profile from a catalogue + a control pick list (author half of the author/resolve symmetry)
   overdue        the risks past their deadline, most late first (exits 1 when any is late)
   publish        publish the report as a Confluence page; only pages this tool created are updated
   remediate      merge a client's remediation response into the POA&M, append-only

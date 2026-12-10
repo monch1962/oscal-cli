@@ -42,6 +42,11 @@ matter and a sample of what comes out. This is the long form of the
 # a nested profile import, with-child-controls:no, merge.custom, set-parameters and alters
 ./bin/oscal-cli resolve --profile testdata/resolve-composite/full/top.profile.json --format json \
   | ./bin/oscal-cli validate --file -
+# Author a profile from a catalogue + a control pick list (the author half of
+# the author/resolve symmetry): fails if a picked control is not in the catalogue.
+./bin/oscal-cli profile --catalog testdata/resolve-composite/cirmp.catalog.json \
+  --controls CIRMP-S6,CIRMP-S8 --title "Supplier baseline" --version 2026-12 \
+  | ./bin/oscal-cli validate --file - --full
 
 # Author-facing traceability matrix (one control satisfying several frameworks)
 ./bin/oscal-cli matrix --controls testdata/controls-protected.json

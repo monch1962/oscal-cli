@@ -103,6 +103,7 @@ as fresh. The long form, with every flag and a sample of each output, is
 | `findings` | Assessment results from a filled workbook; `--poam` adds the POA&M |
 | `rollup` | Several assessment-results documents side by side |
 | `resolve` | The NIST profile-resolution engine: import several catalogues (or nested profiles), select by id/glob, and apply merge + alter + set-parameter directives into one deterministic assessed control list |
+| `profile` | Author an OSCAL profile from a catalogue + a control pick list (the author half of the author/resolve symmetry); fails if a picked control is not in the catalogue |
 | `report` | The report model a branded DOCX/PDF/wiki page is rendered from |
 | `stale` | Whether a baseline version still holds (exit 1 when it does not) |
 | `trend` | Two snapshots compared: closed, reopened, still-open, new, dropped |
