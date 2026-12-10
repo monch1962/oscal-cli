@@ -43,7 +43,7 @@ bytes), and describes or records rather than certifies.
 - Catalogues: [frameworks](docs/guide/05-catalogues.md#framework-coverage),
   [staleness](docs/guide/05-catalogues.md#baseline-staleness)
 - Quality: [checked against the reference implementation](docs/guide/06-verification.md#checking-against-the-reference-implementation)
-- Web UI: [the wizard-driven interface spec](docs/webui/SPEC.md) (personas, wizard flows, backend mapping)
+- Web UI: [the wizard-driven interface spec](docs/webui/SPEC.md) (personas, wizard flows, backend mapping); `serve` serves it at `GET /` — see [REST API](docs/guide/01-using-it.md#rest-api-serve)
 
 ## Build
 
