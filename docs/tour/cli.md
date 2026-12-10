@@ -33,10 +33,15 @@ matter and a sample of what comes out. This is the long form of the
   --new build/ism/ISM_PROTECTED-baseline-resolved-profile_catalog.json
 
 # ── Build the record ─────────────────────────────────────────────────────
-# Combine several catalogues into one flat assessed control list. The profile
-# imports each source catalogue (CIRMP flat, AESCSF nested-groups); a sibling
-# catalogue resolves relative to the profile.
+# The NIST profile-resolution engine: combine several catalogues (or nested
+# profiles) into one deterministic assessed control list. An import selects by
+# literal id, wildcard glob (matching), or include-all; merge (flat/as-is/
+# custom), alter (adds/removes), and set-parameter directives tailor it. A
+# profile imports another profile by href the same way it imports a catalogue.
 ./bin/oscal-cli resolve --profile testdata/resolve-composite/composite.profile.json
+# a nested profile import, with-child-controls:no, merge.custom, set-parameters and alters
+./bin/oscal-cli resolve --profile testdata/resolve-composite/full/top.profile.json --format json \
+  | ./bin/oscal-cli validate --file -
 
 # Author-facing traceability matrix (one control satisfying several frameworks)
 ./bin/oscal-cli matrix --controls testdata/controls-protected.json

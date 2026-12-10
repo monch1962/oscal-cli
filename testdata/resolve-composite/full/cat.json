@@ -1,0 +1,11 @@
+{
+  "catalog": {
+    "uuid": "f1000000-0000-4000-8000-000000000001",
+    "metadata": { "title": "Catalogue fixture", "version": "1" },
+    "controls": [
+      { "id": "ac-1", "title": "Plan", "parts": [{ "id": "p1", "name": "param", "prose": "placeholder" }] },
+      { "id": "ac-1.1", "title": "Plan child" },
+      { "id": "ac-3", "title": "Respond" }
+    ]
+  }
+}

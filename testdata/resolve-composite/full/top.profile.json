@@ -1,0 +1,23 @@
+{
+  "profile": {
+    "uuid": "30000000-0000-4000-8000-000000000020",
+    "metadata": { "title": "Full-engine profile fixture", "version": "1" },
+    "imports": [
+      {
+        "href": "sub.profile.json",
+        "include-controls": [
+          { "with-child-controls": "no", "with-ids": ["ac-1"] },
+          { "with-ids": ["ac-3"] }
+        ]
+      }
+    ],
+    "merge": {
+      "custom": {
+        "groups": [
+          { "title": "Plans", "with-ids": ["ac-1"] },
+          { "title": "Responses", "with-ids": ["ac-3"] }
+        ]
+      }
+    }
+  }
+}

@@ -1,9 +1,19 @@
-// Package resolve composes OSCAL catalogues into a concrete, assessed control
-// list. The existing Apply entry mirror ASD's pre-resolved classification
-// profiles; this profile-resolution machinery lets a profile IMPORT several
-// catalogues (e.g. CIRMP + AESCSF + SOCI), select a slice of each, exclude
-// unwanted controls, and merge the results into ONE deterministic flat list.
-// It selects and tailors; it never asserts a system is compliant.
+// Package resolve implements the NIST OSCAL profile-resolution engine: it
+// composes several source catalogues (or nested profiles) into one concrete,
+// assessed control list.
+//
+// A profile IMPORTS sources (e.g. CIRMP + AESCSF + SOCI), SELECTS a slice of
+// each (include-all, by literal id, or by wildcard glob; with-child-controls
+// and exclude-controls narrow it), then STRUCTURES and TAILORS the result.
+// Resolution applies the full NIST directive surface — merge (flat dedupe,
+// as-is, or custom grouping), modify.alters (adds/removes on selected
+// controls), and modify.set-parameters — deterministically, so identical
+// input always yields byte-identical output.
+//
+// The separate Apply entry mirrors ASD's pre-resolved classification
+// profiles (the ISM selection by au:* prop). This machinery is the generic
+// profile resolver; it selects and tailors, and never asserts a system is
+// compliant.
 package resolve
 
 import (
@@ -296,8 +306,9 @@ func fileResolver(base string, visiting map[string]bool) Loader {
 //   - combine:false: same-id controls from different imports kept as separate
 //     rows (the rare opt-out).
 //
-// The modify directive (set-parameters, alters) is applied afterwards (full
-// engine cycles); it is a no-op here until those cycles land.
+// The modify directive (set-parameters, alters) is applied afterwards: alters
+// mutate selected controls (adds/removes), then set-parameters propagates
+// parameter values to every control carrying them.
 func Resolve(p Profile, load Loader) ([]oscal.Control, error) {
 	imported := make([][]oscal.Control, len(p.Profile.Imports))
 	for i, imp := range p.Profile.Imports {
