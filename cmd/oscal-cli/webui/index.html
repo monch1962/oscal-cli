@@ -289,6 +289,16 @@ async function runStep(i){
       if(ok){ out.textContent += "\n\n✔ document is conformant"; }
     } else {
       const b = stepBody(s);
+      // A step whose required document field is empty would only get a 400
+      // back ("document root is not ..."). Refuse politely before the API.
+      const missing = (s.fields||[]).filter(f =>
+        (f.kind==="doc" || (f.big && !f.kind)) &&
+        !$("f-"+f.k).value.trim()
+      ).map(f => f.l);
+      if(missing.length > 0){
+        out.textContent = "✖ This step needs a document first: " + missing.join(", ") + ".\nPaste it into the field above, then Run again.";
+        return;
+      }
       if(s.out){
         // Binary artifact (xlsx/docx): fetch as ArrayBuffer. postJSON's
         // r.text() would decode the bytes as UTF-8 and corrupt the ZIP.
