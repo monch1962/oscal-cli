@@ -417,6 +417,80 @@ func TestServeValidateFull(t *testing.T) {
 	}
 }
 
+// TestServeProfile authors an OSCAL profile over HTTP from a catalogue
+// document in the body + a control pick list. The import href is the
+// client-supplied workspace catalogue id, not a disk basename, and a pick the
+// catalogue does not carry is a 400 (anti-dangling gate).
+func TestServeProfile(t *testing.T) {
+	cat := `{"catalog":{"uuid":"c1","metadata":{"title":"c","version":"1"},
+		"controls":[{"id":"CIRMP-S6","title":"Material risk"},{"id":"CIRMP-S8","title":"Cyber hazards"}]}}`
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/profile", map[string]any{
+		"catalog":     json.RawMessage(cat),
+		"catalog_id":  "coresys",
+		"title":       "Supplier baseline",
+		"version":     "2026-12",
+		"control_ids": []string{"CIRMP-S6", "CIRMP-S8"},
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, body: %s", resp.StatusCode, body)
+	}
+	var out struct {
+		Profile struct {
+			UUID     string `json:"uuid"`
+			Metadata struct {
+				Title   string `json:"title"`
+				Version string `json:"version"`
+			} `json:"metadata"`
+			Imports []struct {
+				Href    string `json:"href"`
+				Include []struct {
+					WithIDs []string `json:"with-ids"`
+				} `json:"include-controls"`
+			} `json:"imports"`
+		} `json:"profile"`
+	}
+	if err := json.Unmarshal(body, &out); err != nil {
+		t.Fatalf("unmarshal: %v\n%s", err, body)
+	}
+	if out.Profile.UUID == "" {
+		t.Error("profile has no uuid")
+	}
+	if out.Profile.Metadata.Title != "Supplier baseline" || out.Profile.Metadata.Version != "2026-12" {
+		t.Errorf("metadata = %+v", out.Profile.Metadata)
+	}
+	if len(out.Profile.Imports) != 1 {
+		t.Fatalf("imports = %+v, want one import", out.Profile.Imports)
+	}
+	if out.Profile.Imports[0].Href != "coresys" {
+		t.Errorf("import href = %q, want the workspace catalogue id coresys", out.Profile.Imports[0].Href)
+	}
+	if len(out.Profile.Imports[0].Include) != 1 {
+		t.Fatalf("include-controls = %+v", out.Profile.Imports[0].Include)
+	}
+	if got := strings.Join(out.Profile.Imports[0].Include[0].WithIDs, ","); got != "CIRMP-S6,CIRMP-S8" {
+		t.Errorf("with-ids = %q, want CIRMP-S6,CIRMP-S8", got)
+	}
+
+	// a dropped required field is a 400
+	resp2, body2 := postJSON(t, srv, "/profile", map[string]any{"catalog": json.RawMessage(cat)})
+	if resp2.StatusCode != 400 {
+		t.Fatalf("missing-field status = %d, want 400; body: %s", resp2.StatusCode, body2)
+	}
+
+	// a dangling pick is a 400
+	resp3, body3 := postJSON(t, srv, "/profile", map[string]any{
+		"catalog": json.RawMessage(cat), "catalog_id": "coresys",
+		"title": "b", "version": "1", "control_ids": []string{"NOPE-X"},
+	})
+	if resp3.StatusCode != 400 {
+		t.Fatalf("dangling pick status = %d, want 400; body: %s", resp3.StatusCode, body3)
+	}
+	if !strings.Contains(string(body3), "NOPE-X") {
+		t.Errorf("400 body should name the dangling control: %s", body3)
+	}
+}
+
 func TestServeValidateReportsProblems(t *testing.T) {
 	srv := newServer(t)
 	resp, body := postJSON(t, srv, "/validate", map[string]any{

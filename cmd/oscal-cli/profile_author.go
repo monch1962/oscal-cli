@@ -29,18 +29,27 @@ import (
 // ProfileOptions are the inputs to profileAuthor.
 type ProfileOptions struct {
 	Catalog    string   // path to the source catalogue (JSON)
+	CatalogID  string   // href the profile's import marks the catalogue by; empty -> basename of Catalog
 	Title      string   // profile title
 	Version    string   // profile version
 	ControlIDs []string // the controls the profile selects (with-ids)
 }
 
-// profileAuthor builds a zero-touch OSCAL profile from a catalogue and a
+// profileAuthor builds a zero-touch OSCAL profile from a catalogue file and a
 // control pick list, returning the profile document bytes.
 func profileAuthor(opts ProfileOptions) ([]byte, error) {
 	data, err := os.ReadFile(opts.Catalog)
 	if err != nil {
 		return nil, fmt.Errorf("read catalogue: %w", err)
 	}
+	return profileAuthorFromBytes(data, opts)
+}
+
+// profileAuthorFromBytes builds the profile from an already-loaded catalogue
+// document. Both the CLI (after ReadFile) and the HTTP surface (a document in
+// the request body) hand their catalogue in here; the anti-dangling gate and
+// the OSCAL emission live in this one place so the two surfaces cannot drift.
+func profileAuthorFromBytes(data []byte, opts ProfileOptions) ([]byte, error) {
 	cat, err := ingest.CatalogFromBytes(data)
 	if err != nil {
 		return nil, fmt.Errorf("parse catalogue: %w", err)
@@ -63,9 +72,13 @@ func profileAuthor(opts ProfileOptions) ([]byte, error) {
 		return nil, fmt.Errorf("selected control(s) not in catalogue %s: %s", opts.Catalog, joinQuoted(dangling))
 	}
 
-	// The profile import marks the catalogue by its basename so the same file
-	// tree resolve and author can round-trip (the catalogue sits beside the
-	// profile).
+	// The profile import marks the catalogue. The CLI writes the basename so
+	// the same file tree resolve and author can round-trip; the HTTP surface
+	// writes the workspace catalogue id the caller chose.
+	href := opts.CatalogID
+	if href == "" {
+		href = filepath.Base(opts.Catalog)
+	}
 	stamp, err := oscalmeta.Resolve("")
 	if err != nil {
 		return nil, err
@@ -75,7 +88,7 @@ func profileAuthor(opts ProfileOptions) ([]byte, error) {
 			UUID:     oscal.DeriveUUID("profile", opts.Title, opts.Version),
 			Metadata: resolveProfileMetadata{Title: opts.Title, Version: opts.Version, LastModified: stamp.LastModified, OscalVersion: oscalmeta.OscalVersion},
 			Imports: []resolveProfileImport{{
-				Href: filepath.Base(opts.Catalog),
+				Href: href,
 				IncludeControls: []resolveProfileSelect{{
 					WithIDs: opts.ControlIDs,
 				}},

@@ -190,6 +190,7 @@ func serveMux() *http.ServeMux {
 	mux.HandleFunc("POST /matrix", handleMatrix)
 	mux.HandleFunc("POST /matrix/irap", handleIRAP)
 	mux.HandleFunc("POST /map", handleMap)
+	mux.HandleFunc("POST /profile", handleProfile)
 	mux.HandleFunc("POST /ssp", handleSSP)
 	mux.HandleFunc("POST /findings", handleFindings)
 	mux.HandleFunc("POST /report", handleReport)
@@ -352,8 +353,8 @@ func fetchArtifact(art mirror.Artifact) ([]byte, error) {
 func handleIndex(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintln(w, "oscal-cli serve — the CLI verbs over HTTP. POST JSON documents; a 'format' field selects text|csv|jsonl|xlsx (default json).")
 	for _, ep := range []string{
-		"/apply", "/diff", "/matrix", "/matrix/irap", "/map", "/ssp",
-		"/findings", "/components", "/component-def", "/assess", "/legacy",
+		"/apply", "/diff", "/matrix", "/matrix/irap", "/map", "/profile",
+		"/ssp", "/findings", "/components", "/component-def", "/assess", "/legacy",
 		"/validate", "/resolve", "/overdue", "/plan", "/rollup", "/stale",
 		"/version", "/fetch", "/report", "/trend", "/remediate",
 	} {
@@ -1405,4 +1406,58 @@ func handleOverdue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeResult(w, format, out)
+}
+
+// profileReq is /profile's body: the source catalogue document, the workspace
+// catalogue id the profile's import will reference, the profile identity, and
+// the control pick list.
+type profileReq struct {
+	Catalog    json.RawMessage `json:"catalog"`
+	CatalogID  string          `json:"catalog_id"`
+	Title      string          `json:"title"`
+	Version    string          `json:"version"`
+	ControlIDs []string        `json:"control_ids"`
+	Format     string          `json:"format"`
+}
+
+// handleProfile authors an OSCAL profile from a catalogue document in the body
+// and a control pick list — the author half of the author/resolve symmetry over
+// HTTP. The anti-dangling gate applies exactly as on the CLI: a picked control
+// the catalogue does not carry is a 400, never a silently-broken profile. The
+// import href is the caller's workspace catalogue id, so the profile points at
+// the workspace document rather than a disk sibling.
+func handleProfile(w http.ResponseWriter, r *http.Request) {
+	var req profileReq
+	if err := decodeJSON(w, r, &req); err != nil {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("decode: %w", err))
+		return
+	}
+	if len(req.Catalog) == 0 {
+		apiError(w, http.StatusBadRequest, errors.New("need catalog: the source catalogue document"))
+		return
+	}
+	if req.CatalogID == "" {
+		apiError(w, http.StatusBadRequest, errors.New("need catalog_id: the workspace id this catalogue is known by"))
+		return
+	}
+	if req.Title == "" || req.Version == "" || len(req.ControlIDs) == 0 {
+		apiError(w, http.StatusBadRequest, errors.New("need title, version, and at least one control_id"))
+		return
+	}
+	format, ok := reqFormat(w, req.Format, "json")
+	if !ok {
+		return
+	}
+	data, err := profileAuthorFromBytes(req.Catalog, ProfileOptions{
+		Catalog:    req.CatalogID,
+		CatalogID:  req.CatalogID,
+		Title:      req.Title,
+		Version:    req.Version,
+		ControlIDs: req.ControlIDs,
+	})
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	writeResult(w, format, data)
 }
