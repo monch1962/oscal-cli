@@ -637,5 +637,3 @@ func applySetParameters(params []SetParameter, controls []oscal.Control) []oscal
 	}
 	return controls
 }
-
-
