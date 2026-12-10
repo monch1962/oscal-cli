@@ -20,12 +20,88 @@ type Profile struct {
 	Profile ProfileBody `json:"profile"`
 }
 
-// ProfileBody holds the imports that pull controls from source catalogues.
+// ProfileBody holds the imports that pull controls from source catalogues,
+// plus the optional merge (structuring) and modify (set-parameters + alters)
+// directives the full NIST resolution engine applies.
 type ProfileBody struct {
 	UUID     string   `json:"uuid"`
 	Imports  []Import `json:"imports"`
 	Metadata Metadata `json:"metadata"`
+	Merge    *Merge   `json:"merge,omitempty"`
+	Modify   *Modify  `json:"modify,omitempty"`
 }
+
+// Merge carries the NIST merge directive: how controls are structured after
+// resolution. The three mutually-exclusive branches mirror the schema anyOf:
+// flat (default), as-is (retain each import's provenance as a group), and
+// custom (explicit named groups). Combine governs whether a control appearing
+// in several imports is deduped (default true) or kept as separate rows.
+type Merge struct {
+	Combine *bool        `json:"combine,omitempty"`
+	Flat    *struct{}    `json:"flat,omitempty"`
+	AsIs    bool         `json:"as-is,omitempty"`
+	Custom  *MergeCustom `json:"custom,omitempty"`
+}
+
+// Modify carries the NIST modify directive: set-parameters and alters applied
+// to selected controls at resolution time. Fleshed out in the full-engine
+// cycles (set-parameters, adds, removes).
+type Modify struct {
+	SetParameters []SetParameter `json:"set-parameters,omitempty"`
+	Alters        []Alter        `json:"alters,omitempty"`
+}
+
+// SetParameter sets a parameter's value at resolution (Cycle C).
+type SetParameter struct {
+	ParamID string   `json:"param-id"`
+	Values  []string `json:"value,omitempty"`
+}
+
+// Alter mutates one selected control (Cycle B).
+type Alter struct {
+	ControlID string     `json:"control-id"`
+	Adds      []Addition `json:"adds,omitempty"`
+	Removes   []Removal  `json:"removes,omitempty"`
+}
+
+// Addition inserts props/parts/params into a control (Cycle B).
+type Addition struct {
+	Position string       `json:"position,omitempty"`
+	ByID     string       `json:"by-id,omitempty"`
+	Title    string       `json:"title,omitempty"`
+	Props    []oscal.Prop `json:"props,omitempty"`
+	Params   []Parameter  `json:"params,omitempty"`
+}
+
+// Removal takes items out of a control by id/class/name (Cycle B).
+type Removal struct {
+	ByNameID   string `json:"by-id,omitempty"`
+	ByClass    string `json:"by-class,omitempty"`
+	ByItemName string `json:"by-item-name,omitempty"`
+}
+
+// Parameter is the OSCAL parameter shape used in adds/props (Cycle C).
+type Parameter struct {
+	ID     string   `json:"id"`
+	Label  string   `json:"label,omitempty"`
+	Values []string `json:"value,omitempty"`
+}
+
+// MergeCustom names the explicit groups a resolution arranges into.
+type MergeCustom struct {
+	Groups []*MergeGroup `json:"groups,omitempty"`
+}
+
+// MergeGroup is one custom group: a title and the control ids to place in it
+// (via an included selection, i.e. include-controls with-ids references).
+type MergeGroup struct {
+	Title   string   `json:"title"`
+	WithIds []string `json:"with-ids,omitempty"`
+}
+
+// groupProp is the synthetic prop the engine tags each resolved control with
+// so downstream tooling can render grouping.
+const groupProp = "x-group"
 
 // Metadata is the minimal title/version block used when rendering.
 type Metadata struct {
@@ -128,9 +204,20 @@ func (e *MissingImportError) Error() string {
 // list. Import order, then selection order within each import, is preserved.
 // Selection is strict: an unresolvable import is an error (never a silent
 // empty contribution) so a wrong href cannot quietly shrink the assessed set.
+//
+// Resolution then applies the profile's merge directive (NIST semantics):
+//   - default / flat: controls deduped by id (first import wins), first-
+//     appearance order;
+//   - as-is: each control tagged with its source import as a group;
+//   - custom: controls placed in the named groups the profile declares;
+//   - combine:false: same-id controls from different imports kept as separate
+//     rows (the rare opt-out).
+//
+// The modify directive (set-parameters, alters) is applied afterwards (full
+// engine cycles); it is a no-op here until those cycles land.
 func Resolve(p Profile, load Loader) ([]oscal.Control, error) {
-	var out []oscal.Control
-	for _, imp := range p.Profile.Imports {
+	imported := make([][]oscal.Control, len(p.Profile.Imports))
+	for i, imp := range p.Profile.Imports {
 		controls, err := load(imp.Href)
 		if err != nil {
 			return nil, err
@@ -139,9 +226,92 @@ func Resolve(p Profile, load Loader) ([]oscal.Control, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, selected...)
+		imported[i] = selected
+	}
+
+	out := applyMerge(p.Profile.Merge, imported)
+
+	if m := p.Profile.Modify; m != nil {
+		out = applyAltars(m.Alters, out)
+		out = applySetParameters(m.SetParameters, out)
 	}
 	return out, nil
+}
+
+// applyMerge applies the profile's merge directive to the per-import selected
+// control lists.
+func applyMerge(m *Merge, imported [][]oscal.Control) []oscal.Control {
+	if m != nil && m.Custom != nil {
+		return mergeCustom(m.Custom, imported)
+	}
+	if m != nil && m.AsIs {
+		return mergeTaggedByImport(imported)
+	}
+
+	combine := true
+	if m != nil && m.Combine != nil {
+		combine = *m.Combine
+	}
+	if !combine {
+		// keep same-id controls from different imports as separate rows
+		var out []oscal.Control
+		for _, list := range imported {
+			out = append(out, list...)
+		}
+		return out
+	}
+
+	// default: merged flat, deduped by id, first import wins, first-appearance
+	// order; combined rows keep the first occurrence's content.
+	var out []oscal.Control
+	seen := make(map[string]bool)
+	for _, list := range imported {
+		for _, c := range list {
+			if seen[c.ID] {
+				continue
+			}
+			seen[c.ID] = true
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// mergeTaggedByImport tags each selected control with its import index as an
+// x-group prop, retaining the as-is provenance of each source catalogue.
+func mergeTaggedByImport(imported [][]oscal.Control) []oscal.Control {
+	var out []oscal.Control
+	for i, list := range imported {
+		for _, c := range list {
+			c.Props = append(c.Props, oscal.Prop{Name: groupProp, Value: fmt.Sprintf("import-%d", i+1)})
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// mergeCustom places each selected control into its named custom group, tagged
+// with the group title. Controls not named by any group retain a default flat
+// placement (no tag).
+func mergeCustom(custom *MergeCustom, imported [][]oscal.Control) []oscal.Control {
+	// build id -> group title from the declared groups
+	groupByID := map[string]string{}
+	for _, g := range custom.Groups {
+		for _, id := range g.WithIds {
+			groupByID[id] = g.Title
+		}
+	}
+
+	var out []oscal.Control
+	for _, list := range imported {
+		for _, c := range list {
+			if t, ok := groupByID[c.ID]; ok {
+				c.Props = append(c.Props, oscal.Prop{Name: groupProp, Value: t})
+			}
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // selected applies the import's include/exclude to a catalogue's controls.
@@ -178,6 +348,25 @@ func selected(imp Import, controls []oscal.Control) ([]oscal.Control, error) {
 		out = append(out, c)
 	}
 	return out, nil
+}
+
+// applyAltars applies each alter's adds/removes to its targeted control.
+// Full NIST alter semantics live here once the alter cycles land; cycles A
+// only establishes that the pipeline calls it (no-op with no alters).
+func applyAltars(altars []Alter, controls []oscal.Control) []oscal.Control {
+	if len(altars) == 0 {
+		return controls
+	}
+	return controls
+}
+
+// applySetParameters sets parameter values declared by the profile's
+// set-parameters directive. Cycle C fills in the body.
+func applySetParameters(params []SetParameter, controls []oscal.Control) []oscal.Control {
+	if len(params) == 0 {
+		return controls
+	}
+	return controls
 }
 
 // flattened concatenates the with-ids across one include/exclude array, in
