@@ -451,10 +451,34 @@ func (r Removal) hasCriteria() bool {
 }
 
 // applySetParameters sets parameter values declared by the profile's
-// set-parameters directive. Cycle C fills in the body.
+// set-parameters directive. A parameter is modelled as a control part with
+// name=="param" and id==param-id; setting propagates the configured value(s)
+// (comma-joined) to every control that carries that param, across all imports.
+// Parameters not named in the directive are left untouched. A param-id that no
+// control carries is harmless (set-values are allowed to be unused), matching
+// NIST's guidance that a set-parameter may target a parameter that resolution
+// does not surface.
 func applySetParameters(params []SetParameter, controls []oscal.Control) []oscal.Control {
 	if len(params) == 0 {
 		return controls
+	}
+	by := map[string]string{}
+	for _, p := range params {
+		by[p.ParamID] = strings.Join(p.Values, ", ")
+	}
+	if len(by) == 0 {
+		return controls
+	}
+	for i := range controls {
+		parts := controls[i].Parts
+		for pi := range parts {
+			if parts[pi].Name == "param" {
+				if v, ok := by[parts[pi].ID]; ok {
+					parts[pi].Prose = v
+				}
+			}
+		}
+		controls[i].Parts = parts
 	}
 	return controls
 }
