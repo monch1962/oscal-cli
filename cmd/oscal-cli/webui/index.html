@@ -288,11 +288,19 @@ async function runStep(i){
       out.textContent = "HTTP "+res.status+"\n"+res.body;
       if(ok){ out.textContent += "\n\n✔ document is conformant"; }
     } else {
-      const b = stepBody(s); res = await postJSON(s.ep, b);
-      if(s.out){ download(res.body, "artifact."+s.out, s.out==="xlsx"?"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"); out.textContent = "HTTP "+res.status+"\ndownloaded artifact ("+res.body.length+" bytes)"; }
-      else out.textContent = "HTTP "+res.status+"\n"+res.body;
-      if(res.status===200 && s.gate==="full"){ const ok = await validateIt(res.body); if(!ok) out.textContent += "\n\n✖ produced document FAILED full schema validation"; else out.textContent += "\n\n✔ produced document passes --full"; }
-      else if(res.status===200 && s.gate==="publish"){ out.textContent += "\n\n→ next: open the Publish tab and dry-run this content"; }
+      const b = stepBody(s);
+      if(s.out){
+        // Binary artifact (xlsx/docx): fetch as ArrayBuffer. postJSON's
+        // r.text() would decode the bytes as UTF-8 and corrupt the ZIP.
+        res = await postBinary(s.ep, b);
+        if(res.status===200){ download(new Uint8Array(res.arrayBuffer), "artifact."+s.out, s.out==="xlsx"?"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"); out.textContent = "HTTP "+res.status+"\ndownloaded artifact ("+res.arrayBuffer.byteLength+" bytes)"; }
+        else out.textContent = "HTTP "+res.status+"\n"+new TextDecoder().decode(res.arrayBuffer);
+      } else {
+        res = await postJSON(s.ep, b);
+        out.textContent = "HTTP "+res.status+"\n"+res.body;
+        if(res.status===200 && s.gate==="full"){ const ok = await validateIt(res.body); if(!ok) out.textContent += "\n\n✖ produced document FAILED full schema validation"; else out.textContent += "\n\n✔ produced document passes --full"; }
+        else if(res.status===200 && s.gate==="publish"){ out.textContent += "\n\n→ next: open the Publish tab and dry-run this content"; }
+      }
     }
     if(res && res.status===200){
       stepsDone.add(i);
@@ -317,6 +325,11 @@ async function postJSON(path, body){
   const r = await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
   const text = await r.text();
   return {status:r.status, body:text};
+}
+async function postBinary(path, body){
+  const r = await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const buf = await r.arrayBuffer();
+  return {status:r.status, arrayBuffer:buf};
 }
 
 function renderPalette(){
