@@ -34,6 +34,7 @@ import (
 	"github.com/monch1962/oscal-cli/internal/ingest"
 	"github.com/monch1962/oscal-cli/internal/legacy"
 	"github.com/monch1962/oscal-cli/internal/mapping"
+	"github.com/monch1962/oscal-cli/internal/mappingdoc"
 	"github.com/monch1962/oscal-cli/internal/mirror"
 	"github.com/monch1962/oscal-cli/internal/oscal"
 	"github.com/monch1962/oscal-cli/internal/oscalmeta"
@@ -580,7 +581,7 @@ func handleMap(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusBadRequest, fmt.Errorf("decode: %w", err))
 		return
 	}
-	format, ok := reqFormat(w, req.Format, "json", "csv", "text")
+	format, ok := reqFormat(w, req.Format, "json", "csv", "text", "oscal")
 	if !ok {
 		return
 	}
@@ -601,6 +602,25 @@ func handleMap(w http.ResponseWriter, r *http.Request) {
 	frameworks, err := m.All(controls)
 	if err != nil {
 		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	if format == "oscal" {
+		// The OSCAL Mapping model: the portable, tool-neutral form of the
+		// overlay this verb computes — the same document the CLI's
+		// --format oscal emits, so a served cross-walk is interchangeable
+		// with one authored at the shell.
+		out, err := mappingdoc.Build(controls, frameworks, mappingdoc.Options{
+			Title:     "ISM cross-framework overlay",
+			Version:   "2026-12",
+			Method:    mappingdoc.MethodAutomation,
+			Status:    mappingdoc.StatusComplete,
+			SourceRef: "ISM controls",
+		})
+		if err != nil {
+			apiError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeResult(w, format, out)
 		return
 	}
 	switch format {

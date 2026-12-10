@@ -21,6 +21,7 @@ import (
 	"github.com/monch1962/oscal-cli/internal/oscal"
 	"github.com/monch1962/oscal-cli/internal/render"
 	"github.com/monch1962/oscal-cli/internal/ssp"
+	"github.com/monch1962/oscal-cli/internal/validate"
 )
 
 // fixture returns the absolute path of a repo fixture file. The test working
@@ -414,6 +415,35 @@ func TestServeValidateFull(t *testing.T) {
 	}
 	if res.OK {
 		t.Errorf("full validate should reject missing oscal-version/last-modified, got OK:\n%s", body)
+	}
+}
+
+// TestServeMapOscal: POST /map with format:oscal emits the OSCAL Mapping
+// model (mapping-collection root), not a traceability matrix — the portable
+// form the web UI's cross-walk step produces.
+func TestServeMapOscal(t *testing.T) {
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/map", map[string]any{
+		"controls": catalog(t, "testdata/controls-au-frameworks.json"),
+		"policy":   "package au.mapping\nmaps[\"every\"] { true }\n",
+		"format":   "oscal",
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, body: %s", resp.StatusCode, body)
+	}
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(body, &doc); err != nil {
+		t.Fatalf("not valid JSON: %v\n%s", err, body)
+	}
+	if _, ok := doc["mapping-collection"]; !ok {
+		t.Fatalf("output has no mapping-collection root:\n%s", body)
+	}
+	// the strict gate: a served mapping must pass FullValidate against the
+	// pinned NIST Mapping schema — the mapping element for every control must
+	// carry non-empty targets, exactly as with the CLI's --format oscal.
+	if st := validate.FullValidate(body); !st.OK {
+		text, _ := validate.ProblemsText(st)
+		t.Errorf("served map format=oscal failed FullValidate:\n%s", text)
 	}
 }
 
