@@ -259,37 +259,91 @@ func ResolveAt(base string, p Profile) ([]oscal.Control, error) {
 	return Resolve(p, fileResolver(base, map[string]bool{}))
 }
 
-// fileResolver is a Loader that reads each import href from disk and detects
-// whether it is a catalogue (flatten it) or another profile (resolve it
-// recursively, using the nested profile's own directory as its base). The
-// visiting set detects circular imports.
+// MapLoader resolves the profile's import hrefs against an in-memory map of
+// href -> raw OSCAL document bytes — the API path, where documents travel in
+// the request rather than as filesystem paths. It shares the nested-profile
+// detection and circular-import guard with fileResolver via importResolver:
+// an href whose document has a "profile" root is resolved recursively against
+// the same map; a "catalog" root is flattened.
+func MapLoader(docs map[string][]byte) Loader {
+	fetch := func(href string) ([]byte, string, error) {
+		data, ok := docs[href]
+		if !ok {
+			return nil, "", &MissingImportError{Href: href}
+		}
+		return data, href, nil
+	}
+	// A nested profile still resolves from the same map (there is no disk
+	// hierarchy), so a rebase returns the unchanged fetch function.
+	rebase := func(string) func(href string) ([]byte, string, error) { return fetch }
+	return importResolver(fetch, rebase, map[string]bool{})
+}
+
+// fileResolver is a Loader that reads each import href from disk and resolves
+// it through the shared importResolver: a catalogue is flattened, another
+// profile is resolved recursively from its own directory, and the visiting set
+// detects circular imports.
 func fileResolver(base string, visiting map[string]bool) Loader {
-	return func(href string) ([]oscal.Control, error) {
+	fetch := func(href string) ([]byte, string, error) {
 		abs, err := filepath.Abs(hrefPath(base, href))
 		if err != nil {
-			return nil, &MissingImportError{Href: href}
-		}
-		if visiting[abs] {
-			return nil, fmt.Errorf("circular profile import %q", abs)
+			return nil, "", &MissingImportError{Href: href}
 		}
 		data, err := os.ReadFile(abs)
 		if err != nil {
-			return nil, &MissingImportError{Href: abs}
+			return nil, "", &MissingImportError{Href: abs}
+		}
+		// The absolute path is both the fetch key and the cycle identity.
+		return data, abs, nil
+	}
+	// A nested profile's imports resolve relative to its own directory, not
+	// the top profile's — the directory of the key that fetched it.
+	rebase := func(key string) func(string) ([]byte, string, error) {
+		child := filepath.Dir(key)
+		return func(href string) ([]byte, string, error) {
+			abs, err := filepath.Abs(hrefPath(child, href))
+			if err != nil {
+				return nil, "", &MissingImportError{Href: href}
+			}
+			data, err := os.ReadFile(abs)
+			if err != nil {
+				return nil, "", &MissingImportError{Href: abs}
+			}
+			return data, abs, nil
+		}
+	}
+	return importResolver(fetch, rebase, visiting)
+}
+
+// importResolver is the shared recursion behind every loader: fetch an import
+// (disk or memory), decide catalogue vs nested profile from its root key, and
+// turn it into the controls it contributes. rebase gives a nested profile the
+// fetch it should resolve its own imports against (its own directory on disk,
+// the same map in memory). visiting tracks fetch keys so a circular import
+// errors instead of recursing forever.
+func importResolver(fetch func(href string) ([]byte, string, error), rebase func(key string) func(href string) ([]byte, string, error), visiting map[string]bool) Loader {
+	return func(href string) ([]oscal.Control, error) {
+		data, key, err := fetch(href)
+		if err != nil {
+			return nil, err
+		}
+		if visiting[key] {
+			return nil, fmt.Errorf("circular profile import %q", key)
 		}
 
 		if fileRoot(data) == "profile" {
 			var sub Profile
 			if err := json.Unmarshal(data, &sub); err != nil {
-				return nil, fmt.Errorf("parse profile %q: %w", abs, err)
+				return nil, fmt.Errorf("parse profile %q: %w", key, err)
 			}
 			next := make(map[string]bool, len(visiting)+1)
 			for v := range visiting {
 				next[v] = true
 			}
-			next[abs] = true
-			return Resolve(sub, fileResolver(filepath.Dir(abs), next))
+			next[key] = true
+			return Resolve(sub, importResolver(rebase(key), rebase, next))
 		}
-		return catalogControls(data, abs)
+		return catalogControls(data, key)
 	}
 }
 
