@@ -111,7 +111,7 @@ as fresh. The long form, with every flag and a sample of each output, is
 | `components` | A component register checked against IaC state |
 | `component-def` | A component definition as a catalogue or OSCAL view, per provider with `--dir` |
 | `legacy` | Normalise PDF/Word/Excel/Confluence extractions into the spine |
-| `validate` | Structural conformance, and an explicit note on what it skips |
+| `validate` | Structural conformance; `--full` also checks the document against the pinned NIST OSCAL JSON Schema for its model (strict, reference-schema verdict) |
 | `publish` | The report as a Confluence Cloud page, updating only pages it created |
 | `serve` | The same verbs over HTTP, with a token |
 | `version` | Which build produced a document |

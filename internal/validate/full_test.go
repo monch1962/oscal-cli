@@ -13,6 +13,32 @@ import (
 	"testing"
 )
 
+// TestFullValidateRejectsUnknownModel: a top-level key that is not an OSCAL
+// model is a problem, not a silent pass — "conformant" must not ride on not
+// knowing what the document is.
+func TestFullValidateRejectsUnknownModel(t *testing.T) {
+	doc := `{"banana":{"uuid":"x"}}`
+	res := FullValidate([]byte(doc))
+	if res.OK {
+		t.Fatal("unknown model reported conformant")
+	}
+	if !strings.Contains(strings.Join(res.Problems, "\n"), "not a known OSCAL document") {
+		t.Errorf("problem does not explain the unknown model: %v", res.Problems)
+	}
+}
+
+// TestFullValidateRejectsNonJSON: a non-JSON body fails closed, naming the
+// parse problem rather than claiming a verdict.
+func TestFullValidateRejectsNonJSON(t *testing.T) {
+	res := FullValidate([]byte("not json"))
+	if res.OK {
+		t.Fatal("non-JSON reported conformant")
+	}
+	if !strings.Contains(strings.Join(res.Problems, "\n"), "not valid JSON") {
+		t.Errorf("problem does not name the JSON error: %v", res.Problems)
+	}
+}
+
 func TestFullValidateRejectsMissingOscalVersion(t *testing.T) {
 	// A catalog that is structurally fine but lacks oscal-version (and
 	// last-modified) — the fields the NIST catalog schema requires — must be
