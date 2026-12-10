@@ -10,17 +10,16 @@ package main
 
 import (
 	"crypto/subtle"
+	"embed"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/monch1962/oscal-cli/internal/remediate"
-	"github.com/monch1962/oscal-cli/internal/report"
-	"github.com/monch1962/oscal-cli/internal/trend"
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -44,12 +43,18 @@ import (
 	"github.com/monch1962/oscal-cli/internal/oscalmeta"
 	"github.com/monch1962/oscal-cli/internal/pdf"
 	"github.com/monch1962/oscal-cli/internal/poam"
+	"github.com/monch1962/oscal-cli/internal/remediate"
 	"github.com/monch1962/oscal-cli/internal/render"
+	"github.com/monch1962/oscal-cli/internal/report"
 	"github.com/monch1962/oscal-cli/internal/resolve"
 	"github.com/monch1962/oscal-cli/internal/rollup"
 	"github.com/monch1962/oscal-cli/internal/ssp"
+	"github.com/monch1962/oscal-cli/internal/trend"
 	"github.com/monch1962/oscal-cli/internal/validate"
 )
+
+//go:embed webui/index.html
+var webUI embed.FS
 
 // maxBodyBytes bounds one request body (catalogs are a few MB; workbooks are
 // base64 xlsx), matching the 64MB decompression cap on the readers.
@@ -135,15 +140,17 @@ func limitConcurrent(n int, next http.Handler) http.Handler {
 	})
 }
 
-// serveGate closes the two ways a loopback API is reached from outside the
-// machine: a browser-initiated request (a cross-origin GET needs no preflight,
-// and /fetch writes as a side effect), and, while bound to loopback, a foreign
-// Host header (DNS rebinding). Binding beyond loopback is the operator's
-// documented decision, so the Host rule applies only in loopback mode.
+// serveGate closes the ways a loopback API is reached from outside the
+// machine. A browser page from a FOREIGN origin (a hostile site the operator
+// happens to visit, or a DNS-rebinding attacker) is refused outright; a page
+// this server itself served comes from a LOOPBACK origin and is the web UI, so
+// it is admitted. While bound to loopback, a foreign Host header is also
+// refused (DNS rebinding). Binding beyond loopback is the operator's documented
+// decision, so the Host rule applies only in loopback mode.
 func serveGate(boundLoopback bool, token string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Origin") != "" {
-			apiError(w, http.StatusForbidden, errors.New("cross-origin request refused: no browser client is expected"))
+		if origin := r.Header.Get("Origin"); origin != "" && !loopbackOrigin(origin) {
+			apiError(w, http.StatusForbidden, errors.New("cross-origin request refused: the web UI must be served by this server (a loopback origin)"))
 			return
 		}
 		if boundLoopback && !loopbackHost(r.Host) {
@@ -162,6 +169,28 @@ func serveGate(boundLoopback bool, token string, next http.Handler) http.Handler
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// loopbackOrigin reports whether a browser Origin header names a loopback
+// host — i.e. the page came from this machine, not from a site the operator
+// visited. A missing port or a "localhost" name are both accepted.
+func loopbackOrigin(origin string) bool {
+	u, err := url.Parse(origin)
+	if err != nil {
+		return false
+	}
+	if u.Host == "" {
+		return false
+	}
+	host := u.Host
+	if h, _, err := net.SplitHostPort(u.Host); err == nil {
+		host = h
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // bearerToken pulls the credential out of an Authorization header, accepting
@@ -357,16 +386,18 @@ func fetchArtifact(art mirror.Artifact) ([]byte, error) {
 
 // ---- handlers ----
 
+// handleIndex serves the web UI — a static single-page front end over this
+// same loopback API. The page itself lists every endpoint (the old index's
+// job) and every persona, so opening http://127.0.0.1:<port>/ is the whole
+// tool, not a route list.
 func handleIndex(w http.ResponseWriter, r *http.Request) {
-	fmt.Fprintln(w, "oscal-cli serve — the CLI verbs over HTTP. POST JSON documents; a 'format' field selects text|csv|jsonl|xlsx (default json).")
-	for _, ep := range []string{
-		"/apply", "/diff", "/matrix", "/matrix/irap", "/map", "/profile",
-		"/ssp", "/findings", "/components", "/component-def", "/assess", "/legacy",
-		"/validate", "/resolve", "/overdue", "/plan", "/rollup", "/stale",
-		"/version", "/fetch", "/report", "/trend", "/remediate",
-	} {
-		fmt.Fprintln(w, "  "+ep)
+	data, err := webUI.ReadFile("webui/index.html")
+	if err != nil {
+		apiError(w, http.StatusInternalServerError, err)
+		return
 	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write(data)
 }
 
 type applyReq struct {

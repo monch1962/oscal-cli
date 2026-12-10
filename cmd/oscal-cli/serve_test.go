@@ -87,6 +87,42 @@ func TestServeIndex(t *testing.T) {
 	}
 }
 
+// TestServeWebUI: GET / serves the web UI (HTML), not the plain endpoint
+// list. The page must still advertise every endpoint (the old index's job),
+// carry the six persona names the wizards are built around, and expose the
+// gated publish flow's dry-run/confirm vocabulary.
+func TestServeWebUI(t *testing.T) {
+	srv := newServer(t)
+	resp, err := http.Get(srv.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	text := string(body)
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	if ct := resp.Header.Get("Content-Type"); !strings.Contains(ct, "text/html") {
+		t.Errorf("content-type = %q, want text/html", ct)
+	}
+	for _, ep := range []string{"/apply", "/diff", "/matrix", "/matrix/irap", "/map", "/ssp", "/findings", "/components", "/component-def", "/assess", "/legacy", "/validate", "/resolve", "/overdue", "/fetch", "/report", "/publish", "/profile", "/plan", "/rollup", "/stale", "/trend", "/remediate"} {
+		if !strings.Contains(text, ep) {
+			t.Errorf("web UI missing endpoint %s", ep)
+		}
+	}
+	for _, persona := range []string{"Architect", "Assessor", "Authorising Officer", "Baseline", "DevOps", "Instance"} {
+		if !strings.Contains(text, persona) {
+			t.Errorf("web UI missing persona %s", persona)
+		}
+	}
+	for _, word := range []string{"dry-run", "confirm", "validate"} {
+		if !strings.Contains(text, word) {
+			t.Errorf("web UI missing %q", word)
+		}
+	}
+}
+
 func TestServeApplyJSON(t *testing.T) {
 	srv := newServer(t)
 	resp, body := postJSON(t, srv, "/apply", map[string]any{
@@ -910,9 +946,11 @@ func TestServeFindingsPoam(t *testing.T) {
 
 // A loopback-bound API is still reachable by any page the user visits: a
 // cross-origin GET needs no preflight, and a hostile DNS name can rebind to
-// 127.0.0.1. The gate refuses browser-initiated requests outright, and refuses a
-// foreign Host only while the server is bound to loopback — binding beyond
-// loopback is the operator's documented decision.
+// 127.0.0.1. The gate refuses browser-initiated requests from FOREIGN origins
+// (the DNS-rebinding protection), and refuses a foreign Host only while the
+// server is bound to loopback — binding beyond loopback is the operator's
+// documented decision. A request from a LOOPBACK origin is the web UI itself
+// (a page this server served), so it is admitted like a CLI client.
 func TestServeGate(t *testing.T) {
 	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
 	cases := []struct {
@@ -928,6 +966,8 @@ func TestServeGate(t *testing.T) {
 		{"origin present, loopback bind", true, "127.0.0.1:8080", "https://evil.example", http.StatusForbidden},
 		{"foreign host, public bind", false, "evil.example:8080", "", http.StatusOK},
 		{"origin present, public bind", false, "evil.example:8080", "https://evil.example", http.StatusForbidden},
+		{"loopback origin, loopback bind", true, "127.0.0.1:8080", "http://127.0.0.1:8080", http.StatusOK},
+		{"loopback origin localhost", true, "127.0.0.1:8080", "http://localhost:8080", http.StatusOK},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>oscal-cli — wizard</title>
+<style>
+  :root { --ink:#1a1a1a; --muted:#666; --line:#ccc; --accent:#1F3864; --ok:#1a7f37; --warn:#9a6700; --bad:#cf222e; --bg:#f7f7f5; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, Segoe UI, Helvetica, Arial, sans-serif; margin:0; color:var(--ink); background:var(--bg); }
+  header { background:var(--accent); color:#fff; padding:10px 16px; display:flex; justify-content:space-between; align-items:center; }
+  header h1 { font-size:16px; margin:0; font-weight:600; }
+  header .sub { font-size:12px; opacity:.85; }
+  nav { display:flex; gap:4px; padding:8px 16px; background:#fff; border-bottom:1px solid var(--line); }
+  nav button { border:1px solid var(--line); background:#fff; padding:6px 12px; border-radius:6px; cursor:pointer; font-size:13px; }
+  nav button.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+  .cards { display:grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap:10px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:12px; cursor:pointer; }
+  .card:hover { border-color:var(--accent); }
+  .card h3 { margin:0 0 4px; font-size:15px; }
+  .card p { margin:0; font-size:12.5px; color:var(--muted); }
+  .stepper { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0; }
+  .stepper .step { padding:6px 10px; border:1px solid var(--line); border-radius:999px; font-size:12px; background:#fff; cursor:pointer; }
+  .stepper .step.done { background:#dafbe1; border-color:var(--ok); }
+  .stepper .step.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .panel { background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px; margin-top:12px; }
+  .panel h2 { margin:0 0 8px; font-size:16px; }
+  label { display:block; font-size:12.5px; margin:8px 0 2px; color:var(--muted); }
+  input, textarea, select { width:100%; padding:7px 9px; border:1px solid var(--line); border-radius:6px; font:inherit; font-size:13px; background:#fff; }
+  textarea { min-height: 90px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size:12px; }
+  .cmd { background:#0d1117; color:#c9d1d9; padding:10px; border-radius:6px; font: 12px ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-all; margin: 10px 0; }
+  .cmd::before { content:"$ "; color:#58a6ff; }
+  button.run { background:var(--accent); color:#fff; border:none; padding:9px 18px; border-radius:6px; font-size:14px; cursor:pointer; margin-top:10px; }
+  button.ghost { background:#fff; border:1px solid var(--line); padding:8px 14px; border-radius:6px; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .ok { color:var(--ok); font-weight:600; }
+  .bad { color:var(--bad); font-weight:600; }
+  .warn { color:var(--warn); }
+  pre.out { background:#0d1117; color:#c9d1d9; padding:10px; border-radius:6px; font:12px ui-monospace, Menlo, monospace; overflow:auto; max-height:420px; white-space:pre-wrap; }
+  .gate { border:2px solid var(--warn); border-radius:8px; padding:12px; margin-top:12px; background:#fff8e5; }
+  .gate .plan { font-size:13px; margin:6px 0; }
+  .grid { display:grid; grid-template-columns: 1fr 1fr; gap:12px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  .muted { color: var(--muted); font-size: 12.5px; }
+  .endpoint { background:#fff; border:1px solid var(--line); border-radius:6px; padding:8px 10px; margin-bottom:6px; font-size:13px; }
+  .endpoint code { font-weight:600; }
+  details { border:1px solid var(--line); border-radius:6px; padding:8px 10px; margin-bottom:6px; background:#fff; }
+  summary { cursor:pointer; font-size:13.5px; font-weight:600; }
+  .badge { display:inline-block; font-size:11px; padding:2px 8px; border-radius:999px; background:#dafbe1; color:var(--ok); margin-left:6px; font-weight:600; }
+  .badge.gated { background:#fff8e5; color:var(--warn); }
+</style>
+</head>
+<body>
+<header>
+  <h1>oscal-cli wizard</h1>
+  <span class="sub" id="ver">connecting…</span>
+</header>
+<nav>
+  <button id="tab-launch" class="active" onclick="showTab('launch')">Start</button>
+  <button id="tab-wizard" onclick="showTab('wizard')">Wizard</button>
+  <button id="tab-palette" onclick="showTab('palette')">All verbs</button>
+  <button id="tab-publish" onclick="showTab('publish')">Publish</button>
+</nav>
+<main>
+
+<section id="tab-launch">
+  <h2>Who are you today?</h2>
+  <p class="muted">Each persona is a guided wizard over the same engine — pick one to be led through the steps, or open <b>All verbs</b> to run anything directly.</p>
+  <div class="cards" id="personas"></div>
+</section>
+
+<section id="tab-wizard" style="display:none">
+  <h2 id="wiz-title">Wizard</h2>
+  <div class="stepper" id="stepper"></div>
+  <div id="wiz-body"></div>
+</section>
+
+<section id="tab-palette" style="display:none">
+  <h2>All verbs</h2>
+  <p class="muted">Every CLI verb, exposed over HTTP. Choose one to build its request; the equivalent command is always shown.</p>
+  <div id="palette-list"></div>
+  <div class="panel" id="palette-body" style="display:none"></div>
+</section>
+
+<section id="tab-publish" style="display:none">
+  <h2>Publish to Confluence</h2>
+  <p class="muted">This writes to a system the firm does not own. The flow is <b>dry-run → confirm</b>: the server arms the exact content you preview, and only that content can be confirmed. The API token comes from the server's <code>CONFLUENCE_TOKEN</code> environment variable — never from this page.</p>
+  <div class="panel">
+    <label>Assessment-results document (JSON)</label>
+    <textarea id="pub-ar" placeholder='{"assessment-results": {…}}'></textarea>
+    <div class="grid">
+      <div><label>Brand pack</label><input id="pub-brand" value="standard"></div>
+      <div><label>Space key</label><input id="pub-space" placeholder="SEC"></div>
+    </div>
+    <div class="grid">
+      <div><label>Base URL</label><input id="pub-base" placeholder="https://acme.atlassian.net"></div>
+      <div><label>Page title (blank = report title)</label><input id="pub-title"></div>
+    </div>
+    <button class="run" onclick="publishDryRun()">Dry-run</button>
+    <div id="pub-plan" class="gate" style="display:none"></div>
+    <button class="run" id="pub-confirm" style="display:none" onclick="publishConfirm()">Confirm and publish</button>
+    <pre class="out" id="pub-out" style="display:none"></pre>
+  </div>
+</section>
+
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let persona = null;
+
+// ---- The one engine, six presets. Each step maps to one served verb; the
+// command line is what the CLI would have run (the anti-hide rule).
+const PERSONAS = [
+  { name:"Architect", desc:"Decide what the compliance spine is: baseline, profile, resolve, overlay.", steps:[
+    { t:"Refresh the baseline", ep:"/fetch", cmd:"oscal-cli fetch --classification PROTECTED", fields:[{k:"classification",l:"Classification",v:"PROTECTED"}] },
+    { t:"Author a profile", ep:"/profile", cmd:"oscal-cli profile --catalog <cat> --controls … --title T --version V", gate:"full",
+      fields:[{k:"catalog",l:"Source catalogue (JSON document)",v:"",big:true},{k:"catalog_id",l:"Workspace catalogue id",v:"catalog-1"},{k:"title",l:"Title",v:"Supplier baseline"},{k:"version",l:"Version",v:"2026-12"},{k:"control_ids",l:"Control ids (comma separated)",v:"ism-1637,ism-1405"}] },
+    { t:"Resolve it", ep:"/resolve", cmd:"oscal-cli resolve --profile <p> --format json", gate:"full",
+      fields:[{k:"profile",l:"Profile (JSON document)",v:"",big:true},{k:"catalogues",l:"Catalogues map keyed by href (JSON)",v:'{"catalog-1": {}}',big:true}] },
+    { t:"Map overlays", ep:"/map", cmd:"oscal-cli map --controls <c> --policy <p> --format oscal", gate:"full",
+      fields:[{k:"controls",l:"Controls (JSON array or document)",v:"",big:true},{k:"policy",l:"Rego policy (JSON string)",v:"",big:true},{k:"format",l:"Format",v:"oscal"}] },
+    { t:"Validate", ep:"/validate", cmd:"oscal-cli validate --file - --full", gate:false,
+      fields:[{k:"document",l:"Document to validate (JSON)",v:"",big:true},{k:"full",l:"Full schema check",v:true,kind:"bool"}] },
+  ]},
+  { name:"Assessor", desc:"Record implementation, evidence and findings against the spine.", steps:[
+    { t:"Scope the assessment", ep:"/plan", cmd:"oscal-cli plan --system S --ssp <s> --controls <c>", gate:"full",
+      fields:[{k:"controls",l:"Controls in scope (JSON array)",v:"",big:true},{k:"system",l:"System id",v:"coresys"},{k:"ssp",l:"SSP href",v:"coresys.ssp.json"},{k:"title",l:"Title",v:"Assessment plan"},{k:"version",l:"Version",v:"1"}] },
+    { t:"Harvest the controls", ep:"/assess", cmd:"oscal-cli assess --component-def <cd> --format xlsx", out:"xlsx",
+      fields:[{k:"component_definition",l:"Component definition (JSON)",v:"",big:true},{k:"format",l:"Format",v:"xlsx"}] },
+    { t:"Record your judgement", ep:"/findings", cmd:"oscal-cli findings --catalog <c> --system S --input wb.xlsx", gate:"full",
+      fields:[{k:"catalog",l:"Catalog (JSON)",v:"",big:true},{k:"system",l:"System id",v:"coresys"},{k:"workbook",l:"Workbook (base64 .xlsx)",v:"",big:true},{k:"title",l:"Title",v:"Assessment results"},{k:"version",l:"Version",v:"1"}] },
+    { t:"Hand over the gaps", ep:"/findings", cmd:"oscal-cli findings --catalog <c> --poam", gate:"full",
+      fields:[{k:"catalog",l:"Catalog (JSON)",v:"",big:true},{k:"system",l:"System id",v:"coresys"},{k:"workbook",l:"Workbook (base64 .xlsx)",v:"",big:true},{k:"poam",l:"Emit POA&M",v:true,kind:"bool"}] },
+  ]},
+  { name:"Authorising Officer", desc:"The final call: read the portfolio, see the change, build the report, sign.", steps:[
+    { t:"Read the portfolio", ep:"/rollup", cmd:"oscal-cli rollup --ar <ar1> --ar <ar2>", fields:[{k:"ars",l:"Assessment results (JSON array of {name,data})",v:"[]",big:true}] },
+    { t:"See the change", ep:"/trend", cmd:"oscal-cli trend --old <ar> --new <ar>", fields:[{k:"old",l:"Old assessment results",v:"",big:true},{k:"new",l:"New assessment results",v:"",big:true}] },
+    { t:"Baseline staleness", ep:"/stale", cmd:"oscal-cli stale --ssp <s> --latest V", fields:[{k:"ssp",l:"SSP (JSON)",v:"",big:true},{k:"latest",l:"Latest baseline version",v:"2026-12"}] },
+    { t:"Build the report", ep:"/report", cmd:"oscal-cli report --ar <ar> --brand standard --format docx", out:"docx",
+      fields:[{k:"ar",l:"Assessment results (JSON)",v:"",big:true},{k:"brand",l:"Brand pack",v:"standard"},{k:"client",l:"Client",v:""},{k:"marking",l:"Marking",v:"PROTECTED"},{k:"format",l:"Format",v:"docx"}] },
+    { t:"Sign / issue", ep:"/publish", cmd:"oscal-cli publish --ar <ar> --brand standard --space SEC --dry-run", gate:"publish",
+      fields:[{k:"ar",l:"Assessment results (JSON)",v:"",big:true},{k:"brand",l:"Brand pack",v:"standard"},{k:"space",l:"Space key",v:"SEC"},{k:"base",l:"Base URL",v:"https://acme.atlassian.net"},{k:"title",l:"Page title",v:""}] },
+  ]},
+  { name:"Baseline owner", desc:"Keep the spine honest: refresh, diff, author, cross-walk, gate.", steps:[
+    { t:"Refresh the baseline", ep:"/fetch", cmd:"oscal-cli fetch --classification PROTECTED", fields:[{k:"classification",l:"Classification",v:"PROTECTED"}] },
+    { t:"Diff the releases", ep:"/diff", cmd:"oscal-cli diff --old <a> --new <b>", fields:[{k:"old",l:"Old catalog (JSON)",v:"",big:true},{k:"new",l:"New catalog (JSON)",v:"",big:true}] },
+    { t:"Author + resolve", ep:"/profile", cmd:"oscal-cli profile --catalog <c> --controls …", gate:"full",
+      fields:[{k:"catalog",l:"Source catalogue (JSON)",v:"",big:true},{k:"catalog_id",l:"Workspace catalogue id",v:"catalog-1"},{k:"title",l:"Title",v:"Baseline"},{k:"version",l:"Version",v:"2026-12"},{k:"control_ids",l:"Control ids",v:"ism-1637"}] },
+    { t:"Keep the cross-walk honest", ep:"/map", cmd:"oscal-cli map --controls <c> --policy <p> --format oscal", gate:"full",
+      fields:[{k:"controls",l:"Controls (JSON)",v:"",big:true},{k:"policy",l:"Rego policy",v:"",big:true},{k:"format",l:"Format",v:"oscal"}] },
+    { t:"Gate it", ep:"/validate", cmd:"oscal-cli validate --file - --full", gate:false,
+      fields:[{k:"document",l:"Document (JSON)",v:"",big:true},{k:"full",l:"Full schema check",v:true,kind:"bool"}] },
+  ]},
+  { name:"DevOps engineer", desc:"Operate the toolchain: migrate, compose, diff, remediate, ship.", steps:[
+    { t:"Migrate the legacy store", ep:"/legacy", cmd:"oscal-cli legacy --input <rows>", fields:[{k:"rows",l:"Adapter rows (JSON array)",v:"[]",big:true},{k:"format",l:"Format",v:"json"}] },
+    { t:"Compose the SSP", ep:"/ssp", cmd:"oscal-cli ssp --controls <c> --system S", gate:"full",
+      fields:[{k:"controls",l:"Controls (JSON)",v:"",big:true},{k:"system",l:"System id",v:"coresys"},{k:"title",l:"Title",v:"System Security Plan"},{k:"version",l:"Version",v:"1"}] },
+    { t:"Diff the component register", ep:"/components", cmd:"oscal-cli components --register <r> --state <s>",
+      fields:[{k:"register",l:"Register components (JSON array)",v:"[]",big:true},{k:"state",l:"IaC state (JSON array)",v:"[]",big:true}] },
+    { t:"Remediate", ep:"/remediate", cmd:"oscal-cli remediate --poam <p> --input wb.xlsx", gate:"full",
+      fields:[{k:"poam",l:"POA&M (JSON)",v:"",big:true},{k:"workbook",l:"Response workbook (base64)",v:"",big:true}] },
+    { t:"Validate + publish", ep:"/publish", cmd:"oscal-cli publish --ar <ar> --brand standard --space SEC", gate:"publish",
+      fields:[{k:"ar",l:"Assessment results (JSON)",v:"",big:true},{k:"brand",l:"Brand pack",v:"standard"},{k:"space",l:"Space key",v:"SEC"},{k:"base",l:"Base URL",v:"https://acme.atlassian.net"}] },
+  ]},
+  { name:"Instance assessor", desc:"Assess one deployment: component-definition to record.", steps:[
+    { t:"Author the component-definition", ep:"/component-def", cmd:"oscal-cli component-def --manifest <m>", gate:"full",
+      fields:[{k:"manifest",l:"Manifest controls (JSON array)",v:"[]",big:true},{k:"source",l:"Source",v:"kubernetes-hardening"}] },
+    { t:"Harvest the controls", ep:"/assess", cmd:"oscal-cli assess --component-def <cd> --format xlsx", out:"xlsx",
+      fields:[{k:"component_definition",l:"Component definition (JSON)",v:"",big:true},{k:"format",l:"Format",v:"xlsx"}] },
+    { t:"Scope", ep:"/plan", cmd:"oscal-cli plan --system S --controls <c>", gate:"full",
+      fields:[{k:"controls",l:"Controls (JSON)",v:"",big:true},{k:"system",l:"System id",v:"cluster"},{k:"ssp",l:"SSP href",v:"cluster.ssp.json"}] },
+    { t:"Record", ep:"/findings", cmd:"oscal-cli findings --catalog <c> --system S --input wb.xlsx", gate:"full",
+      fields:[{k:"catalog",l:"Catalog (JSON)",v:"",big:true},{k:"system",l:"System id",v:"cluster"},{k:"workbook",l:"Workbook (base64)",v:"",big:true}] },
+    { t:"Roll up", ep:"/rollup", cmd:"oscal-cli rollup --ar <ar>", fields:[{k:"ars",l:"Assessment results (JSON)",v:"[]",big:true}] },
+  ]},
+];
+
+const VERBS = [
+  {ep:"/apply",v:"POST",cmd:"oscal-cli apply --catalog <c> --classification C",d:"select the baseline for a classification"},
+  {ep:"/diff",v:"POST",cmd:"oscal-cli diff --old <a> --new <b>",d:"control-level ISM delta"},
+  {ep:"/matrix",v:"POST",cmd:"oscal-cli matrix --controls <c>",d:"traceability matrix"},
+  {ep:"/matrix/irap",v:"POST",cmd:"oscal-cli matrix --irap --catalog <c>",d:"assessor workbook scaffold"},
+  {ep:"/map",v:"POST",cmd:"oscal-cli map --controls <c> --policy <p>",d:"evaluate the Rego overlay (format oscal = OSCAL Mapping)"},
+  {ep:"/profile",v:"POST",cmd:"oscal-cli profile --catalog <c> --controls …",d:"author an OSCAL profile"},
+  {ep:"/ssp",v:"POST",cmd:"oscal-cli ssp --controls <c> --system S",d:"compose the system security plan"},
+  {ep:"/findings",v:"POST",cmd:"oscal-cli findings --catalog <c> --input wb.xlsx",d:"workbook to assessment results (--poam = POA&M)"},
+  {ep:"/report",v:"POST",cmd:"oscal-cli report --ar <ar> --brand standard",d:"report model or rendered md/docx/pdf"},
+  {ep:"/publish",v:"POST",cmd:"oscal-cli publish --ar <ar> --brand standard",d:"gated: dry-run then confirm (token from env)"},
+  {ep:"/trend",v:"POST",cmd:"oscal-cli trend --old <a> --new <b>",d:"what closed and reopened"},
+  {ep:"/remediate",v:"POST",cmd:"oscal-cli remediate --poam <p> --input wb.xlsx",d:"client response to POA&M"},
+  {ep:"/components",v:"POST",cmd:"oscal-cli components --register <r> --state <s>",d:"register vs IaC snapshot"},
+  {ep:"/component-def",v:"POST",cmd:"oscal-cli component-def --manifest <m>",d:"author a component definition"},
+  {ep:"/assess",v:"POST",cmd:"oscal-cli assess --component-def <cd>",d:"harvest hardening controls into an assessor workbook"},
+  {ep:"/legacy",v:"POST",cmd:"oscal-cli legacy --input <rows>",d:"normalize adapter rows"},
+  {ep:"/validate",v:"POST",cmd:"oscal-cli validate --file - [--full]",d:"structural conformance (full = NIST schema)"},
+  {ep:"/resolve",v:"POST",cmd:"oscal-cli resolve --profile <p>",d:"combine catalogues into the assessed control list"},
+  {ep:"/overdue",v:"POST",cmd:"oscal-cli overdue --poam <p>",d:"what is past its deadline"},
+  {ep:"/plan",v:"POST",cmd:"oscal-cli plan --system S --ssp <s>",d:"issue the assessment plan"},
+  {ep:"/rollup",v:"POST",cmd:"oscal-cli rollup --ar <ar>…",d:"portfolio view, one row per system"},
+  {ep:"/stale",v:"POST",cmd:"oscal-cli stale --ssp <s> --latest V",d:"is the baseline stale"},
+  {ep:"/fetch",v:"GET",cmd:"oscal-cli fetch --classification C",d:"fetch the live mirror (GET, query params)"},
+];
+
+let stepsDone = new Set();
+
+function showTab(name){
+  ["launch","wizard","palette","publish"].forEach(t=>{ $(t==="launch"?"tab-launch":"tab-"+t).classList.toggle("active", t===name); $("tab-"+name).classList.add("active"); $("tab-"+name).style.display = "block"; if(t!==name) $("tab-"+t).style.display="none"; });
+  if(name==="wizard" && persona) renderWizard();
+  if(name==="palette") renderPalette();
+}
+
+function renderPersonas(){
+  $("personas").innerHTML = PERSONAS.map(p=>`<div class="card" onclick="pick('${p.name}')"><h3>${p.name}</h3><p>${p.desc}</p></div>`).join("");
+}
+function pick(name){
+  persona = PERSONAS.find(p=>p.name===name);
+  stepsDone.clear();
+  $("wiz-title").textContent = name + " wizard";
+  showTab("wizard");
+  renderWizard();
+}
+function renderWizard(){
+  $("stepper").innerHTML = persona.steps.map((s,i)=>`<span class="step ${stepsDone.has(i)?"done":""}" onclick="goStep(${i})">${i+1}. ${s.t}</span>`).join("");
+  goStep(0);
+}
+function goStep(i){
+  const s = persona.steps[i];
+  const body = s.fields.map(f=>fieldHTML(f)).join("");
+  $("wiz-body").innerHTML = `
+    <div class="panel">
+      <h2>${i+1}. ${s.t}</h2>
+      <div class="cmd">${s.cmd}</div>
+      ${body}
+      <button class="run" onclick="runStep(${i})">Run</button>
+      <pre class="out" id="wiz-out" style="display:none"></pre>
+    </div>`;
+}
+function fieldHTML(f){
+  if(f.kind==="bool") return `<label><input type="checkbox" id="f-${f.k}" ${f.v?"checked":""}> ${f.l}</label>`;
+  if(f.big) return `<label>${f.l}</label><textarea id="f-${f.k}" placeholder="${f.v}"></textarea>`;
+  return `<label>${f.l}</label><input id="f-${f.k}" value="${f.v}">`;
+}
+function stepBody(s){
+  const b = {};
+  s.fields.forEach(f=>{
+    const el = $("f-"+f.k);
+    if(!el) return;
+    if(f.kind==="bool"){ b[f.k]=el.checked; return; }
+    const v = el.value.trim();
+    if(f.k==="control_ids") b[f.k]=v? v.split(",").map(x=>x.trim()).filter(Boolean) : [];
+    else if(f.k==="catalogues"){ try{ b[f.k]=JSON.parse(v);}catch(e){ b[f.k]={};} }
+    else if(f.k==="ars"){ try{ b[f.k]=JSON.parse(v);}catch(e){ b[f.k]=[];} }
+    else if(f.k==="register"||f.k==="state"||f.k==="manifest"||f.k==="rows"){ try{ b[f.k]=JSON.parse(v);}catch(e){ b[f.k]=[];} }
+    else b[f.k]=v;
+  });
+  return b;
+}
+async function runStep(i){
+  const s = persona.steps[i];
+  const out = $("wiz-out");
+  out.style.display="block"; out.textContent = "running…";
+  try{
+    let res;
+    if(s.ep==="/fetch"){
+      const cls = ($("f-classification")?.value)||"PROTECTED";
+      res = await fetch("/fetch?classification="+encodeURIComponent(cls));
+      const data = await res.text();
+      out.textContent = "HTTP "+res.status+"\n"+data.slice(0,4000);
+    } else if(s.ep==="/validate"){
+      const b = stepBody(s); res = await postJSON(s.ep, b);
+      const j = JSON.parse(res.body); const ok = res.status===200 && j.ok;
+      out.textContent = "HTTP "+res.status+"\n"+res.body;
+      if(ok){ out.textContent += "\n\n✔ document is conformant"; }
+    } else {
+      const b = stepBody(s); res = await postJSON(s.ep, b);
+      if(s.out){ download(res.body, "artifact."+s.out, s.out==="xlsx"?"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"); out.textContent = "HTTP "+res.status+"\ndownloaded artifact ("+res.body.length+" bytes)"; }
+      else out.textContent = "HTTP "+res.status+"\n"+res.body;
+      if(res.status===200 && s.gate==="full"){ const ok = await validateIt(res.body); if(!ok) out.textContent += "\n\n✖ produced document FAILED full schema validation"; else out.textContent += "\n\n✔ produced document passes --full"; }
+      else if(res.status===200 && s.gate==="publish"){ out.textContent += "\n\n→ next: open the Publish tab and dry-run this content"; }
+    }
+    if(res && res.status===200){ stepsDone.add(i); renderWizard(); }
+  }catch(e){ out.textContent = "error: "+e.message; }
+}
+async function validateIt(doc){
+  const res = await postJSON("/validate",{document:JSON.parse(doc), full:true});
+  try{ const j=JSON.parse(res.body); return res.status===200 && !!j.ok; }catch(e){ return res.status===200; }
+}
+function download(data, name, type){
+  const blob = new Blob([data], {type:type||"application/octet-stream"});
+  const a = document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; a.click();
+}
+
+async function postJSON(path, body){
+  const r = await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const text = await r.text();
+  return {status:r.status, body:text};
+}
+
+function renderPalette(){
+  $("palette-list").innerHTML = VERBS.map((v,i)=>`<details><summary><code>${v.v} ${v.ep}</code> — ${v.d}<span class="badge">${v.cmd}</span></summary>
+    <div class="cmd">${v.cmd}</div>
+    <label>Request body (JSON)</label><textarea id="p-${i}">${v.ep==="/fetch" ? "" : "{}"}</textarea>
+    <button class="run" onclick="runVerb(${i})">Run</button>
+    <pre class="out" id="pv-${i}" style="display:none"></pre></details>`).join("");
+}
+async function runVerb(i){
+  const v = VERBS[i]; const out = $("pv-"+i); out.style.display="block"; out.textContent="running…";
+  try{
+    let res;
+    if(v.ep==="/fetch"){
+      res = await fetch("/fetch?classification=PROTECTED");
+      out.textContent = "HTTP "+res.status+"\n"+(await res.text()).slice(0,4000);
+    } else {
+      let body = {}; try{ body = JSON.parse($("p-"+i).value||"{}"); }catch(e){ out.textContent="bad JSON: "+e.message; return; }
+      res = await postJSON(v.ep, body);
+      out.textContent = "HTTP "+res.status+"\n"+res.body.slice(0,6000);
+    }
+  }catch(e){ out.textContent = "error: "+e.message; }
+}
+
+// ---- publish gate-shield ----
+let pubContentSHA = null;
+async function publishDryRun(){
+  const out=$("pub-out"); out.style.display="none";
+  const b = {ar:JSON.parse($("pub-ar").value||"{}"), brand:$("pub-brand").value||"standard", space:$("pub-space").value, base:$("pub-base").value, title:$("pub-title").value, dry_run:true, format:"json"};
+  const res = await postJSON("/publish", b);
+  if(res.status!==200){ alert("dry-run failed (HTTP "+res.status+"):\n"+res.body); return; }
+  const plan = JSON.parse(res.body); pubContentSHA = plan.content_sha256;
+  $("pub-plan").style.display="block";
+  $("pub-plan").innerHTML = `<h3>Dry-run plan</h3>
+    <div class="plan"><b>Would publish:</b> ${plan.would_publish} → ${plan.space} at ${plan.base}</div>
+    <div class="plan"><b>Body:</b> ${plan.body_bytes} bytes, sha256 <code>${plan.content_sha256}</code></div>
+    <div class="plan warn">This exact content is now armed. Only this content can be confirmed; a changed report requires a fresh dry-run.</div>`;
+  $("pub-confirm").style.display="block";
+}
+async function publishConfirm(){
+  const b = {ar:JSON.parse($("pub-ar").value||"{}"), brand:$("pub-brand").value||"standard", space:$("pub-space").value, base:$("pub-base").value, title:$("pub-title").value, dry_run:false, format:"json"};
+  const out=$("pub-out"); out.style.display="block"; out.textContent="publishing…";
+  const res = await postJSON("/publish", b);
+  out.textContent = "HTTP "+res.status+"\n"+res.body;
+  if(res.status===200){ $("pub-plan").style.display="none"; $("pub-confirm").style.display="none"; }
+}
+
+(async function init(){
+  renderPersonas();
+  try{ const r = await fetch("/version"); $("ver").textContent = (await r.text()).trim(); }
+  catch(e){ $("ver").textContent = "API unreachable"; }
+})();
+</script>
+</body>
+</html>
