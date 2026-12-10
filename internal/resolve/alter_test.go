@@ -169,6 +169,40 @@ func TestResolveAlterRemovesByName(t *testing.T) {
 	t.Fatalf("keep prop was also removed: %v", res[0].Props)
 }
 
+// TestResolveAlterRemovesPartByName: removes.by-name drops parts by name, the
+// by-name path over a part (the removeParts by-id path is covered above).
+func TestResolveAlterRemovesPartByName(t *testing.T) {
+	profile := resolve.Profile{
+		Profile: resolve.ProfileBody{
+			Imports: []resolve.Import{
+				{Href: "c.json", Include: []*resolve.Select{{WithIDs: []string{"c1"}}}},
+			},
+			Modify: &resolve.Modify{
+				Alters: []resolve.Alter{
+					{ControlID: "c1", Removes: []resolve.Removal{{ByName: "objective"}}},
+				},
+			},
+		},
+	}
+	docs := map[string]oscal.Catalog{
+		"c.json": makeDoc(oscal.Control{
+			ID: "c1",
+			Parts: []oscal.Part{
+				{ID: "stmt", Name: "statement", Prose: "keep"},
+				{ID: "obj", Name: "objective", Prose: "drop"},
+			},
+		}),
+	}
+	res, err := resolve.Resolve(profile, fakeLoader(docs))
+	noErr(t, err)
+	if len(res) != 1 {
+		t.Fatalf("expected 1 control, got %d", len(res))
+	}
+	if len(res[0].Parts) != 1 || res[0].Parts[0].Name != "statement" {
+		t.Errorf("removes.by-name should keep only the statement part, got %+v", res[0].Parts)
+	}
+}
+
 // TestResolveAlterTargetsUnselectedIsError: an alter whose control-id is not
 // selected by any import must not silently pass.
 func TestResolveAlterTargetsUnselectedIsError(t *testing.T) {

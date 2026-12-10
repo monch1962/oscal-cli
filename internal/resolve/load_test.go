@@ -28,6 +28,31 @@ func TestFileLoaderResolvesRelativeToBase(t *testing.T) {
 	}
 }
 
+// TestFileLoaderAcceptsAbsoluteHref: an import href that is already absolute
+// is used as-is, not re-joined onto the base directory.
+func TestFileLoaderAcceptsAbsoluteHref(t *testing.T) {
+	dir := t.TempDir()
+	cat := `{"catalog":{"uuid":"x","metadata":{"title":"c","version":"1"},
+	  "controls":[{"id":"CIRMP-S6","title":"material risk"}]}}`
+	abs := filepath.Join(dir, "abs.catalog.json")
+	if err := os.WriteFile(abs, []byte(cat), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// a loader based FAR AWAY from the catalogue — only the absolute href
+	// path (the hrefPath abs branch) can reach it.
+	remote, err := os.MkdirTemp("", "far")
+	if err != nil {
+		t.Fatal(err)
+	}
+	load := resolve.FileLoader(remote)
+	controls, err := load(abs)
+	noErr(t, err)
+	if len(controls) != 1 || controls[0].ID != "CIRMP-S6" {
+		t.Fatalf("absolute href not honoured: got %d controls (%v)", len(controls), controls)
+	}
+}
+
 func TestFileLoaderMissingHrefError(t *testing.T) {
 	dir := t.TempDir()
 	load := resolve.FileLoader(dir)

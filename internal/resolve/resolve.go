@@ -142,17 +142,25 @@ type Select struct {
 // Loader resolves an import href to a flat control list (the catalogue).
 type Loader func(href string) ([]oscal.Control, error)
 
+// hrefPath resolves an import href relative to base (the profile's
+// directory), the single resolution rule for every loader: an absolute href
+// is used as-is; a relative href joins onto base with slash->separator.
+func hrefPath(base, href string) string {
+	if filepath.IsAbs(href) {
+		return href
+	}
+	return filepath.Join(base, filepath.FromSlash(href))
+}
+
 // FileLoader returns a Loader that reads catalogue hrefs relative to the
 // base directory (the profile's directory), flattening nested groups into a
 // flat control list. It accepts the flat `controls` array and the nested-
-// groups shape the regulators ship.
+// groups shape the regulators ship. For imports that may reference another
+// PROFILE, use fileResolver (via ResolveAt) instead — FileLoader is the
+// catalogue-only subset.
 func FileLoader(base string) Loader {
 	return func(href string) ([]oscal.Control, error) {
-		path := href
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(base, filepath.FromSlash(href))
-		}
-		return readCatalogControls(path)
+		return readCatalogControls(hrefPath(base, href))
 	}
 }
 
@@ -247,11 +255,7 @@ func ResolveAt(base string, p Profile) ([]oscal.Control, error) {
 // visiting set detects circular imports.
 func fileResolver(base string, visiting map[string]bool) Loader {
 	return func(href string) ([]oscal.Control, error) {
-		pth := href
-		if !filepath.IsAbs(pth) {
-			pth = filepath.Join(base, filepath.FromSlash(href))
-		}
-		abs, err := filepath.Abs(pth)
+		abs, err := filepath.Abs(hrefPath(base, href))
 		if err != nil {
 			return nil, &MissingImportError{Href: href}
 		}
@@ -558,53 +562,52 @@ func applyAltars(altars []Alter, controls []oscal.Control) ([]oscal.Control, err
 // its id (by-id) or its name (by-name / by-class — OSCAL parts declare class
 // via name, so by-class is treated as name for parts).
 func removeParts(items []oscal.Part, rem Removal) []oscal.Part {
-	if !rem.hasCriteria() {
-		return items
-	}
-	out := make([]oscal.Part, 0, len(items))
-	for _, it := range items {
-		if rem.ByID != "" && it.ID != rem.ByID {
-			out = append(out, it)
-			continue
+	return filterKeep(items, func(p oscal.Part) bool {
+		// keep when the part does NOT match the removal's aspect(s); drop only
+		// when every present aspect matches (an item matches when all aspects
+		// agree with it).
+		if rem.ByID != "" && p.ID != rem.ByID {
+			return true
 		}
-		if (rem.ByName != "" && it.Name != rem.ByName) || (rem.ByClass != "" && it.Name != rem.ByClass) {
-			out = append(out, it)
-			continue
+		if (rem.ByName != "" && p.Name != rem.ByName) || (rem.ByClass != "" && p.Name != rem.ByClass) {
+			return true
 		}
-	}
-	return out
+		return false
+	})
 }
 
 // removeProps drops props matching the removal's aspects. A prop matches by
 // its name (by-name) or by the class token before the ':' in its name
 // (by-class); props carry no id so by-id matches nothing.
 func removeProps(items []oscal.Prop, rem Removal) []oscal.Prop {
-	if !rem.hasCriteria() {
-		return items
-	}
-	out := make([]oscal.Prop, 0, len(items))
-	for _, it := range items {
+	return filterKeep(items, func(p oscal.Prop) bool {
 		if rem.ByClass != "" {
-			cls := it.Name
-			if i := strings.LastIndex(it.Name, ":"); i >= 0 {
-				cls = it.Name[:i]
+			cls := p.Name
+			if i := strings.LastIndex(p.Name, ":"); i >= 0 {
+				cls = p.Name[:i]
 			}
 			if cls == rem.ByClass {
-				continue
+				return false
 			}
 		}
-		if rem.ByName != "" && it.Name == rem.ByName {
-			continue
+		if rem.ByName != "" && p.Name == rem.ByName {
+			return false
 		}
-		out = append(out, it)
-	}
-	return out
+		return true
+	})
 }
 
-// hasCriteria reports whether a removal names at least one aspect to match on
-// — a removal with no criteria is meaningless and must not delete everything.
-func (r Removal) hasCriteria() bool {
-	return r.ByID != "" || r.ByName != "" || r.ByClass != ""
+// filterKeep returns the items for which keep reports true, in order. A
+// removal that names no aspect keeps everything (no criterion to match), so
+// the two remove helpers share one filter skeleton.
+func filterKeep[T any](items []T, keep func(T) bool) []T {
+	out := make([]T, 0, len(items))
+	for _, it := range items {
+		if keep(it) {
+			out = append(out, it)
+		}
+	}
+	return out
 }
 
 // applySetParameters sets parameter values declared by the profile's
