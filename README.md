@@ -43,6 +43,7 @@ bytes), and describes or records rather than certifies.
 - Catalogues: [frameworks](docs/guide/05-catalogues.md#framework-coverage),
   [staleness](docs/guide/05-catalogues.md#baseline-staleness)
 - Quality: [checked against the reference implementation](docs/guide/06-verification.md#checking-against-the-reference-implementation)
+- Web UI: [the wizard-driven interface spec](docs/webui/SPEC.md) (personas, wizard flows, backend mapping)
 
 ## Build
 
