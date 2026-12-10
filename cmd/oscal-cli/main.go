@@ -398,9 +398,10 @@ func cmdResolve(args []string) {
 	// Base import resolution on the profile's directory (local file) so a
 	// sibling catalogue resolves relative to the profile, matching the
 	// profiles generated in oscal-cirmp-soci. A profile read from stdin or a
-	// URL falls back to the working directory for its imports.
-	load := resolve.FileLoader(localProfileDir(*profilePath))
-	controls, err := resolve.Resolve(profile, load)
+	// URL falls back to the working directory for its imports. ResolveAt
+	// follows nested PROFILE imports too (a catalogue-vs-profile peek on each
+	// import href), plus the full merge/alter/set-parameter engine.
+	controls, err := resolve.ResolveAt(localProfileDir(*profilePath), profile)
 	if err != nil {
 		fatal(err)
 	}
