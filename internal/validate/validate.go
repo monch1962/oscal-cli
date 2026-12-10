@@ -71,10 +71,13 @@ func Validate(data []byte) Result {
 	case raw["assessment-plan"] != nil:
 		res.Kind = "assessment-plan"
 		validateAssessmentPlan(raw["assessment-plan"], &res)
+	case raw["mapping-collection"] != nil:
+		res.Kind = "mapping"
+		validateMappingCollection(raw["mapping-collection"], &res)
 	default:
 		res.Kind = "unknown"
 		res.OK = false
-		res.Problems = append(res.Problems, "top-level object is not a known OSCAL document (need catalog, system-security-plan, component-definition, assessment-plan, or assessment-results)")
+		res.Problems = append(res.Problems, "top-level object is not a known OSCAL document (need catalog, system-security-plan, component-definition, assessment-plan, assessment-results, or mapping-collection)")
 	}
 	return res
 }
@@ -388,6 +391,44 @@ func validateAssessmentResults(raw json.RawMessage, res *Result) {
 			}
 			requireString(t, "type", fb+".target.type", res)
 			requireString(t, "target-id", fb+".target.target-id", res)
+		}
+	}
+}
+
+// validateMappingCollection checks the OSCAL Mapping model structure: identity,
+// complete metadata, provenance, and a non-empty mappings array. The Mapping
+// model is authored by this tool (the `map --format oscal` overlay), so the
+// strict metadata rule applies.
+func validateMappingCollection(raw json.RawMessage, res *Result) {
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		fail(res, "mapping-collection is not an object")
+		return
+	}
+	requireString(obj, "uuid", "mapping-collection.uuid", res)
+	requireMetadataAuthored(obj, "metadata", "mapping-collection.metadata", res, true)
+	if _, ok := obj["provenance"]; !ok {
+		fail(res, "mapping-collection.provenance is missing")
+	}
+	msRaw, ok := obj["mappings"]
+	if !ok {
+		fail(res, "mapping-collection.mappings is missing")
+		return
+	}
+	var ms []map[string]json.RawMessage
+	if err := json.Unmarshal(msRaw, &ms); err != nil {
+		fail(res, "mapping-collection.mappings is not an array")
+		return
+	}
+	if len(ms) == 0 {
+		fail(res, "mapping-collection.mappings is empty")
+		return
+	}
+	for i, m := range ms {
+		base := fmt.Sprintf("mapping-collection.mappings[%d]", i)
+		requireString(m, "uuid", base+".uuid", res)
+		if _, ok := m["maps"]; !ok {
+			fail(res, "%s.maps is missing", base)
 		}
 	}
 }

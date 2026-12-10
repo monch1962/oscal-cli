@@ -12,7 +12,7 @@
 //	matrix  --controls FILE [--format text|json|csv]                    render traceability matrix
 //	matrix  --irap --catalog FILE | --controls FILE [--format text|json|csv|xlsx] [--out PATH]
 //	                                                                     emit an IRAP control-matrix scaffold (xlsx is a protected workbook; --out required)
-//	map     --controls FILE --policy FILE [--format text|json|csv]      evaluate Rego overlay policy, render matrix w/ frameworks
+//	map     --controls FILE --policy FILE [--format text|json|csv|oscal]  evaluate Rego overlay policy (oscal: emit an OSCAL Mapping document)
 //	ssp     --controls FILE --system NAME [--title T] [--version V] [--profile HREF] [--components name=uuid,...]
 //	                                                                     emit an OSCAL System Security Plan from a control inventory
 //	ssp     --controls FILE --system NAME --component-def FILE [--capability NAME] [--format json|text]
@@ -70,6 +70,7 @@ import (
 	"github.com/monch1962/oscal-cli/internal/legacypdf"
 	"github.com/monch1962/oscal-cli/internal/legacyxlsx"
 	"github.com/monch1962/oscal-cli/internal/mapping"
+	"github.com/monch1962/oscal-cli/internal/mappingdoc"
 	"github.com/monch1962/oscal-cli/internal/mirror"
 	"github.com/monch1962/oscal-cli/internal/oscal"
 	"github.com/monch1962/oscal-cli/internal/oscalmeta"
@@ -154,7 +155,7 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
   oscal-cli matrix --controls FILE [--format text|json|csv]
   oscal-cli matrix --irap --catalog FILE [--format text|json|csv|xlsx] [--out PATH]
   oscal-cli matrix --irap --controls FILE [--format text|json|csv|xlsx] [--out PATH]
-  oscal-cli map      --controls FILE --policy FILE [--format text|json|csv]
+  oscal-cli map      --controls FILE --policy FILE [--format text|json|csv|oscal]
   oscal-cli ssp      --controls FILE --system NAME --profile HREF [--title T] [--version V]
                        [--components name=uuid,...] [--format text|json]
                        [--component-def FILE [--capability NAME]] [--last-modified TS]
@@ -520,10 +521,10 @@ func cmdMap(args []string) {
 	fs := flag.NewFlagSet("map", flag.ExitOnError)
 	in := fs.String("controls", "", "path to controls JSON (a control array)")
 	policy := fs.String("policy", "", "path to Rego mapping policy")
-	format := fs.String("format", "text", "output format: text | json | csv")
+	format := fs.String("format", "text", "output format: text | json | csv | oscal")
 	fs.Parse(args)
 
-	*format = formatAllowed("map", *format, "text", "json", "csv")
+	*format = formatAllowed("map", *format, "text", "json", "csv", "oscal")
 
 	require(*in != "" && *policy != "", fs)
 	controls, err := readControls(*in)
@@ -541,6 +542,19 @@ func cmdMap(args []string) {
 	frameworks, err := m.All(controls)
 	if err != nil {
 		fatal(err)
+	}
+	if *format == "oscal" {
+		// The OSCAL Mapping model: the portable, tool-neutral form of the
+		// overlay this verb computes. provenance records how it was made.
+		out, err := mappingdoc.Build(controls, frameworks, mappingdoc.Options{
+			Title:     "ISM cross-framework overlay",
+			Version:   "2026-12",
+			Method:    mappingdoc.MethodAutomation,
+			Status:    mappingdoc.StatusComplete,
+			SourceRef: "ISM controls",
+		})
+		printJSON(out, err)
+		return
 	}
 	emitTraceabilityMatrix(controls, frameworks, *format)
 }

@@ -27,6 +27,31 @@ func TestFullValidateRejectsUnknownModel(t *testing.T) {
 	}
 }
 
+// TestFullValidateDetectsMappingCollection: the OSCAL Mapping model's root key
+// is "mapping-collection"; FullValidate must name kind "mapping" and run the
+// pinned Mapping schema. A minimal but complete collection passes.
+func TestFullValidateDetectsMappingCollection(t *testing.T) {
+	doc := `{"mapping-collection":{"uuid":"b2222222-2222-4222-8222-222222222222",
+	  "metadata":{"title":"overlay","version":"1",
+	    "last-modified":"2026-11-01T00:00:00Z","oscal-version":"1.2.3"},
+	  "provenance":{"method":"automation","status":"complete",
+	    "matching-rationale":"semantic","mapping-description":"overlay"},
+	  "mappings":[{"uuid":"c3333333-3333-4333-8333-333333333333",
+	    "source-resource":{"type":"catalog","href":"ISM controls"},
+	    "target-resource":{"type":"catalog","href":"frameworks"},
+	    "maps":[{"uuid":"d4444444-4444-4444-8444-444444444444",
+	      "relationship":"satisfies",
+	      "sources":[{"type":"control","id-ref":"ism-1405"}],
+	      "targets":[{"type":"control","id-ref":"apra-cps234"}]}]}]}}`
+	res := FullValidate([]byte(doc))
+	if res.Kind != "mapping" {
+		t.Fatalf("kind = %q, want mapping (root key mapping-collection)", res.Kind)
+	}
+	if !res.OK {
+		t.Fatalf("expected a complete mapping collection to pass FullValidate, problems: %v", res.Problems)
+	}
+}
+
 // TestFullValidateRejectsNonJSON: a non-JSON body fails closed, naming the
 // parse problem rather than claiming a verdict.
 func TestFullValidateRejectsNonJSON(t *testing.T) {

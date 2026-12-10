@@ -447,6 +447,43 @@ func TestAssessmentResultsEmptyResultsFails(t *testing.T) {
 	t.Errorf("expected empty-results problem, got %v", res.Problems)
 }
 
+// TestMappingCollectionStructuralRejects: the structural validator recognises
+// the Mapping model and rejects a collection missing its required elements,
+// exactly as it does for the other authored types.
+func TestMappingCollectionStructuralRejects(t *testing.T) {
+	// no uuid, no provenance, no mappings — structurally unusable
+	bad := `{"mapping-collection":{"metadata":{"title":"t","version":"1"}}}`
+	res := Validate([]byte(bad))
+	if res.OK {
+		t.Fatal("expected a mapping collection missing uuid/provenance/mappings to be rejected")
+	}
+	joined := strings.Join(res.Problems, "\n")
+	for _, want := range []string{"mapping-collection.uuid", "provenance", "mappings"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("problems should name %q, got:\n%s", want, joined)
+		}
+	}
+	if res.Kind != "mapping" {
+		t.Errorf("kind = %q, want mapping", res.Kind)
+	}
+}
+
+// TestMappingCollectionStructuralAccepts: a complete minimal mapping collection
+// passes the structural check, so the tool's own map --format oscal output is
+// accepted without needing the strict schema.
+func TestMappingCollectionStructuralAccepts(t *testing.T) {
+	good := `{"mapping-collection":{"uuid":"b2222222-2222-4222-8222-222222222222",
+	  "metadata":{"title":"overlay","version":"1","last-modified":"2026-11-01T00:00:00Z","oscal-version":"1.2.3"},
+	  "provenance":{"method":"automation","status":"complete","matching-rationale":"semantic","mapping-description":"overlay"},
+	  "mappings":[{"uuid":"c3333333-3333-4333-8333-333333333333",
+	    "maps":[{"uuid":"d4444444-4444-4444-8444-444444444444","relationship":"satisfies",
+	      "sources":[{"type":"control","id-ref":"x"}],"targets":[{"type":"control","id-ref":"y"}]}]}]}}`
+	res := Validate([]byte(good))
+	if !res.OK {
+		t.Fatalf("expected a complete mapping collection to pass, problems: %v", res.Problems)
+	}
+}
+
 // TestValidateAcceptsDocumentArray pins the framing component-def --dir emits
 // for a provider tree: one JSON array carrying one document per provider.
 // validate used to reject the container as "document is not valid JSON", so the

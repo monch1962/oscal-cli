@@ -53,6 +53,9 @@ matter and a sample of what comes out. This is the long form of the
 
 # Evaluate the Rego cross-framework overlay: 23 overlay ids, 16 frameworks
 ./bin/oscal-cli map --controls testdata/controls-au-frameworks.json --policy data/au_mapping.rego
+# ...or emit the overlay as a native OSCAL Mapping document (the portable form)
+./bin/oscal-cli map --controls testdata/controls-au-frameworks.json --policy data/au_mapping.rego \
+  --format oscal | ./bin/oscal-cli validate --file - --full
 
 # Emit an OSCAL System Security Plan from a control inventory
 ./bin/oscal-cli ssp --controls data/work/meridian-mutual-controls.json \

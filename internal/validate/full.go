@@ -100,14 +100,18 @@ func FullValidate(data []byte) Result {
 
 // detectKind reads the OSCAL document root key. It is shared intent with
 // Validate's switch, expressed here so FullValidate can name the kind before
-// picking a schema.
+// picking a schema. The Mapping model's key is "mapping-collection"; it maps
+// to the kind "mapping" whose schema this package embeds.
 func detectKind(raw map[string]json.RawMessage) string {
 	for _, k := range []string{
 		"catalog", "profile", "system-security-plan", "component-definition",
 		"assessment-plan", "assessment-results", "plan-of-action-and-milestones",
-		"mapping",
+		"mapping", "mapping-collection",
 	} {
 		if _, ok := raw[k]; ok {
+			if k == "mapping-collection" {
+				return "mapping"
+			}
 			return k
 		}
 	}

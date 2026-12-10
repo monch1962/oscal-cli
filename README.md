@@ -95,7 +95,7 @@ as fresh. The long form, with every flag and a sample of each output, is
 | `apply` | The ISM controls a classification selects, from a catalogue |
 | `diff` | What changed between two catalogue releases |
 | `matrix` | Traceability matrix across frameworks; `--irap` emits the assessor workbook |
-| `map` | Evaluate a Rego cross-framework overlay |
+| `map` | Evaluate a Rego cross-framework overlay; `--format oscal` emits it as a native OSCAL Mapping document |
 | `fetch` | Download a resolved baseline from the ASD mirror, or derive the AESCSF catalogue from AEMO's workbook (`--aescsf`) |
 | `ssp` | An OSCAL System Security Plan from a control inventory, with inheritance |
 | `plan` | An assessment plan for the controls in scope, importing that SSP |
