@@ -200,30 +200,41 @@ maps 1:1 to an existing serve endpoint; nothing is re-implemented.
 | `version` | `GET /version` | |
 
 ### 6.1 `profile` — new served route
-`profile` is CLI-only today; the UI needs it served. Add `POST /profile` with
-body `{catalog, title, version, control_ids, format}`. The anti-dangling gate
-(selected control absent from the catalogue → 400) is enforced by the existing
-`profileAuthor` logic; the route uses a body-embedded catalogue (serve
-convention) — no disk sibling is referenced, so the emitted `imports[].href`
-is a marker like the catalogue name rather than a filesystem path. The wizard's
-catalogue lives in the workspace, so the profile's import href points back at
-the workspace catalogue id. *(This is the one place the design re-opens the
-"disk-shaped verb" question from the prior hats pass — see §7, Black Hat.)*
+**BUILT (feat/webui branch).** `POST /profile` with body `{catalog,
+catalog_id, title, version, control_ids, format}`. The anti-dangling gate
+(selected control absent from the catalogue → 400) is enforced by the shared
+`profileAuthorFromBytes` core both the CLI and the route hand into; the
+emitted `imports[].href` is the caller's workspace catalogue id
+(`catalog_id`), never a disk basename — so the profile points at the workspace
+document rather than a sibling file that cannot exist in a request body.
+Tests: `TestServeProfile` (RED→GREEN; correct href/metadata/with-ids; missing
+field and dangling pick each 400).
 
 ### 6.2 `report` rendered formats — new routes
-The report *model* is served (`POST /report`); the rendered md/docx/pdf
-artifacts are CLI-only today. Add routes that take the brand pack by name (a
-`report/brand/<pack>` on the server) and return the rendered bytes, so the AO's
-"build the report" step can DOWNLOAD a docx without the CLI. Pre-flight uses
-the existing `--doctor` logic to warn when pandoc/libreoffice are absent.
+**BUILT (feat/webui branch).** `POST /report` with `format: md|html|docx|pdf`
+plus a `brand` pack name (resolved under `report/brand/<name>`, walked up from
+the working directory, or a literal path with a slash) returns the rendered
+bytes with the right content type, via the same `docx`/`pdf` helpers the CLI's
+`renderBranded` uses — a served report is byte-for-byte what `--format md`
+prints. The md path is pure template (no pandoc) and fully testable; docx/pdf
+go through pandoc with the standard pack when present. Pre-flight warnings
+(deploying the `--doctor` logic as an error, not a silent gap) remain a future
+polish. Tests: `TestServeReportRendered` (markdown body carries title/client/
+provenance; missing brand and unknown format each 400).
 
 ### 6.3 `publish` — new gated route
-Add `POST /publish` with a `dry_run` field. Dry-run returns exactly what would
-be written to the page, showing the diff without writing. `dry_run:false`
-requires the caller had a confirmed dry-run first, and the token comes from
-`--token-env`, never the body (§5 credential rule). This is the first time
-`publish` is reachable over the loopback API — required by R2 ("all
-functionality exposed").
+**BUILT (feat/webui branch).** `POST /publish` with a `dry_run` field. A
+dry-run builds the page body and **arms** its content sha256 in-memory (no
+token, nothing written); a confirm (`dry_run: false`) of content that was not
+dry-run first is a 403, and a confirm without a `CONFLUENCE_TOKEN` in the
+serve process's environment is a 403 before any network call. The token comes
+from the server env (`CONFLUENCE_TOKEN`, optional `CONFLUENCE_EMAIL`), never
+the body — the §5 credential rule holds by construction. The arming record is
+consumed on success, so the next publish needs a fresh dry-run. This is the
+first time `publish` is reachable over the loopback API — required by R2
+("all functionality exposed"). Tests: `TestServePublishGates` (dry-run plan;
+confirm without env token refused; confirm of never-armed content 403 even
+with a token present).
 
 ---
 
@@ -287,7 +298,11 @@ so the anti-balloon rule holds.
 - If profile-authoring over HTTP turns out to need its catalogue on disk (the
   `imports[].href` can't point at a real sibling), then `profile` must stay
   CLI-only and the wizard step instead builds the profile to a downloadable
-  file — the spec's §6.1 claim is the falsifiable spot.
+  file — the spec's §6.1 claim is the falsifiable spot. **Resolved on the
+  feat/webui branch**: the href is the caller's workspace `catalog_id`, so the
+  profile points at a document that genuinely exists in the workspace — no
+  disk sibling is referenced, and the round-trip (author → resolve against the
+  same catalogue key) is verified live.
 - If an assessor or AO is found, in user testing, to not benefit from a wizard
   (they just want the command), the wizard is over-built and the Command
   Palette becomes the primary UI.

@@ -96,6 +96,8 @@ func main() {
 		cmdDiff(os.Args[2:])
 	case "matrix":
 		cmdMatrix(os.Args[2:])
+	case "summarise":
+		cmdSummarise(os.Args[2:])
 	case "ssp":
 		cmdSSP(os.Args[2:])
 	case "findings":
@@ -155,6 +157,10 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
   oscal-cli matrix --controls FILE [--format text|json|csv]
   oscal-cli matrix --irap --catalog FILE [--format text|json|csv|xlsx] [--out PATH]
   oscal-cli matrix --irap --controls FILE [--format text|json|csv|xlsx] [--out PATH]
+  oscal-cli summarise --catalog FILE | --controls FILE [--format text|json]
+                       render a framework catalog as a human-readable summary:
+                       controls grouped by pillar with statements, objectives,
+                       maturity rubrics and ISM anchors
   oscal-cli map      --controls FILE --policy FILE [--format text|json|csv|oscal]
   oscal-cli ssp      --controls FILE --system NAME --profile HREF [--title T] [--version V]
                        [--components name=uuid,...] [--format text|json]
@@ -246,6 +252,9 @@ Verbs:
   map            evaluate a Rego overlay policy and render the matrix with mapped frameworks
   matrix         render a markdown traceability matrix for in-scope controls,
                  or an IRAP control-matrix scaffold with --irap
+  summarise      render a framework catalog (e.g. SHIELD-AI) as a human-readable
+                 summary: controls grouped by pillar, with their statements,
+                 objectives, maturity rubrics and ISM anchors
   plan           issue an assessment plan: the scope and the system security plan it assesses
   profile        author an OSCAL profile from a catalogue + a control pick list (author half of the author/resolve symmetry)
   overdue        the risks past their deadline, most late first (exits 1 when any is late)
@@ -708,6 +717,44 @@ func cmdMatrix(args []string) {
 		fatal(err)
 	}
 	emitTraceabilityMatrix(controls, nil, *format)
+}
+
+// cmdSummarise renders a framework catalog (e.g. SHIELD-AI) as a human-
+// readable summary: controls grouped by pillar with statements, objectives,
+// maturity rubrics and ISM anchors. It accepts either a grouped OSCAL catalog
+// (--catalog) or a flat control array (--controls), mirroring findings/plan.
+// It describes the controls as shipped; it never asserts they are implemented.
+func cmdSummarise(args []string) {
+	fs := flag.NewFlagSet("summarise", flag.ExitOnError)
+	catalog := fs.String("catalog", "", "path to a grouped OSCAL catalog JSON (e.g. SHIELD-AI)")
+	controls := fs.String("controls", "", "path to controls JSON (a control array); mutually exclusive with --catalog")
+	format := fs.String("format", "text", "output format: text | json")
+	fs.Parse(args)
+
+	*format = formatAllowed("summarise", *format, "text", "json")
+
+	both := *catalog != "" && *controls != ""
+	require((*catalog != "" || *controls != "") && !both, fs)
+
+	var ctrls []oscal.Control
+	if *catalog != "" {
+		cat, err := readCatalog(*catalog)
+		if err != nil {
+			fatal(err)
+		}
+		ctrls = cat.Catalog.Controls
+	} else {
+		var err error
+		ctrls, err = readControls(*controls)
+		if err != nil {
+			fatal(err)
+		}
+	}
+	if *format == "json" {
+		printJSON(render.ShieldAISummaryJSON(ctrls))
+		return
+	}
+	fmt.Print(render.ShieldAISummary(ctrls))
 }
 
 // emitIRAPMatrix renders the author-facing IRAP control-matrix scaffold from

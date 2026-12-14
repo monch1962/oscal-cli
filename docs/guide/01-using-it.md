@@ -87,36 +87,59 @@ curl -s localhost:8080/rollup -d '{"ars": [{"name": "a.json", "data": {...}}]}'
 curl -s localhost:8080/stale -d '{"ssp": {...}, "latest": "v2026.09.4"}'
 curl -s localhost:8080/fetch?classification=PROTECTED      # GET, returns the catalog JSON
 curl -s localhost:8080/version                             # GET, names the build
-curl -s localhost:8080/ -o /dev/null                       # GET / lists every endpoint
+open http://127.0.0.1:8080/                                # GET / serves the web UI
 ```
 
-Endpoints: `/apply` `/diff` `/matrix` `/matrix/irap` `/map` `/ssp` `/findings`
-`/report` `/components` `/component-def` `/assess` `/legacy` `/validate`
-`/resolve` `/overdue` `/plan` `/rollup` `/stale` `/version` `/fetch` — each
-mirrors the CLI verb of the same name, with a `format` field selecting
-`text|csv|jsonl|xlsx` (default `json`). A request body is capped at 64 MB and an
-unrecognised `format` is a 400, never a silent fallback.
+The web UI is a single static page served at `GET /`: a persona launcher
+(Architect, Assessor, Authorising Officer, Baseline owner, DevOps engineer,
+Instance assessor) where each persona is a wizard of outcome-named steps over
+the same verbs, every step shows the exact command being built, and
+OSCAL-emitting steps auto-gate the result with `validate --full`. The
+**All verbs** tab lists every endpoint for power users.
+
+Endpoints: `/apply` `/diff` `/matrix` `/matrix/irap` `/map` `/profile` `/ssp`
+`/findings` `/report` `/publish` `/trend` `/remediate` `/components`
+`/component-def` `/assess` `/legacy` `/validate` `/resolve` `/overdue`
+`/plan` `/rollup` `/stale` `/version` `/fetch` — each mirrors the CLI verb of
+the same name, with a `format` field selecting `text|csv|jsonl|xlsx|oscal`
+(default `json`). A request body is capped at 64 MB and an unrecognised
+`format` is a 400, never a silent fallback.
 
 `POST /resolve` is the NIST resolution engine: a profile plus the documents it
 imports (catalogues or nested profiles, keyed by href) travel in the body, and
 the assessed control list comes back — the same nested-profile, merge/alter/
 set-parameter engine the CLI gets from disk. `POST /overdue` reads a POA&M and
 answers with the risks past their deadline (there is no exit code over HTTP, so
-the verdict is in the body).
+the verdict is in the body). `POST /profile` authors an OSCAL profile from a
+catalogue document in the body (the import href is your workspace catalogue
+id). `POST /report` returns the report model, or with a `brand` pack and
+`format: md|html|docx|pdf` the rendered document.
+
+`POST /publish` is gated: a `dry_run` builds the page and arms its content
+sha256 (nothing written, no token needed); a confirm (`dry_run: false`) of
+content that was not dry-run first, or without a `CONFLUENCE_TOKEN` in the
+serve process's environment, is a 403 before any network call. The credential
+never travels in the request body — it comes from the server's environment, so
+a token cannot land in browser history or autocomplete. `POST /map` with
+`format: oscal` emits the OSCAL Mapping model, interchangeable with the CLI's
+`--format oscal`.
 
 When `--token` is set, every request needs `Authorization: Bearer <token>`
 (compared in constant time); a missing or wrong token is a 401 with
 `WWW-Authenticate`. A 4xx body quotes your own error so you can fix the request;
 a 5xx body is a stable message (`upstream fetch failed`, `internal error`) and the
 detail goes to the server's stderr, so internal paths never reach a client.
-Browser-initiated requests (any `Origin` header) are refused, and while bound to
-loopback a non-loopback `Host` is refused too.
+Browser-initiated requests from a FOREIGN origin are refused (the
+DNS-rebinding protection); a page this server itself served comes from a
+loopback origin and is the web UI, so it is admitted. While bound to loopback a
+non-loopback `Host` is refused too.
 
 The API and the CLI share one findings pipeline, so the API enforces the same
 plan-scope and inheritance rules — a document is not more trustworthy for having
-arrived over HTTP. `POST /report` returns the report model; there is no
-`/publish` endpoint on purpose, because publishing writes to a system the firm
-does not own, with a credential, and that stays an act at a laptop.
+arrived over HTTP. `POST /report` returns the report model or the rendered
+document; `POST /publish` exists but is gated (dry-run then confirm, token from
+the server environment), so publishing to a system the firm does not own stays
+a deliberate act, not a side effect of building the report.
 
 
 ## Run it in a container
