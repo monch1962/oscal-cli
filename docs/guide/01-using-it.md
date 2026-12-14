@@ -9,7 +9,7 @@ error, never a silent fallback.
 
 | Verb | Default | Also |
 |---|---|---|
-| `apply` `diff` `matrix` `map` `components` `legacy` `validate` `stale` `rollup` | `text` | `json`; `matrix`/`map` add `csv`; `matrix --irap` adds `xlsx` |
+| `apply` `diff` `matrix` `map` `summarise` `components` `legacy` `validate` `stale` `rollup` | `text` | `json`; `matrix`/`map` add `csv`; `matrix --irap` adds `xlsx` |
 | `ssp` `plan` `findings` `component-def` | `json` | `text` (a human summary); `component-def --dir` adds `jsonl` |
 | `assess` | `xlsx` | `text`, `json` |
 | `report` | `json` | `text`; `md`, `html`, `docx`, `pdf` need `--brand` (pdf also an engine) |
@@ -25,12 +25,35 @@ catalogs declare.
 
 Every input flag accepts a local path, `-` (stdin), or an `http(s)://` URL —
 catalogue, controls, policy, file, old/new and input alike — so a remote
-catalogue needs no download step and the verbs pipe together:
+catalogue needs no download step and the verbs pipe together. The two URL
+forms are interchangeable: hand the URL straight to the flag (the tool fetches
+it), or pipe `curl` output into `-`. Use whichever fits the pipeline; a URL
+that needs auth headers (private repos, token-gated mirrors) has to go through
+`curl -H … |` because the tool sends no headers of its own:
 
 ```bash
+# direct URL — the flag fetches it, no download step
 ./bin/oscal-cli validate --file https://example.com/catalog.json
+./bin/oscal-cli summarise --catalog https://example.com/catalog.json
+
+# curl piped to stdin — same document, same verdict
 curl -s https://example.com/catalog.json | ./bin/oscal-cli validate --file -
+curl -s https://example.com/catalog.json | ./bin/oscal-cli summarise --catalog -
+
+# worked example: summarise the published SHIELD-AI catalogue in the
+# oscal-control-layer-registry without cloning it
+./bin/oscal-cli summarise --catalog \
+  https://raw.githubusercontent.com/monch1962/oscal-control-layer-registry/main/oscal/shield-ai.catalog.oscal.json
+# ...or through curl, e.g. when the registry moves behind auth later
+curl -sL https://raw.githubusercontent.com/monch1962/oscal-control-layer-registry/main/oscal/shield-ai.catalog.oscal.json \
+  | ./bin/oscal-cli summarise --catalog - --format json
 ```
+
+A fetched document is cached nowhere: every URL is read over the wire on each
+invocation, so a pipeline that re-runs against the same URL always sees the
+current catalogue. `fetch` is the exception that *does* cache — it downloads a
+resolved ISM baseline into `build/ism` deliberately, so repeated `apply
+--mirror` runs do not re-download the same tag.
 
 ## Exit codes
 
