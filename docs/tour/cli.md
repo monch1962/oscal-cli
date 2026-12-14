@@ -51,6 +51,12 @@ matter and a sample of what comes out. This is the long form of the
 # Author-facing traceability matrix (one control satisfying several frameworks)
 ./bin/oscal-cli matrix --controls testdata/controls-protected.json
 
+# The framework view: a whole catalogue (e.g. SHIELD-AI) summarised as pillars,
+# statements, maturity rubrics and ISM anchors — not a spreadsheet, a page.
+./bin/oscal-cli summarise --catalog ../oscal-control-layer-registry/oscal/shield-ai.catalog.oscal.json
+# ...or the same view as machine-readable rows for a dashboard
+./bin/oscal-cli summarise --catalog ../oscal-control-layer-registry/oscal/shield-ai.catalog.oscal.json --format json
+
 # Evaluate the Rego cross-framework overlay: 23 overlay ids, 16 frameworks
 ./bin/oscal-cli map --controls testdata/controls-au-frameworks.json --policy data/au_mapping.rego
 # ...or emit the overlay as a native OSCAL Mapping document (the portable form)
