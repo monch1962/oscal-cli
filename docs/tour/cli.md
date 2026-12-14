@@ -57,6 +57,15 @@ matter and a sample of what comes out. This is the long form of the
 # ...or the same view as machine-readable rows for a dashboard
 ./bin/oscal-cli summarise --catalog ../oscal-control-layer-registry/oscal/shield-ai.catalog.oscal.json --format json
 
+# LIVE: load a published catalogue straight from its URL — the flag fetches it
+./bin/oscal-cli summarise --catalog \
+  https://raw.githubusercontent.com/monch1962/oscal-control-layer-registry/main/oscal/shield-ai.catalog.oscal.json
+# ...or pipe curl into stdin (needed when the URL needs auth headers; the tool
+# sends none of its own — a token-gated mirror goes through `curl -H … |`)
+curl -sL https://raw.githubusercontent.com/monch1962/oscal-control-layer-registry/main/oscal/shield-ai.catalog.oscal.json \
+  | ./bin/oscal-cli summarise --catalog -
+# Every FILE arg accepts the same transports: path, "-" for stdin, or http(s) URL
+
 # Evaluate the Rego cross-framework overlay: 23 overlay ids, 16 frameworks
 ./bin/oscal-cli map --controls testdata/controls-au-frameworks.json --policy data/au_mapping.rego
 # ...or emit the overlay as a native OSCAL Mapping document (the portable form)
@@ -187,5 +196,7 @@ Every verb except `fetch` takes `--format`; `matrix` and `map` add `csv`;
 ./bin/oscal-cli rollup --ar demo/docs/meridian.assessment-results.oscal.json --format json
 ```
 
-Inputs are a local path, `-` for stdin, or an `http(s)://` URL, and `fetch`
-prints where it wrote what it downloaded.
+Inputs are a local path, `-` for stdin, or an `http(s)://` URL — a remote
+catalogue can be handed to the flag directly (`--catalog https://…`) or piped
+in with `curl -s … | oscal-cli … -`, and `fetch` prints where it wrote what it
+downloaded (it is the one verb that caches on purpose).
