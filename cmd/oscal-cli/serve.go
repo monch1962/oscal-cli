@@ -1600,12 +1600,7 @@ func handleResolve(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if format == "text" {
-		var b strings.Builder
-		fmt.Fprintf(&b, "resolved %d controls in the assessed list\n", len(controls))
-		for _, c := range controls {
-			fmt.Fprintf(&b, "  %s	%s\n", c.ID, c.Title)
-		}
-		writeResult(w, format, []byte(b.String()))
+		writeResult(w, format, []byte(render.ControlListText(controls)))
 		return
 	}
 	out, err := resolvedCatalogJSON(string(req.Profile), profile.Profile.Metadata, profile.Profile.Merge, controls)

@@ -459,10 +459,7 @@ func cmdResolve(args []string) {
 		return
 	}
 
-	fmt.Printf("resolved %d controls in the assessed list\n", len(controls))
-	for _, c := range controls {
-		fmt.Printf("  %s\t%s\n", c.ID, c.Title)
-	}
+	fmt.Print(render.ControlListText(controls))
 }
 
 // localProfileDir returns the directory a profile lives in when it is a real

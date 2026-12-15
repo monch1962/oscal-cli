@@ -35,6 +35,24 @@ func TestRenderTraceabilityMatrix(t *testing.T) {
 	}
 }
 
+// TestControlListText: the shared resolve text renderer names the count and
+// one ID\tTITLE line per control in order. Both the CLI and the REST handler
+// emit this, so it must not drift between the two faces of the verb.
+func TestControlListText(t *testing.T) {
+	out := render.ControlListText([]oscal.Control{
+		{ID: "ac-1", Title: "plan"},
+		{ID: "ac-3", Title: "respond"},
+	})
+	want := "resolved 2 controls in the assessed list\n  ac-1\tplan\n  ac-3\trespond\n"
+	if out != want {
+		t.Errorf("ControlListText mismatch:\n got %q\nwant %q", out, want)
+	}
+	// empty list still prints the header, not an empty string
+	if got := render.ControlListText(nil); got != "resolved 0 controls in the assessed list\n" {
+		t.Errorf("empty list header wrong: %q", got)
+	}
+}
+
 func TestRenderNoControls(t *testing.T) {
 	md := render.TraceabilityMatrix(nil)
 	if strings.TrimSpace(md) == "" {
