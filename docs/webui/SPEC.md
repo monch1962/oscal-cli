@@ -105,7 +105,9 @@ persona may skip.
 5. **Loosen the report** — `rollup`.
 
 ### 2.7 Command Palette (open to all)
-A power-user overlay that runs any of the 23 verbs directly. Reuses the same
+A power-user overlay that runs any of the served verbs directly (all 25: every
+CLI verb except the control verbs `serve`/`help`, plus `summarise` and
+`version`). Reuses the same
 form components and the same backend mapping as the wizard; every run echoes
 the command. This is what makes "the CLI is never far away" literal.
 
@@ -263,8 +265,9 @@ Blue. This is the reasoning the chapters above encode; kept visible per the
 user's "hats as anatomy" preference.
 
 ### White Hat — facts
-Six personas already named and job-defined by the repo's own packs. 23 verbs;
-25 serve endpoints; `serve` is loopback, token-gated beyond loopback, and a
+Six personas already named and job-defined by the repo's own packs. 25 verbs;
+27 serve endpoints (the 25 verbs plus `demo` and the index); `serve` is
+loopback, token-gated beyond loopback, and a
 thin front end over the same `internal/*` the CLI uses. `validate --full` and
 `map --format oscal` and `profile` are first-class. Determinism and input-digest
 props are contractual. `publish` (credentialed Confluence write) is deliberately

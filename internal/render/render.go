@@ -11,6 +11,19 @@ import (
 	"github.com/monch1962/oscal-cli/internal/oscal"
 )
 
+// ControlListText renders the assessed-control list the resolve verb prints by
+// default (and the API mirrors): a header naming the count plus one
+// "ID	TITLE" line per control, in resolve order. Both the CLI and the REST
+// handler share this so the text form cannot drift between them.
+func ControlListText(controls []oscal.Control) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "resolved %d controls in the assessed list\n", len(controls))
+	for _, c := range controls {
+		fmt.Fprintf(&b, "  %s	%s\n", c.ID, c.Title)
+	}
+	return b.String()
+}
+
 // TraceabilityMatrix renders a markdown table of the given (already in-scope)
 // controls, one row per control, with the AU props as columns.
 func TraceabilityMatrix(controls []oscal.Control) string {

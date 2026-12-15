@@ -360,6 +360,8 @@ const VERBS = [
   {ep:"/plan",v:"POST",cmd:"oscal-cli plan --system S --ssp <s>",d:"issue the assessment plan"},
   {ep:"/rollup",v:"POST",cmd:"oscal-cli rollup --ar <ar>…",d:"portfolio view, one row per system"},
   {ep:"/stale",v:"POST",cmd:"oscal-cli stale --ssp <s> --latest V",d:"is the baseline stale"},
+  {ep:"/summarise",v:"POST",cmd:"oscal-cli summarise --catalog <c>|--controls <c>",d:"a framework catalogue as a human-readable summary"},
+  {ep:"/version",v:"GET",cmd:"oscal-cli version",d:"tool + OSCAL schema + runtime versions"},
   {ep:"/fetch",v:"GET",cmd:"oscal-cli fetch --classification C",d:"fetch the live mirror (GET, query params)"},
 ];
 
@@ -637,7 +639,7 @@ async function postBinary(path, body){
 function renderPalette(){
   $("palette-list").innerHTML = VERBS.map((v,i)=>`<details><summary><code>${v.v} ${v.ep}</code> — ${v.d}<span class="badge">${v.cmd}</span></summary>
     <div class="cmd">${v.cmd}</div>
-    <label>Request body (JSON)</label><textarea id="p-${i}">${v.ep==="/fetch" ? "" : "{}"}</textarea>
+    ${v.v==="GET" ? '<label class="muted">GET request — no body</label>' : '<label>Request body (JSON)</label><textarea id="p-'+i+'">{}</textarea>'}
     <button class="run" onclick="runVerb(${i})">Run</button>
     <pre class="out" id="pv-${i}" style="display:none"></pre></details>`).join("");
 }
@@ -645,8 +647,9 @@ async function runVerb(i){
   const v = VERBS[i]; const out = $("pv-"+i); out.style.display="block"; out.textContent="running…";
   try{
     let res;
-    if(v.ep==="/fetch"){
-      res = await fetch("/fetch?classification=PROTECTED");
+    if(v.v==="GET"){
+      const q = v.ep==="/fetch" ? "?classification=PROTECTED" : "";
+      res = await fetch(v.ep + q);
       out.textContent = "HTTP "+res.status+"\n"+(await res.text()).slice(0,4000);
     } else {
       let body = {}; try{ body = JSON.parse($("p-"+i).value||"{}"); }catch(e){ out.textContent="bad JSON: "+e.message; return; }

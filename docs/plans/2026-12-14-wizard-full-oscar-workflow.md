@@ -15,7 +15,7 @@
 - `cmd/oscal-cli/main.go:1750` `readCatalog(path string) (oscal.Catalog, error)` → `ingest.CatalogFromBytes`; `main.go:1819` `readControls(path)`
 - `cmd/oscal-cli/main.go:727` `cmdSummarise` (CLI impl — the model for the new handler; `formatAllowed("summarise", ..., "text", "json")` at main.go:734)
 - `internal/render/shieldai.go:23` `ShieldAISummary(controls []oscal.Control) string`; `ShieldAISummaryJSON` same file
-- `cmd/oscal-cli/webui/index.html` — `PERSONAS` (six presets), `VERBS` (23 verbs), `runStep(i)`, `stepBody(s)`, `validateIt(doc)`, `renderWizard()`
+- `cmd/oscal-cli/webui/index.html` — `PERSONAS` (six presets), `VERBS` (25 verbs), `runStep(i)`, `stepBody(s)`, `validateIt(doc)`, `renderWizard()`
 - New seam **TO-CREATE**: `catalogDoc(raw json.RawMessage) (oscal.Catalog, error)` in serve.go (mirrors `controlDoc`; unmarshal via `ingest.CatalogFromBytes`)
 - `oscal.Catalog` type: `internal/oscal/types.go:6`
 
