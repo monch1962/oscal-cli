@@ -1,0 +1,195 @@
+package main
+
+// step_library_test.go — the wizard's instruction-honesty gate (H2).
+//
+// The web UI's STEP_LIBRARY (cmd/oscal-cli/webui/index.html) carries the
+// per-step instruction cards (description / inputs / outputs). This gate is
+// the same discipline as verify-crosswalks in the registry: instructions that
+// silently drift from the real CLI flags fail the build instead of shipping a
+// misleading card.
+//
+// It checks, by parsing the embedded index.html:
+//  1. every persona step's `lib` id exists in STEP_LIBRARY (no dangling refs);
+//  2. every persona step's field key (`k`) is a real flag of that step's verb;
+//  3. every STEP_LIBRARY entry has a description.
+//
+// The flag allowlist per verb is hand-maintained from cmd/oscal-cli/main.go
+// flag.NewFlagSet setup — keep it in sync when a verb gains a flag; the gate
+// fails the moment a step uses a key that is not in it.
+
+import (
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// readWebUI returns the embedded wizard HTML as a string.
+func readWebUI(t *testing.T) string {
+	t.Helper()
+	data, err := os.ReadFile("webui/index.html")
+	if err != nil {
+		t.Fatalf("read webui: %v", err)
+	}
+	return string(data)
+}
+
+// allowedFlags maps each served verb to the flag names its wizard steps may
+// reference. Names come from the verb's flag.NewFlagSet + fs.String/Bool in
+// main.go. The wizard's field keys are then checked against this set.
+var allowedFlags = map[string]map[string]bool{
+	"fetch":         {"classification": true},
+	"profile":       {"catalog": true, "catalog_id": true, "title": true, "version": true, "control_ids": true},
+	"resolve":       {"profile": true, "catalogues": true, "format": true},
+	"map":           {"controls": true, "policy": true, "format": true},
+	"validate":      {"document": true, "full": true},
+	"plan":          {"controls": true, "system": true, "ssp": true, "title": true, "version": true},
+	"assess":        {"component_definition": true, "format": true},
+	"findings":      {"catalog": true, "system": true, "workbook": true, "title": true, "version": true, "poam": true},
+	"rollup":        {"ars": true},
+	"trend":         {"old": true, "new": true},
+	"stale":         {"ssp": true, "latest": true},
+	"report":        {"ar": true, "brand": true, "client": true, "marking": true, "format": true},
+	"publish":       {"ar": true, "brand": true, "space": true, "base": true, "title": true},
+	"diff":          {"old": true, "new": true},
+	"legacy":        {"rows": true, "format": true},
+	"ssp":           {"controls": true, "system": true, "title": true, "version": true},
+	"components":    {"register": true, "state": true},
+	"remediate":     {"poam": true, "workbook": true},
+	"componentDef":  {"manifest": true, "source": true},
+}
+
+// The per-verb endpoint each lib id maps to (for the allowlist key).
+var libEndpoint = map[string]string{
+	"fetch": "/fetch", "profile": "/profile", "resolve": "/resolve",
+	"map": "/map", "validate": "/validate", "plan": "/plan",
+	"assess": "/assess", "findings": "/findings", "findingsPoam": "/findings",
+	"rollup": "/rollup", "trend": "/trend", "stale": "/stale",
+	"report": "/report", "publish": "/publish", "diff": "/diff",
+	"legacy": "/legacy", "ssp": "/ssp", "components": "/components",
+	"remediate": "/remediate", "componentDef": "/component-def",
+}
+
+var (
+	libKeyRe     = regexp.MustCompile(`\b(lib|k):"([^"]+)"`)
+	libDeclRe    = regexp.MustCompile(`(?m)^\s{2}([A-Za-z]+):\s*\{\s*desc:`)
+	epRe         = regexp.MustCompile(`ep:"([^"]+)"`)
+	hasDescRe    = regexp.MustCompile(`(?m)^\s{2}[A-Za-z]+:\s*\{\s*desc:"[^"]+"`)
+	personaStepRe = regexp.MustCompile(`\{\s*t:"[^"]+",\s*lib:"([^"]+)"[^}]*ep:"([^"]+)"([^}]*)\}`)
+)
+
+// TestStepLibraryIdsResolve: every persona step's lib id is declared in
+// STEP_LIBRARY and every field key is allowed for that step's verb.
+func TestStepLibraryIdsResolve(t *testing.T) {
+	html := readWebUI(t)
+
+	// Extract declared lib ids from STEP_LIBRARY (lines that start a lib block:
+	// two-space indent, name, colon, { desc:"...").
+	declared := map[string]bool{}
+	for _, m := range libDeclRe.FindAllStringSubmatch(html, -1) {
+		declared[m[1]] = true
+	}
+	t.Logf("STEP_LIBRARY declarations: %d", len(declared))
+	for lib, ep := range libEndpoint {
+		if ep == "" {
+			t.Errorf("lib %q has empty endpoint mapping", lib)
+		}
+		if !declared[lib] {
+			t.Errorf("lib %q referenced but not declared in STEP_LIBRARY", lib)
+		}
+	}
+
+	// Extract every persona step: lib, ep, then the field keys inside.
+	steps := personaStepRe.FindAllStringSubmatch(html, -1)
+	t.Logf("persona steps found: %d", len(steps))
+	if len(steps) < 25 {
+		t.Errorf("suspiciously few persona steps parsed: %d", len(steps))
+	}
+	fieldKeyRe := regexp.MustCompile(`\{k:"([^"]+)"`)
+	for _, m := range steps {
+		lib, ep := m[1], m[2]
+		if !declared[lib] {
+			t.Errorf("step uses undeclared lib %q (%s)", lib, ep)
+			continue
+		}
+		allowKey := lib
+		if lib == "findingsPoam" { // same /findings flags; --poam toggles output
+			allowKey = "findings"
+		}
+		allowed := allowedFlags[allowKey]
+		for _, f := range fieldKeyRe.FindAllStringSubmatch(m[3], -1) {
+			key := f[1]
+			if !allowed[key] {
+				t.Errorf("step %s (%s): field key %q not in allowedFlags[%q]", lib, ep, key, allowKey)
+			}
+		}
+	}
+}
+
+// TestStepLibraryHasDescriptions: every STEP_LIBRARY entry carries a
+// description (the W1 requirement — no silent blank cards).
+func TestStepLibraryHasDescriptions(t *testing.T) {
+	html := readWebUI(t)
+	for lib, ep := range libEndpoint {
+		if ep == "" {
+			continue
+		}
+		if !hasDescRe.MatchString(html) {
+			t.Errorf("lib %q missing : { desc:... } declaration", lib)
+			continue
+		}
+		// confirm the specific lib has a non-empty desc
+		re := regexp.MustCompile(`(?m)^\s{2}` + regexp.QuoteMeta(lib) + `:\s*\{\s*desc:"(.+?)",`)
+		m := re.FindStringSubmatch(html)
+		if m == nil || strings.TrimSpace(m[1]) == "" {
+			t.Errorf("lib %q has empty or missing desc", lib)
+		}
+	}
+}
+
+// TestRenderMapRoutesResolve: every lib render entry names a verb that has a
+// RENDER_MAP route, uses a well-formed source, and targets a format the
+// wizard's POST layer speaks. This closes the "view as document" loop: a
+// render listed on a step must actually be reachable, or the button is a
+// dead-end (the H2 discipline applied to the render affordance).
+func TestRenderMapRoutesResolve(t *testing.T) {
+	html := readWebUI(t)
+
+	// The RENDER_MAP keys (verbs with a wired ep).
+	renderVerbs := map[string]bool{}
+	rm := regexp.MustCompile(`(?s)const RENDER_MAP = \{(.*?)\n\};`)
+	rmBody := rm.FindStringSubmatch(html)
+	if rmBody == nil {
+		t.Fatal("RENDER_MAP not found in webui")
+	}
+	for _, v := range regexp.MustCompile(`(?m)^\s{2}([A-Za-z]+):\s*\{\s*ep:`).FindAllStringSubmatch(rmBody[1], -1) {
+		renderVerbs[v[1]] = true
+	}
+	t.Logf("RENDER_MAP routes: %d", len(renderVerbs))
+	if len(renderVerbs) < 6 {
+		t.Errorf("suspiciously few RENDER_MAP routes: %d", len(renderVerbs))
+	}
+
+	// Every lib renders[].verb must have a route; source must be well-formed.
+	libBody := regexp.MustCompile(`(?s)const STEP_LIBRARY = \{(.*?)\n\};`).FindStringSubmatch(html)
+	if libBody == nil {
+		t.Fatal("STEP_LIBRARY not found in webui")
+	}
+	for _, m := range regexp.MustCompile(`renders:\[(.*?)\]\s*\}`).FindAllStringSubmatch(libBody[1], -1) {
+		if strings.TrimSpace(m[1]) == "" {
+			continue
+		}
+		for _, r := range regexp.MustCompile(`\{verb:"([^"]+)"[^}]*\}`).FindAllStringSubmatch(m[1], -1) {
+			verb := r[1]
+			if !renderVerbs[verb] {
+				t.Errorf("render verb %q not wired in RENDER_MAP", verb)
+			}
+		}
+		for _, src := range regexp.MustCompile(`source:"([^"]+)"`).FindAllStringSubmatch(m[1], -1) {
+			s := src[1]
+			if s != "body" && s != "output" && !strings.HasPrefix(s, "field:") {
+				t.Errorf("render source %q not well-formed (body|output|field:<k>)", s)
+			}
+		}
+	}
+}

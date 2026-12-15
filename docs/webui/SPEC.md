@@ -41,6 +41,12 @@ the escape hatch that makes a demo tool trustworthy.
 
 ## 2. Personas and their wizards
 
+*Wizard v2 (this session): every persona step now carries an instruction card
+rendered from the shared `STEP_LIBRARY` — what the step does, its inputs, its
+outputs, and the human documents its artefact can render ("View as document").
+The presets below are unchanged in step order; the cards add the guidance
+(W1–W4) and the render affordance (G1–G11) on top.*
+
 The six personas map to outcome-named wizard flows. Each preset is the SAME
 wizard engine with a step order (`steps`) and a list of verb detail to hide
 (because the persona does not need the CLI vocabulary). A preset is a
@@ -106,6 +112,17 @@ the command. This is what makes "the CLI is never far away" literal.
 ---
 
 ## 3. The wizard engine
+
+*Wizard v2 additions: the step's guided form is now preceded by an instruction
+card (`STEP_LIBRARY[lib]`): description, inputs, outputs, and — when the
+artefact the step produces (or holds as a field) can be rendered — "View as
+document" buttons backed by `RENDER_MAP` (each maps one render verb to an
+existing serve endpoint; sources are `body` = the step's own form fields,
+`field:<k>` = one specific field, or `output` = the document the step just
+produced). Renders whose request would need pipeline logic the step never ran
+are deliberately NOT offered — a dead-end button is worse than none. The
+render-honesty rule mirrors the anti-hide rule: a listed render must resolve to
+a wired serve route, enforced by `TestRenderMapRoutesResolve`.*
 
 One engine, six presets. Each wizard session:
 
@@ -186,6 +203,7 @@ maps 1:1 to an existing serve endpoint; nothing is re-implemented.
 | `assess` | `POST /assess` | |
 | `legacy` / connector | `POST /legacy` | PDF connector needs `mutool` pre-flight |
 | `validate` | `POST /validate` | `full:true` in the body |
+| `summarise` | `POST /summarise` | **NEW (v2)** — `{catalog | controls, format: text\|json}`; exactly-one-of contract, same engine as the CLI summarise verb (renders the first workflow artefact — the imported catalogue — as a human page) |
 | `resolve` | `POST /resolve` | |
 | `profile` | **NEW `POST /profile`** | see §6.1 |
 | `overdue` | `POST /overdue` | |

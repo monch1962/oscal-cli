@@ -242,6 +242,7 @@ func serveMux() *http.ServeMux {
 	mux.HandleFunc("POST /plan", handlePlan)
 	mux.HandleFunc("POST /rollup", handleRollup)
 	mux.HandleFunc("POST /stale", handleStale)
+	mux.HandleFunc("POST /summarise", handleSummarise)
 	mux.HandleFunc("GET /version", handleVersion)
 	mux.HandleFunc("GET /fetch", handleFetch)
 	mux.HandleFunc("GET /{$}", handleIndex)
@@ -346,6 +347,15 @@ func controlDoc(raw json.RawMessage) ([]oscal.Control, error) {
 		return nil, fmt.Errorf("controls: %w", err)
 	}
 	return controls, nil
+}
+
+// catalogDoc decodes a raw OSCAL catalog document (the serve-side analogue of
+// the CLI's readCatalog, which goes through ingest.CatalogFromBytes).
+func catalogDoc(raw json.RawMessage) (oscal.Catalog, error) {
+	if len(raw) == 0 {
+		return oscal.Catalog{}, errors.New("catalog document is empty")
+	}
+	return ingest.CatalogFromBytes(raw)
 }
 
 // fetchArtifact downloads a resolved mirror artifact and returns its bytes,
@@ -1177,6 +1187,64 @@ func handleStale(w http.ResponseWriter, r *http.Request) {
 	var b strings.Builder
 	writeStaleText(&b, recorded, req.Latest)
 	writeResult(w, format, []byte(b.String()))
+}
+
+// summariseReq is the request body for POST /summarise. It mirrors the CLI's
+// summarise verb: exactly one of catalog | controls, plus the output format.
+type summariseReq struct {
+	Catalog  json.RawMessage `json:"catalog"`
+	Controls json.RawMessage `json:"controls"`
+	Format   string          `json:"format"`
+}
+
+// handleSummarise renders a grouped catalogue (or a flat control array) as a
+// human-readable framework summary — the wizard's "view the catalogue as a
+// page" step. Same engine as the CLI summarise verb (render.ShieldAISummary),
+// served over HTTP so the first artefact of the workflow is reachable.
+func handleSummarise(w http.ResponseWriter, r *http.Request) {
+	var req summariseReq
+	if err := decodeJSON(w, r, &req); err != nil {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("decode: %w", err))
+		return
+	}
+	format, ok := reqFormat(w, req.Format, "text", "json")
+	if !ok {
+		return
+	}
+	if len(req.Catalog) > 0 && len(req.Controls) > 0 {
+		apiError(w, http.StatusBadRequest, errors.New("provide catalog or controls, not both"))
+		return
+	}
+	if len(req.Catalog) == 0 && len(req.Controls) == 0 {
+		apiError(w, http.StatusBadRequest, errors.New("summarise: catalog or controls required"))
+		return
+	}
+	var ctrls []oscal.Control
+	if len(req.Catalog) > 0 {
+		sig, err := catalogDoc(req.Catalog)
+		if err != nil {
+			apiError(w, http.StatusBadRequest, err)
+			return
+		}
+		ctrls = sig.Catalog.Controls
+	} else {
+		var err error
+		ctrls, err = controlDoc(req.Controls)
+		if err != nil {
+			apiError(w, http.StatusBadRequest, err)
+			return
+		}
+	}
+	if format == "json" {
+		out, err := render.ShieldAISummaryJSON(ctrls)
+		if err != nil {
+			apiError(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeResult(w, format, out)
+		return
+	}
+	writeResult(w, format, []byte(render.ShieldAISummary(ctrls)))
 }
 
 // handleVersion names the build, mirroring `oscal-cli version`.
