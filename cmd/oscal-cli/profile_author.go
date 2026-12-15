@@ -79,20 +79,233 @@ func profileAuthorFromBytes(data []byte, opts ProfileOptions) ([]byte, error) {
 	if href == "" {
 		href = filepath.Base(opts.Catalog)
 	}
+	return emitProfile(opts.Title, opts.Version, []resolveProfileImport{{
+		Href: href,
+		IncludeControls: []resolveProfileSelect{{
+			WithIDs: opts.ControlIDs,
+		}},
+	}}, nil)
+}
+
+// CataloguePick is one catalogue a multi-source profile imports, with the
+// controls to select from it. Data is the catalogue document bytes; Href is
+// the import href the profile marks the catalogue by (the basename on the CLI,
+// the workspace catalogue id over HTTP). Path is the CLI-only source to read
+// when Data is not already loaded.
+type CataloguePick struct {
+	Path       string   // CLI: path to the catalogue JSON to read
+	Href       string   // the import href (basename from Path, or a workspace id)
+	Data       []byte   // the loaded catalogue document bytes
+	ControlIDs []string // controls to select from this catalogue (with-ids)
+}
+
+// BespokePick is the optional companion catalogue holding organisation-specific
+// (bespoke) controls. It is imported as an extra source and ALL its controls
+// are selected, giving "additional bespoke controls" a legal, resolvable home.
+type BespokePick struct {
+	Path string // CLI: path to the bespoke catalogue JSON to read
+	Href string // the import href for the bespoke catalogue
+	Data []byte // the loaded bespoke catalogue document bytes
+}
+
+// ProfilePicks is the multi-catalogue authoring input: the profile identity
+// plus the ordered catalogue pick-set and an optional bespoke catalogue. This
+// is the wizard's phase-1 model — the user selects catalogues, then controls,
+// then adds bespoke controls.
+type ProfilePicks struct {
+	Title      string
+	Version    string
+	Catalogues []CataloguePick
+	Bespoke    *BespokePick
+}
+
+// profileAuthorMulti builds an OSCAL profile from several catalogues (each
+// with its own control pick) and, optionally, a bespoke (companion) catalogue
+// whose controls are all included. Each catalogue becomes one import in pick
+// order; a bespoke catalogue becomes a final import selecting all its controls.
+// With more than one source, a merge.custom is added (NIST insert-controls
+// form) naming a group per source, so resolve groups the assessed list exactly
+// as the wizard showed the sources. This is the CLI face: it reads each
+// catalogue from disk, then hands the loaded bytes to the shared writer.
+func profileAuthorMulti(picks ProfilePicks) ([]byte, error) {
+	for i := range picks.Catalogues {
+		p := &picks.Catalogues[i]
+		if p.Data == nil && p.Path != "" {
+			data, err := os.ReadFile(p.Path)
+			if err != nil {
+				return nil, fmt.Errorf("read catalogue %d: %w", i+1, err)
+			}
+			p.Data = data
+			p.Href = filepath.Base(p.Path)
+		}
+	}
+	if picks.Bespoke != nil && picks.Bespoke.Data == nil && picks.Bespoke.Path != "" {
+		data, err := os.ReadFile(picks.Bespoke.Path)
+		if err != nil {
+			return nil, fmt.Errorf("read bespoke catalogue: %w", err)
+		}
+		picks.Bespoke.Data = data
+		picks.Bespoke.Href = filepath.Base(picks.Bespoke.Path)
+	}
+	return profileAuthorMultiFromBytes(picks)
+}
+
+// validatePicks indexes a catalogue's flat control ids and returns the pick
+// list, failing loudly on any id the catalogue does not carry.
+func validatePicks(data []byte, path string, ids []string) ([]string, error) {
+	cat, err := ingest.CatalogFromBytes(data)
+	if err != nil {
+		return nil, fmt.Errorf("parse catalogue %s: %w", path, err)
+	}
+	available := map[string]bool{}
+	for _, c := range cat.Catalog.Controls {
+		available[c.ID] = true
+	}
+	var dangling []string
+	for _, id := range ids {
+		if !available[id] {
+			dangling = append(dangling, id)
+		}
+	}
+	if len(dangling) > 0 {
+		sort.Strings(dangling)
+		return nil, fmt.Errorf("selected control(s) not in catalogue %s: %s", path, joinQuoted(dangling))
+	}
+	return ids, nil
+}
+
+// allControlIDs returns every flat control id in a catalogue document.
+func allControlIDs(data []byte, path string) ([]string, error) {
+	cat, err := ingest.CatalogFromBytes(data)
+	if err != nil {
+		return nil, fmt.Errorf("parse catalogue %s: %w", path, err)
+	}
+	ids := make([]string, 0, len(cat.Catalog.Controls))
+	for _, c := range cat.Catalog.Controls {
+		ids = append(ids, c.ID)
+	}
+	return ids, nil
+}
+
+// groupsFor builds a merge.custom group per import, in import order. A group
+// id is a slug of the import basename; its insert-controls (NIST form,
+// select-control-by-id) carries that import's with-ids, so resolve's
+// mergeCustom places each control into the source group it came from — and the
+// emitted profile validates against the pinned NIST profile schema (a bare
+// with-ids on a custom group is not schema-legal).
+func groupsFor(imports []resolveProfileImport) []resolveProfileMergeGroup {
+	groups := make([]resolveProfileMergeGroup, 0, len(imports))
+	for _, imp := range imports {
+		var withIDS []string
+		for _, sel := range imp.IncludeControls {
+			withIDS = append(withIDS, sel.WithIDs...)
+		}
+		groups = append(groups, resolveProfileMergeGroup{
+			ID:    slugID(imp.Href),
+			Title: imp.Href,
+			InsertControls: []resolveProfileInsertControls{{
+				IncludeControls: []resolveProfileSelect{{WithIDs: withIDS}},
+			}},
+		})
+	}
+	return groups
+}
+
+// slugID turns an import basename into a safe group id (alphanumeric, '-', '_').
+func slugID(name string) string {
+	var b strings.Builder
+	for _, r := range name {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_':
+			b.WriteRune(r)
+		default:
+			b.WriteRune('-')
+		}
+	}
+	s := strings.Trim(b.String(), "-")
+	if s == "" {
+		return "group"
+	}
+	return s
+}
+
+// profileAuthorMultiFromBytes builds a multi-catalogue profile from documents
+// already in memory (the HTTP surface, where a request carries catalogues in
+// the body rather than as filesystem paths). Each pick's Href is the workspace
+// catalogue id the caller chose; the bespoke catalogue gets its own id. This is
+// the HTTP twin of profileAuthorMulti so the two surfaces cannot drift.
+func profileAuthorMultiFromBytes(picks ProfilePicks) ([]byte, error) {
+	var imports []resolveProfileImport
+	sources := 0
+	addImport := func(href string, ids []string) {
+		imports = append(imports, resolveProfileImport{
+			Href: href,
+			IncludeControls: []resolveProfileSelect{{
+				WithIDs: ids,
+			}},
+		})
+		sources++
+	}
+
+	for _, pick := range picks.Catalogues {
+		ids := pick.ControlIDs
+		var err error
+		if len(ids) == 0 {
+			if ids, err = allControlIDs(pick.Data, pick.Path); err != nil {
+				return nil, err
+			}
+		} else if ids, err = validatePicks(pick.Data, pick.Path, ids); err != nil {
+			return nil, err
+		}
+		href := pick.Href // the import href the caller chose
+		if href == "" {
+			href = pick.Path
+		}
+		addImport(href, ids)
+	}
+
+	if picks.Bespoke != nil {
+		ids, err := allControlIDs(picks.Bespoke.Data, picks.Bespoke.Path)
+		if err != nil {
+			return nil, err
+		}
+		if len(ids) == 0 {
+			return nil, fmt.Errorf("bespoke catalogue has no controls")
+		}
+		href := picks.Bespoke.Href
+		if href == "" {
+			href = picks.Bespoke.Path
+		}
+		addImport(href, ids)
+	}
+
+	if len(imports) == 0 {
+		return nil, fmt.Errorf("profile needs at least one catalogue to import")
+	}
+
+	var merge *resolveProfileMerge
+	if sources > 1 {
+		merge = &resolveProfileMerge{Custom: resolveProfileMergeCustom{
+			Groups: groupsFor(imports),
+		}}
+	}
+	return emitProfile(picks.Title, picks.Version, imports, merge)
+}
+
+// emitProfile encodes a profile document from its identity, imports, and an
+// optional merge directive. It is the single writer for both the single- and
+// multi-catalogue authoring paths.
+func emitProfile(title, version string, imports []resolveProfileImport, merge *resolveProfileMerge) ([]byte, error) {
 	stamp, err := oscalmeta.Resolve("")
 	if err != nil {
 		return nil, err
 	}
 	doc := resolveProfile{
 		Profile: resolveProfileBody{
-			UUID:     oscal.DeriveUUID("profile", opts.Title, opts.Version),
-			Metadata: resolveProfileMetadata{Title: opts.Title, Version: opts.Version, LastModified: stamp.LastModified, OscalVersion: oscalmeta.OscalVersion},
-			Imports: []resolveProfileImport{{
-				Href: href,
-				IncludeControls: []resolveProfileSelect{{
-					WithIDs: opts.ControlIDs,
-				}},
-			}},
+			UUID:     oscal.DeriveUUID("profile", title, version),
+			Metadata: resolveProfileMetadata{Title: title, Version: version, LastModified: stamp.LastModified, OscalVersion: oscalmeta.OscalVersion},
+			Imports:  imports,
+			Merge:    merge,
 		},
 	}
 	var buf bytes.Buffer
@@ -123,17 +336,43 @@ func joinQuoted(xs []string) string {
 // carry.
 func cmdProfile(args []string) {
 	fs := flag.NewFlagSet("profile", flag.ExitOnError)
-	catalog := fs.String("catalog", "", "path to the source catalogue (JSON)")
+	catalog := fs.String("catalog", "", "path to the source catalogue (JSON) [single-catalogue mode]")
 	out := fs.String("out", "", "write the profile here instead of stdout")
 	title := fs.String("title", "", "profile title")
 	version := fs.String("version", "", "profile version")
-	ids := fs.String("controls", "", "comma-separated control ids to select")
+	ids := fs.String("controls", "", "comma-separated control ids to select [single-catalogue mode]")
+	var imports multiImportValue
+	fs.Var(&imports, "import", "catalogue to import, CATA[:ids] — repeatable for multi-catalogue mode (ids: comma-separated control ids, or all when omitted)")
+	bespoke := fs.String("bespoke", "", "path to a bespoke (companion) catalogue; all its controls are selected [multi-catalogue mode]")
 	_ = fs.Parse(args)
 
-	require(*catalog != "", fs)
 	require(*title != "", fs)
 	require(*version != "", fs)
 
+	// Multi-catalogue mode when any --import is given: each becomes one import,
+	// optionally plus a bespoke catalogue. The anti-dangling gate applies per
+	// catalogue.
+	if len(imports) > 0 {
+		var picks ProfilePicks
+		picks.Title = *title
+		picks.Version = *version
+		for _, imp := range imports {
+			path, ids := splitImportSpec(imp)
+			picks.Catalogues = append(picks.Catalogues, CataloguePick{Path: path, ControlIDs: ids})
+		}
+		if *bespoke != "" {
+			picks.Bespoke = &BespokePick{Path: *bespoke}
+		}
+		data, err := profileAuthorMulti(picks)
+		if err != nil {
+			fatal(err)
+		}
+		writeProfileOut(*out, data)
+		return
+	}
+
+	// Single-catalogue mode (legacy): one --catalog + --controls.
+	require(*catalog != "", fs)
 	var controlIDs []string
 	if *ids != "" {
 		for _, id := range strings.Split(*ids, ",") {
@@ -155,8 +394,38 @@ func cmdProfile(args []string) {
 	if err != nil {
 		fatal(err)
 	}
-	if *out != "" {
-		if err := os.WriteFile(*out, data, 0o644); err != nil {
+	writeProfileOut(*out, data)
+}
+
+// multiImportValue collects repeated --import flags.
+type multiImportValue []string
+
+func (m *multiImportValue) String() string { return strings.Join(*m, ",") }
+func (m *multiImportValue) Set(s string) error {
+	*m = append(*m, s)
+	return nil
+}
+
+// splitImportSpec parses "CATA[:ids]" into the catalogue path and a control id
+// list (empty when no ids — meaning "all controls", which the multi engine
+// resolves by selecting every id the catalogue carries).
+func splitImportSpec(spec string) (path string, ids []string) {
+	if i := strings.Index(spec, ":"); i >= 0 {
+		path = strings.TrimSpace(spec[:i])
+		for _, id := range strings.Split(spec[i+1:], ",") {
+			if id = strings.TrimSpace(id); id != "" {
+				ids = append(ids, id)
+			}
+		}
+	} else {
+		path = strings.TrimSpace(spec)
+	}
+	return
+}
+
+func writeProfileOut(out string, data []byte) {
+	if out != "" {
+		if err := os.WriteFile(out, data, 0o644); err != nil {
 			fatal(fmt.Errorf("write profile: %w", err))
 		}
 		return
@@ -175,6 +444,7 @@ type resolveProfileBody struct {
 	UUID     string                 `json:"uuid"`
 	Metadata resolveProfileMetadata `json:"metadata"`
 	Imports  []resolveProfileImport `json:"imports"`
+	Merge    *resolveProfileMerge   `json:"merge,omitempty"`
 }
 
 type resolveProfileMetadata struct {
@@ -191,4 +461,28 @@ type resolveProfileImport struct {
 
 type resolveProfileSelect struct {
 	WithIDs []string `json:"with-ids,omitempty"`
+}
+
+// resolveProfileMerge mirrors the NIST merge directive the multi-source author
+// emits (one custom group per imported source) so resolve groups the assessed
+// list the same way the wizard presented the sources.
+type resolveProfileMerge struct {
+	Custom resolveProfileMergeCustom `json:"custom,omitempty"`
+}
+
+type resolveProfileMergeCustom struct {
+	Groups []resolveProfileMergeGroup `json:"groups,omitempty"`
+}
+
+type resolveProfileMergeGroup struct {
+	ID             string                         `json:"id,omitempty"`
+	Title          string                         `json:"title,omitempty"`
+	InsertControls []resolveProfileInsertControls `json:"insert-controls,omitempty"`
+}
+
+// resolveProfileInsertControls is the NIST select-control-by-id form a custom
+// group uses to name the controls it holds; kept shape-accurate so the emitted
+// merge.custom validates against the pinned NIST profile schema.
+type resolveProfileInsertControls struct {
+	IncludeControls []resolveProfileSelect `json:"include-controls,omitempty"`
 }

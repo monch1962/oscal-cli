@@ -11,6 +11,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/monch1962/oscal-cli/internal/oscal"
+	"github.com/monch1962/oscal-cli/internal/resolve"
 )
 
 // writeTempFile writes content to an absolute path (used for catalog fixtures).
@@ -87,5 +90,206 @@ func TestProfileAuthorRejectsDanglingSelection(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "NOPE-X") {
 		t.Fatalf("expected an error naming the dangling control, got: %v", err)
+	}
+}
+
+// --- multi-catalogue + bespoke authoring (the wizard's phase-1 engine) ---
+
+func writeTempCatalogNamed(t *testing.T, name, doc string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), name)
+	if err := writeTempFile(p, doc); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+const ismCat = `{"catalog":{"uuid":"ism","metadata":{"title":"ISM controls","version":"1"},
+  "controls":[
+    {"id":"ism-1","title":"Logging"},
+    {"id":"ism-2","title":"Identity"}]}}`
+
+const aesscat = `{"catalog":{"uuid":"aes","metadata":{"title":"AESCSF","version":"2"},
+  "controls":[
+    {"id":"threat-1l","title":"Vuln monitoring"},
+    {"id":"asset-3d","title":"Asset inventory"}]}}`
+
+// TestProfileAuthorMultiEmitsImports: two catalogues become two imports in the
+// order the wizard listed them, each selecting only that catalogue's controls.
+func TestProfileAuthorMultiEmitsImports(t *testing.T) {
+	a := writeTempCatalogNamed(t, "ism.catalog.json", ismCat)
+	b := writeTempCatalogNamed(t, "aescsf.catalog.json", aesscat)
+
+	doc, err := profileAuthorMulti(ProfilePicks{
+		Title:   "Combined baseline",
+		Version: "2026-12",
+		Catalogues: []CataloguePick{
+			{Path: a, ControlIDs: []string{"ism-1", "ism-2"}},
+			{Path: b, ControlIDs: []string{"threat-1l"}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("profileAuthorMulti: %v", err)
+	}
+	var out struct {
+		Profile struct {
+			Imports []struct {
+				Href    string `json:"href"`
+				Include []struct {
+					WithIDs []string `json:"with-ids"`
+				} `json:"include-controls"`
+			} `json:"imports"`
+			Merge struct {
+				Custom struct {
+					Groups []struct{} `json:"groups"`
+				} `json:"custom"`
+			} `json:"merge"`
+		} `json:"profile"`
+	}
+	if err := json.Unmarshal(doc, &out); err != nil {
+		t.Fatalf("profile is not valid JSON: %v\n%s", err, doc)
+	}
+	if len(out.Profile.Imports) != 2 {
+		t.Fatalf("got %d imports, want 2\n%s", len(out.Profile.Imports), doc)
+	}
+	if out.Profile.Imports[0].Href != "ism.catalog.json" ||
+		out.Profile.Imports[1].Href != "aescsf.catalog.json" {
+		t.Errorf("import hrefs = %q, %q; want ism then aescsf order", out.Profile.Imports[0].Href, out.Profile.Imports[1].Href)
+	}
+	got0 := strings.Join(out.Profile.Imports[0].Include[0].WithIDs, ",")
+	got1 := strings.Join(out.Profile.Imports[1].Include[0].WithIDs, ",")
+	if got0 != "ism-1,ism-2" || got1 != "threat-1l" {
+		t.Errorf("with-ids per import = (%s) / (%s)", got0, got1)
+	}
+	// More than one source -> a merge.custom is auto-added so resolve groups by
+	// the same sources the wizard showed.
+	if len(out.Profile.Merge.Custom.Groups) != 2 {
+		t.Errorf("multi-source profile should carry a merge.custom with a group per source, got %d groups", len(out.Profile.Merge.Custom.Groups))
+	}
+}
+
+// TestProfileAuthorMultiRejectsDangling: the anti-dangling gate applies per
+// catalogue — a pick in one catalogue that its catalogue does not carry fails.
+func TestProfileAuthorMultiRejectsDangling(t *testing.T) {
+	a := writeTempCatalogNamed(t, "ism.catalog.json", ismCat)
+	b := writeTempCatalogNamed(t, "aescsf.catalog.json", aesscat)
+	_, err := profileAuthorMulti(ProfilePicks{
+		Title: "b", Version: "1",
+		Catalogues: []CataloguePick{
+			{Path: a, ControlIDs: []string{"ism-1", "NOPE-X"}},
+			{Path: b, ControlIDs: []string{"threat-1l"}},
+		},
+	})
+	if err == nil || !strings.Contains(err.Error(), "NOPE-X") {
+		t.Fatalf("expected dangling pick from import to fail loudly, got: %v", err)
+	}
+}
+
+// TestProfileAuthorMultiResolvesRoundTrip: the real proof — a multi-source +
+// bespoke profile authored by profileAuthorMulti, when handed to the resolve
+// engine (the author->resolve symmetry), yields the same controls grouped by
+// the same sources the wizard presented.
+func TestProfileAuthorMultiResolvesRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, doc string) {
+		t.Helper()
+		if err := writeTempFile(filepath.Join(dir, name), doc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("ism.catalog.json", ismCat)
+	write("aescsf.catalog.json", aesscat)
+	write("bespoke.catalog.json",
+		`{"catalog":{"uuid":"b1","metadata":{"title":"Org bespoke","version":"1"},
+		  "controls":[{"id":"org-1","title":"SecOps runbook"}]}}`)
+
+	a := filepath.Join(dir, "ism.catalog.json")
+	b := filepath.Join(dir, "aescsf.catalog.json")
+	bs := filepath.Join(dir, "bespoke.catalog.json")
+
+	profileBytes, err := profileAuthorMulti(ProfilePicks{
+		Title: "T", Version: "1",
+		Catalogues: []CataloguePick{
+			{Path: a, ControlIDs: []string{"ism-1"}},
+			{Path: b, ControlIDs: []string{"threat-1l", "asset-3d"}},
+		},
+		Bespoke: &BespokePick{Path: bs},
+	})
+	if err != nil {
+		t.Fatalf("author multi: %v", err)
+	}
+	write("combined.profile.json", string(profileBytes))
+
+	var prof resolve.Profile
+	if err := json.Unmarshal(profileBytes, &prof); err != nil {
+		t.Fatalf("authored profile does not parse: %v", err)
+	}
+	got, err := resolve.ResolveAt(dir, prof)
+	if err != nil {
+		t.Fatalf("resolve authored profile: %v", err)
+	}
+	// all four expected controls resolve (would reject the bespoke id that is
+	// not in either source catalogue unless the bespoke import is real)
+	want := map[string]bool{"ism-1": true, "threat-1l": true, "asset-3d": true, "org-1": true}
+	if len(got) != len(want) {
+		t.Fatalf("resolved %d controls, want %d: %+v", len(got), len(want), ids(got))
+	}
+	for _, c := range got {
+		if !want[c.ID] {
+			t.Errorf("unexpected resolved control %q", c.ID)
+		}
+	}
+}
+
+func ids(controls []oscal.Control) []string {
+	out := make([]string, 0, len(controls))
+	for _, c := range controls {
+		out = append(out, c.ID)
+	}
+	return out
+}
+
+// TestProfileAuthorBespokeEmitsCompanionImport: a bespoke (organisation-
+// specific) controls catalogue is imported too, selecting all its controls — a
+// legal home for "additional bespoke controls" that resolve honours.
+func TestProfileAuthorBespokeEmitsCompanionImport(t *testing.T) {
+	a := writeTempCatalogNamed(t, "ism.catalog.json", ismCat)
+	bespoke := writeTempCatalogNamed(t, "bespoke.catalog.json",
+		`{"catalog":{"uuid":"b1","metadata":{"title":"Org bespoke","version":"1"},
+		  "controls":[
+		    {"id":"org-1","title":"SecOps runbook"},
+		    {"id":"org-2","title":"Vendor let-slips"}]}}`)
+
+	doc, err := profileAuthorMulti(ProfilePicks{
+		Title: "T", Version: "1",
+		Catalogues: []CataloguePick{{Path: a, ControlIDs: []string{"ism-1"}}},
+		Bespoke:    &BespokePick{Path: bespoke},
+	})
+	if err != nil {
+		t.Fatalf("profileAuthorMulti with bespoke: %v", err)
+	}
+	var out struct {
+		Profile struct {
+			Imports []struct {
+				Href    string `json:"href"`
+				Include []struct {
+					WithIDs []string `json:"with-ids"`
+				} `json:"include-controls"`
+			} `json:"imports"`
+		} `json:"profile"`
+	}
+	if err := json.Unmarshal(doc, &out); err != nil {
+		t.Fatalf("not valid json: %v\n%s", err, doc)
+	}
+	if len(out.Profile.Imports) != 2 {
+		t.Fatalf("got %d imports, want 2 (source + bespoke)\n%s", len(out.Profile.Imports), doc)
+	}
+	last := out.Profile.Imports[len(out.Profile.Imports)-1]
+	if last.Href != "bespoke.catalog.json" {
+		t.Errorf("bespoke import href = %q, want bespoke.catalog.json", last.Href)
+	}
+	got := strings.Join(last.Include[0].WithIDs, ",")
+	if got != "org-1,org-2" {
+		t.Errorf("bespoke selects all its controls, got %q", got)
 	}
 }

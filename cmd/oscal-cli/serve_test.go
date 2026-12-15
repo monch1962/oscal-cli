@@ -680,6 +680,113 @@ func TestServeProfile(t *testing.T) {
 	}
 }
 
+// TestServeProfileMultiCatalogue: POST /profile with a `catalogues` pick-set
+// (each entry its own catalogue + control pick) emits an N-import profile with
+// a per-source merge.custom — the wizard's "pick several catalogues" flow.
+func TestServeProfileMultiCatalogue(t *testing.T) {
+	ism := `{"catalog":{"uuid":"ism","metadata":{"title":"ISM","version":"v"},
+  "controls":[{"id":"ism-1","title":"Logging"},{"id":"ism-2","title":"Identity"}]}}`
+	aes := `{"catalog":{"uuid":"aes","metadata":{"title":"AESCSF","version":"2"},
+  "controls":[{"id":"threat-1l","title":"Vuln monitoring"}]}}`
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/profile", map[string]any{
+		"title":   "Combined baseline",
+		"version": "2026-12",
+		"catalogues": []map[string]any{
+			{"catalog": json.RawMessage(ism), "catalog_id": "ism-ws", "control_ids": []string{"ism-1"}},
+			{"catalog": json.RawMessage(aes), "catalog_id": "aes-ws", "control_ids": []string{"threat-1l"}},
+		},
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, body: %s", resp.StatusCode, body)
+	}
+	var out struct {
+		Profile struct {
+			Imports []struct {
+				Href    string `json:"href"`
+				Include []struct {
+					WithIDs []string `json:"with-ids"`
+				} `json:"include-controls"`
+			} `json:"imports"`
+			Merge struct {
+				Custom struct {
+					Groups []struct{} `json:"groups"`
+				} `json:"custom"`
+			} `json:"merge"`
+		} `json:"profile"`
+	}
+	if err := json.Unmarshal(body, &out); err != nil {
+		t.Fatalf("unmarshal: %v\n%s", err, body)
+	}
+	if len(out.Profile.Imports) != 2 {
+		t.Fatalf("imports = %d, want 2: %s", len(out.Profile.Imports), body)
+	}
+	if out.Profile.Imports[0].Href != "ism-ws" || out.Profile.Imports[1].Href != "aes-ws" {
+		t.Errorf("import hrefs = %q/%q, want the workspace ids in pick order", out.Profile.Imports[0].Href, out.Profile.Imports[1].Href)
+	}
+	if got := strings.Join(out.Profile.Imports[0].Include[0].WithIDs, ","); got != "ism-1" {
+		t.Errorf("first import with-ids = %q, want ism-1", got)
+	}
+	if len(out.Profile.Merge.Custom.Groups) != 2 {
+		t.Errorf("multi-source profile needs a merge.custom per source, got %d", len(out.Profile.Merge.Custom.Groups))
+	}
+
+	// a dangling pick in ANY catalogue is a 400
+	resp2, body2 := postJSON(t, srv, "/profile", map[string]any{
+		"title": "t", "version": "1",
+		"catalogues": []map[string]any{
+			{"catalog": json.RawMessage(ism), "catalog_id": "ism-ws", "control_ids": []string{"NOPE-X"}},
+		},
+	})
+	if resp2.StatusCode != 400 || !strings.Contains(string(body2), "NOPE-X") {
+		t.Errorf("dangling multi pick: status = %d, body: %s", resp2.StatusCode, body2)
+	}
+}
+
+// TestServeProfileBespoke: a `bespoke` companion catalogue in the pick-set is
+// imported as a final source selecting all its controls — the legal OSCAL home
+// for organisation-specific controls the wizard lets a user add.
+func TestServeProfileBespoke(t *testing.T) {
+	ism := `{"catalog":{"uuid":"ism","metadata":{"title":"ISM","version":"v"},
+  "controls":[{"id":"ism-1","title":"Logging"}]}}`
+	bespoke := `{"catalog":{"uuid":"b1","metadata":{"title":"Org","version":"1"},
+  "controls":[{"id":"org-1","title":"SecOps runbook"}]}}`
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/profile", map[string]any{
+		"title": "t", "version": "1",
+		"catalogues": []map[string]any{
+			{"catalog": json.RawMessage(ism), "catalog_id": "ism-ws", "control_ids": []string{"ism-1"}},
+		},
+		"bespoke": map[string]any{"catalog": json.RawMessage(bespoke), "catalog_id": "org-ws"},
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, body: %s", resp.StatusCode, body)
+	}
+	var out struct {
+		Profile struct {
+			Imports []struct {
+				Href    string `json:"href"`
+				Include []struct {
+					WithIDs []string `json:"with-ids"`
+				} `json:"include-controls"`
+			} `json:"imports"`
+		} `json:"profile"`
+	}
+	if err := json.Unmarshal(body, &out); err != nil {
+		t.Fatalf("unmarshal: %v\n%s", err, body)
+	}
+	if len(out.Profile.Imports) != 2 {
+		t.Fatalf("imports = %d, want 2 (source + bespoke): %s", len(out.Profile.Imports), body)
+	}
+	last := out.Profile.Imports[len(out.Profile.Imports)-1]
+	if last.Href != "org-ws" {
+		t.Errorf("bespoke href = %q, want org-ws", last.Href)
+	}
+	if got := strings.Join(last.Include[0].WithIDs, ","); got != "org-1" {
+		t.Errorf("bespoke should select all its controls, got %q", got)
+	}
+}
+
 func TestServeValidateReportsProblems(t *testing.T) {
 	srv := newServer(t)
 	resp, body := postJSON(t, srv, "/validate", map[string]any{

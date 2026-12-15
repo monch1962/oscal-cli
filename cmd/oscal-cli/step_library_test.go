@@ -38,25 +38,28 @@ func readWebUI(t *testing.T) string {
 // reference. Names come from the verb's flag.NewFlagSet + fs.String/Bool in
 // main.go. The wizard's field keys are then checked against this set.
 var allowedFlags = map[string]map[string]bool{
-	"fetch":         {"classification": true},
-	"profile":       {"catalog": true, "catalog_id": true, "title": true, "version": true, "control_ids": true},
-	"resolve":       {"profile": true, "catalogues": true, "format": true},
-	"map":           {"controls": true, "policy": true, "format": true},
-	"validate":      {"document": true, "full": true},
-	"plan":          {"controls": true, "system": true, "ssp": true, "title": true, "version": true},
-	"assess":        {"component_definition": true, "format": true},
-	"findings":      {"catalog": true, "system": true, "workbook": true, "title": true, "version": true, "poam": true},
-	"rollup":        {"ars": true},
-	"trend":         {"old": true, "new": true},
-	"stale":         {"ssp": true, "latest": true},
-	"report":        {"ar": true, "brand": true, "client": true, "marking": true, "format": true},
-	"publish":       {"ar": true, "brand": true, "space": true, "base": true, "title": true},
-	"diff":          {"old": true, "new": true},
-	"legacy":        {"rows": true, "format": true},
-	"ssp":           {"controls": true, "system": true, "title": true, "version": true},
-	"components":    {"register": true, "state": true},
-	"remediate":     {"poam": true, "workbook": true},
-	"componentDef":  {"manifest": true, "source": true},
+	"fetch": {"classification": true},
+	// profile accepts the single-catalogue fields AND the multi-source pick-set
+	// (catalogues[] of {catalog,catalog_id,control_ids} + optional bespoke) the
+	// serve handler + wizard "multi-source profile" step speak.
+	"profile":      {"catalog": true, "catalog_id": true, "title": true, "version": true, "control_ids": true, "catalogues": true, "bespoke_catalog": true, "bespoke_catalog_id": true},
+	"resolve":      {"profile": true, "catalogues": true, "format": true},
+	"map":          {"controls": true, "policy": true, "format": true},
+	"validate":     {"document": true, "full": true},
+	"plan":         {"controls": true, "system": true, "ssp": true, "title": true, "version": true},
+	"assess":       {"component_definition": true, "format": true},
+	"findings":     {"catalog": true, "system": true, "workbook": true, "title": true, "version": true, "poam": true},
+	"rollup":       {"ars": true},
+	"trend":        {"old": true, "new": true},
+	"stale":        {"ssp": true, "latest": true},
+	"report":       {"ar": true, "brand": true, "client": true, "marking": true, "format": true},
+	"publish":      {"ar": true, "brand": true, "space": true, "base": true, "title": true},
+	"diff":         {"old": true, "new": true},
+	"legacy":       {"rows": true, "format": true},
+	"ssp":          {"controls": true, "system": true, "title": true, "version": true},
+	"components":   {"register": true, "state": true},
+	"remediate":    {"poam": true, "workbook": true},
+	"componentDef": {"manifest": true, "source": true},
 }
 
 // The per-verb endpoint each lib id maps to (for the allowlist key).
@@ -71,10 +74,10 @@ var libEndpoint = map[string]string{
 }
 
 var (
-	libKeyRe     = regexp.MustCompile(`\b(lib|k):"([^"]+)"`)
-	libDeclRe    = regexp.MustCompile(`(?m)^\s{2}([A-Za-z]+):\s*\{\s*desc:`)
-	epRe         = regexp.MustCompile(`ep:"([^"]+)"`)
-	hasDescRe    = regexp.MustCompile(`(?m)^\s{2}[A-Za-z]+:\s*\{\s*desc:"[^"]+"`)
+	libKeyRe      = regexp.MustCompile(`\b(lib|k):"([^"]+)"`)
+	libDeclRe     = regexp.MustCompile(`(?m)^\s{2}([A-Za-z]+):\s*\{\s*desc:`)
+	epRe          = regexp.MustCompile(`ep:"([^"]+)"`)
+	hasDescRe     = regexp.MustCompile(`(?m)^\s{2}[A-Za-z]+:\s*\{\s*desc:"[^"]+"`)
 	personaStepRe = regexp.MustCompile(`\{\s*t:"[^"]+",\s*lib:"([^"]+)"[^}]*ep:"([^"]+)"([^}]*)\}`)
 )
 
@@ -303,7 +306,6 @@ func TestWizardGlossary(t *testing.T) {
 	}
 }
 
-
 // TestWizardPersonaAlias: the persona names assume the Australian role stack
 // ("Authorising Officer", "Instance assessor"). Each persona card should carry
 // a neutral one-line alias so a non-Australian GRC/DevOps person can still pick
@@ -322,7 +324,6 @@ func TestWizardPersonaAlias(t *testing.T) {
 		t.Errorf("persona card render does not include the alias")
 	}
 }
-
 
 // TestWizardPersonaRouter: the persona names assume the Australian role stack;
 // a newcomer who cannot pick a persona is stuck before the wizard starts. The
@@ -347,7 +348,6 @@ func TestWizardPersonaRouter(t *testing.T) {
 		}
 	}
 }
-
 
 // TestWizardCardAbbr: the Start-tab glossary is one hop away; the step cards
 // themselves should expand a GLOSSARY acronym inline as an <abbr> on first

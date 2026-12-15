@@ -276,6 +276,13 @@ const PERSONAS = [
       fields:[{k:"classification",l:"Classification",v:"PROTECTED"}] },
     { t:"Author a profile", lib:"profile", ep:"/profile", cmd:"oscal-cli profile --catalog <cat> --controls … --title T --version V", gate:"full",
       fields:[{k:"catalog",l:"Source catalogue (JSON document)",v:"",big:true,kind:"doc"},{k:"catalog_id",l:"Workspace catalogue id",v:"catalog-1"},{k:"title",l:"Title",v:"Supplier baseline"},{k:"version",l:"Version",v:"2026-12"},{k:"control_ids",l:"Control ids (comma separated)",v:"ism-1637,ism-1405"}] },
+    { t:"Author a multi-source profile", lib:"profile", ep:"/profile", cmd:"oscal-cli profile --import <cat1>[:ids] --import <cat2> --bespoke <bespoke.cat> --title T --version V", gate:"full",
+      fields:[{k:"catalogues",l:"Catalogues (JSON array of {catalog, catalog_id, control_ids})",v:"",big:true,kind:"picks"},
+              {k:"bespoke_catalog",l:"Bespoke catalogue (JSON document)",v:"",big:true,kind:"doc"},
+              {k:"bespoke_catalog_id",l:"Bespoke workspace catalogue id",v:"org-controls"},
+              {k:"title",l:"Title",v:"Combined baseline"},{k:"version",l:"Version",v:"2026-12"}] },
+    { t:"Resolve it — combined", lib:"resolve", ep:"/resolve", cmd:"oscal-cli resolve --profile <p> --format json", gate:"full",
+      fields:[{k:"profile",l:"Profile (JSON document)",v:"",big:true,kind:"doc"},{k:"catalogues",l:"Catalogues map keyed by href (JSON: the authored profile's imports)",v:'{"ism.catalog.json": {}}',big:true}] },
     { t:"Resolve it", lib:"resolve", ep:"/resolve", cmd:"oscal-cli resolve --profile <p> --format json", gate:"full",
       fields:[{k:"profile",l:"Profile (JSON document)",v:"",big:true,kind:"doc"},{k:"catalogues",l:"Catalogues map keyed by href (JSON)",v:'{"catalog-1": {}}',big:true}] },
     { t:"Map overlays", lib:"map", ep:"/map", cmd:"oscal-cli map --controls <c> --policy <p> --format oscal", gate:"full",
@@ -539,8 +546,30 @@ function stepBody(s){
     else if(f.k==="catalogues") b[f.k]=parseDoc(v, {});
     else if(f.k==="ars") b[f.k]=parseDoc(v, []);
     else if(f.k==="register"||f.k==="state"||f.k==="manifest"||f.k==="rows") b[f.k]=parseDoc(v, []);
+    else if(f.k==="picks"){
+      // Multi-source profile step: the catalogues field is a JSON array of
+      // {catalog, catalog_id, control_ids}; bespoke_catalog/_id become the
+      // optional companion catalogue. Assemble the /profile pick-set shape.
+      b.catalogues = []; b.bespoke_catalog_id = ""; b.bespoke_catalog = {};
+      try{
+        const arr = parseDoc(v, []) || [];
+        b.catalogues = Array.isArray(arr)? arr.filter(x=>x&&x.catalog) : [];
+        b._picksValid = b.catalogues.length>0;
+      }catch(e){ b._picksValid = false; }
+      return;
+    }
+    else if(f.k==="bespoke_catalog"){ b.bespoke_catalog = parseDoc(el.value, {}); return; }
+    else if(f.k==="bespoke_catalog_id"){ b.bespoke_catalog_id = v; return; }
     else b[f.k]=v;
   });
+  // Multi-source profile request shape: title/version/catalogues/bespoke.
+  if(b._picksValid !== undefined){
+    const req = { title: b.title||"", version: b.version||"", catalogues: b.catalogues||[] };
+    if(b.bespoke_catalog && Object.keys(b.bespoke_catalog).length>0 && b.bespoke_catalog_id){
+      req.bespoke = { catalog: b.bespoke_catalog, catalog_id: b.bespoke_catalog_id };
+    }
+    return req;
+  }
   return b;
 }
 async function runStep(i){

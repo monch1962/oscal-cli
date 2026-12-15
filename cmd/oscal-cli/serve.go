@@ -1682,6 +1682,25 @@ type profileReq struct {
 	Version    string          `json:"version"`
 	ControlIDs []string        `json:"control_ids"`
 	Format     string          `json:"format"`
+
+	// Multi-catalogue pick-set: when Catalogues is non-empty the single
+	// catalog/control_ids fields are ignored and each entry becomes one import
+	// (the wizard's "pick several catalogues" flow). Bespoke carries an
+	// optional companion catalogue whose controls are all selected — the legal
+	// home for "additional bespoke controls".
+	Catalogues []profileCatalogueReq `json:"catalogues,omitempty"`
+	Bespoke    *profileBespokeReq    `json:"bespoke,omitempty"`
+}
+
+type profileCatalogueReq struct {
+	Catalog    json.RawMessage `json:"catalog"`
+	CatalogID  string          `json:"catalog_id"`
+	ControlIDs []string        `json:"control_ids"`
+}
+
+type profileBespokeReq struct {
+	Catalog   json.RawMessage `json:"catalog"`
+	CatalogID string          `json:"catalog_id"`
 }
 
 // handleProfile authors an OSCAL profile from a catalogue document in the body
@@ -1696,6 +1715,52 @@ func handleProfile(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusBadRequest, fmt.Errorf("decode: %w", err))
 		return
 	}
+	format, ok := reqFormat(w, req.Format, "json")
+	if !ok {
+		return
+	}
+	if req.Title == "" || req.Version == "" {
+		apiError(w, http.StatusBadRequest, errors.New("need title and version"))
+		return
+	}
+
+	// Multi-catalogue pick-set: each entry becomes one import (in order) with
+	// its own control pick, plus an optional bespoke companion catalogue whose
+	// controls are all selected.
+	if len(req.Catalogues) > 0 {
+		picks := ProfilePicks{Title: req.Title, Version: req.Version}
+		for _, c := range req.Catalogues {
+			if len(c.ControlIDs) == 0 {
+				apiError(w, http.StatusBadRequest, errors.New("catalogues: each pick needs at least one control_id"))
+				return
+			}
+			if string(c.Catalog) == "" || c.CatalogID == "" {
+				apiError(w, http.StatusBadRequest, errors.New("catalogues: each pick needs catalog and catalog_id"))
+				return
+			}
+			picks.Catalogues = append(picks.Catalogues, CataloguePick{
+				Href:       c.CatalogID,
+				Data:       c.Catalog,
+				ControlIDs: c.ControlIDs,
+			})
+		}
+		if req.Bespoke != nil {
+			if string(req.Bespoke.Catalog) == "" || req.Bespoke.CatalogID == "" {
+				apiError(w, http.StatusBadRequest, errors.New("bespoke: needs catalog and catalog_id"))
+				return
+			}
+			picks.Bespoke = &BespokePick{Href: req.Bespoke.CatalogID, Data: req.Bespoke.Catalog}
+		}
+		data, err := profileAuthorMultiFromBytes(picks)
+		if err != nil {
+			apiError(w, http.StatusBadRequest, err)
+			return
+		}
+		writeResult(w, format, data)
+		return
+	}
+
+	// Single-catalogue mode (legacy): one catalog + control_ids.
 	if len(req.Catalog) == 0 {
 		apiError(w, http.StatusBadRequest, errors.New("need catalog: the source catalogue document"))
 		return
@@ -1704,12 +1769,8 @@ func handleProfile(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusBadRequest, errors.New("need catalog_id: the workspace id this catalogue is known by"))
 		return
 	}
-	if req.Title == "" || req.Version == "" || len(req.ControlIDs) == 0 {
-		apiError(w, http.StatusBadRequest, errors.New("need title, version, and at least one control_id"))
-		return
-	}
-	format, ok := reqFormat(w, req.Format, "json")
-	if !ok {
+	if len(req.ControlIDs) == 0 {
+		apiError(w, http.StatusBadRequest, errors.New("at least one control_id is required"))
 		return
 	}
 	data, err := profileAuthorFromBytes(req.Catalog, ProfileOptions{
