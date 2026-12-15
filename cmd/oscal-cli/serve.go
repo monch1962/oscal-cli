@@ -1701,6 +1701,15 @@ type profileCatalogueReq struct {
 type profileBespokeReq struct {
 	Catalog   json.RawMessage `json:"catalog"`
 	CatalogID string          `json:"catalog_id"`
+
+	// Controls is the typed-bespoke path: a list of organisation-specific
+	// {id,title} controls the server turns into a real companion catalogue
+	// (instead of pasting one). The webui preference; the CLI's
+	// --bespoke-controls is its shell twin, sharing bespokeCatalogDoc.
+	Controls []struct {
+		ID    string `json:"id"`
+		Title string `json:"title"`
+	} `json:"controls,omitempty"`
 }
 
 // handleProfile authors an OSCAL profile from a catalogue document in the body
@@ -1730,10 +1739,6 @@ func handleProfile(w http.ResponseWriter, r *http.Request) {
 	if len(req.Catalogues) > 0 {
 		picks := ProfilePicks{Title: req.Title, Version: req.Version}
 		for _, c := range req.Catalogues {
-			if len(c.ControlIDs) == 0 {
-				apiError(w, http.StatusBadRequest, errors.New("catalogues: each pick needs at least one control_id"))
-				return
-			}
 			if string(c.Catalog) == "" || c.CatalogID == "" {
 				apiError(w, http.StatusBadRequest, errors.New("catalogues: each pick needs catalog and catalog_id"))
 				return
@@ -1741,15 +1746,35 @@ func handleProfile(w http.ResponseWriter, r *http.Request) {
 			picks.Catalogues = append(picks.Catalogues, CataloguePick{
 				Href:       c.CatalogID,
 				Data:       c.Catalog,
-				ControlIDs: c.ControlIDs,
+				ControlIDs: c.ControlIDs, // empty = the whole baseline
 			})
 		}
 		if req.Bespoke != nil {
-			if string(req.Bespoke.Catalog) == "" || req.Bespoke.CatalogID == "" {
-				apiError(w, http.StatusBadRequest, errors.New("bespoke: needs catalog and catalog_id"))
+			if req.Bespoke.CatalogID == "" {
+				apiError(w, http.StatusBadRequest, errors.New("bespoke: needs catalog_id"))
 				return
 			}
-			picks.Bespoke = &BespokePick{Href: req.Bespoke.CatalogID, Data: req.Bespoke.Catalog}
+			picks.Bespoke = &BespokePick{Href: req.Bespoke.CatalogID}
+			switch {
+			case len(req.Bespoke.Controls) > 0:
+				// Typed-bespoke path (the webui/CLI --bespoke-controls twin): the
+				// server builds the companion catalogue from the typed controls.
+				controls := make([]bespokeControl, 0, len(req.Bespoke.Controls))
+				for _, c := range req.Bespoke.Controls {
+					controls = append(controls, bespokeControl{ID: c.ID, Title: c.Title})
+				}
+				doc, err := bespokeCatalogDoc(req.Bespoke.CatalogID, controls)
+				if err != nil {
+					apiError(w, http.StatusBadRequest, err)
+					return
+				}
+				picks.Bespoke.Data = doc
+			case string(req.Bespoke.Catalog) != "":
+				picks.Bespoke.Data = req.Bespoke.Catalog
+			default:
+				apiError(w, http.StatusBadRequest, errors.New("bespoke: needs catalog or controls"))
+				return
+			}
 		}
 		data, err := profileAuthorMultiFromBytes(picks)
 		if err != nil {

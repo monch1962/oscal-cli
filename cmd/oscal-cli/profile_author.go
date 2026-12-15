@@ -26,6 +26,50 @@ import (
 	"github.com/monch1962/oscal-cli/internal/oscalmeta"
 )
 
+// bespokeControl is one typed organisation-specific control — the raw input
+// of the wizard's "type controls directly" path, shared by the CLI's
+// --bespoke-controls flag, the /profile bespoke_controls field, and the
+// webui, so all three surfaces agree on the shape.
+type bespokeControl struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+}
+
+// bespokeCatalogDoc builds a real, schema-valid OSCAL catalog document from a
+// typed bespoke-control list. The uuid is derived deterministically from the
+// workspace id (the same seed always yields the same uuid), so the same typed
+// controls round-trip byte-for-byte and the catalogue is a legal, resolvable
+// companion for the profile.
+func bespokeCatalogDoc(seed string, controls []bespokeControl) ([]byte, error) {
+	if seed == "" {
+		seed = "bespoke"
+	}
+	field := oscal.CatalogField{
+		UUID: oscal.DeriveUUID("bespoke", seed),
+		Metadata: oscal.Metadata{
+			Title:   "Bespoke controls",
+			Version: "1",
+		},
+	}
+	for _, ctl := range controls {
+		if ctl.ID == "" {
+			return nil, fmt.Errorf("bespoke control needs an id")
+		}
+		field.Controls = append(field.Controls, oscal.Control{ID: ctl.ID, Title: ctl.Title})
+	}
+	doc := struct {
+		Catalog oscal.CatalogField `json:"catalog"`
+	}{Catalog: field}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(doc); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
 // ProfileOptions are the inputs to profileAuthor.
 type ProfileOptions struct {
 	Catalog    string   // path to the source catalogue (JSON)
@@ -344,6 +388,7 @@ func cmdProfile(args []string) {
 	var imports multiImportValue
 	fs.Var(&imports, "import", "catalogue to import, CATA[:ids] — repeatable for multi-catalogue mode (ids: comma-separated control ids, or all when omitted)")
 	bespoke := fs.String("bespoke", "", "path to a bespoke (companion) catalogue; all its controls are selected [multi-catalogue mode]")
+	bespokeControls := fs.String("bespoke-controls", "", "typed bespoke controls, \"ID:Title,ID:Title,…\" — built into a sibling companion catalogue [multi-catalogue mode]")
 	_ = fs.Parse(args)
 
 	require(*title != "", fs)
@@ -360,8 +405,31 @@ func cmdProfile(args []string) {
 			path, ids := splitImportSpec(imp)
 			picks.Catalogues = append(picks.Catalogues, CataloguePick{Path: path, ControlIDs: ids})
 		}
-		if *bespoke != "" {
+		switch {
+		case *bespoke != "":
 			picks.Bespoke = &BespokePick{Path: *bespoke}
+		case *bespokeControls != "":
+			// Typed bespoke controls: build the companion catalogue from the
+			// "ID:Title,…" list, write it beside the profile (or cwd when the
+			// profile goes to stdout) so the authored profile still resolves,
+			// and import it by basename.
+			controls, err := parseBespokeControls(*bespokeControls)
+			if err != nil {
+				fatal(err)
+			}
+			doc, err := bespokeCatalogDoc("bespoke", controls)
+			if err != nil {
+				fatal(err)
+			}
+			dir := "."
+			if *out != "" {
+				dir = filepath.Dir(*out)
+			}
+			href := "bespoke.catalog.json"
+			if err := os.WriteFile(filepath.Join(dir, href), doc, 0o644); err != nil {
+				fatal(fmt.Errorf("write bespoke catalogue: %w", err))
+			}
+			picks.Bespoke = &BespokePick{Href: href, Path: filepath.Join(dir, href)}
 		}
 		data, err := profileAuthorMulti(picks)
 		if err != nil {
@@ -404,6 +472,31 @@ func (m *multiImportValue) String() string { return strings.Join(*m, ",") }
 func (m *multiImportValue) Set(s string) error {
 	*m = append(*m, s)
 	return nil
+}
+
+// parseBespokeControls turns a "ID:Title,ID:Title,…" flag value into the typed
+// bespoke-control list. A bare "ID" (no title) is allowed; a missing id is an
+// error, so a typo cannot silently author an empty catalog.
+func parseBespokeControls(spec string) ([]bespokeControl, error) {
+	var out []bespokeControl
+	for _, part := range strings.Split(spec, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		id, title := part, ""
+		if i := strings.Index(part, ":"); i >= 0 {
+			id, title = strings.TrimSpace(part[:i]), strings.TrimSpace(part[i+1:])
+		}
+		if id == "" {
+			return nil, fmt.Errorf("bespoke control %q has no id (use ID:Title)", part)
+		}
+		out = append(out, bespokeControl{ID: id, Title: title})
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("bespoke-controls needs at least one ID:Title entry")
+	}
+	return out, nil
 }
 
 // splitImportSpec parses "CATA[:ids]" into the catalogue path and a control id

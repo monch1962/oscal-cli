@@ -787,6 +787,88 @@ func TestServeProfileBespoke(t *testing.T) {
 	}
 }
 
+// TestServeBespoke (above) covers a pasted bespoke catalogue. This covers
+// the parity paths: an empty control_ids pick means "the whole baseline" (the
+// CLI's --import CATA with no ids), and a typed bespoke.controls list builds
+// the companion catalogue server-side instead of pasting it.
+func TestServeProfileWholeBaselineAndTypedBespoke(t *testing.T) {
+	ism := `{"catalog":{"uuid":"ism","metadata":{"title":"ISM","version":"v"},
+  "controls":[{"id":"ism-1","title":"Logging"},{"id":"ism-2","title":"Identity"}]}}`
+	aes := `{"catalog":{"uuid":"aes","metadata":{"title":"AESCSF","version":"2"},
+  "controls":[{"id":"threat-1l","title":"Vuln monitoring"}]}}`
+	srv := newServer(t)
+
+	// Whole baseline: catalogues entry with NO control_ids selects every control.
+	resp, body := postJSON(t, srv, "/profile", map[string]any{
+		"title": "t", "version": "1",
+		"catalogues": []map[string]any{
+			{"catalog": json.RawMessage(ism), "catalog_id": "ism-ws", "control_ids": []string{}},
+			{"catalog": json.RawMessage(aes), "catalog_id": "aes-ws", "control_ids": []string{"threat-1l"}},
+		},
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("whole-baseline pick: status = %d, body: %s", resp.StatusCode, body)
+	}
+	var out struct {
+		Profile struct {
+			Imports []struct {
+				Href    string `json:"href"`
+				Include []struct {
+					WithIDs []string `json:"with-ids"`
+				} `json:"include-controls"`
+			} `json:"imports"`
+		} `json:"profile"`
+	}
+	if err := json.Unmarshal(body, &out); err != nil {
+		t.Fatalf("unmarshal: %v\n%s", err, body)
+	}
+	got0 := strings.Join(out.Profile.Imports[0].Include[0].WithIDs, ",")
+	if got0 != "ism-1,ism-2" {
+		t.Errorf("empty control_ids should select the whole baseline, got %q", got0)
+	}
+
+	// Typed bespoke controls: bespoke.controls builds the companion catalogue.
+	resp2, body2 := postJSON(t, srv, "/profile", map[string]any{
+		"title": "t", "version": "1",
+		"catalogues": []map[string]any{
+			{"catalog": json.RawMessage(ism), "catalog_id": "ism-ws", "control_ids": []string{"ism-1"}},
+		},
+		"bespoke": map[string]any{
+			"catalog_id": "org-ws",
+			"controls": []map[string]string{
+				{"id": "org-1", "title": "SecOps runbook"},
+				{"id": "org-2", "title": "Vendor let-slips"},
+			},
+		},
+	})
+	if resp2.StatusCode != 200 {
+		t.Fatalf("typed bespoke: status = %d, body: %s", resp2.StatusCode, body2)
+	}
+	var out2 struct {
+		Profile struct {
+			Imports []struct {
+				Href    string `json:"href"`
+				Include []struct {
+					WithIDs []string `json:"with-ids"`
+				} `json:"include-controls"`
+			} `json:"imports"`
+		} `json:"profile"`
+	}
+	if err := json.Unmarshal(body2, &out2); err != nil {
+		t.Fatalf("unmarshal: %v\n%s", err, body2)
+	}
+	if len(out2.Profile.Imports) != 2 {
+		t.Fatalf("typed bespoke should add a 2nd import, got %d\n%s", len(out2.Profile.Imports), body2)
+	}
+	last := out2.Profile.Imports[1]
+	if last.Href != "org-ws" {
+		t.Errorf("typed bespoke import href = %q, want org-ws", last.Href)
+	}
+	if got := strings.Join(last.Include[0].WithIDs, ","); got != "org-1,org-2" {
+		t.Errorf("typed bespoke should select all its controls, got %q", got)
+	}
+}
+
 func TestServeValidateReportsProblems(t *testing.T) {
 	srv := newServer(t)
 	resp, body := postJSON(t, srv, "/validate", map[string]any{

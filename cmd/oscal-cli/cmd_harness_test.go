@@ -168,6 +168,85 @@ func TestCmdProfileMultiDanglingFails(t *testing.T) {
 	}
 }
 
+// TestCmdProfileTypedBespoke: --bespoke-controls "id:Title,…" builds the
+// companion catalogue (written to a sibling file so the profile still resolves)
+// and imports it as a final source selecting its controls — the CLI twin of the
+// wizard's "type controls directly" path.
+func TestCmdProfileTypedBespoke(t *testing.T) {
+	dir := t.TempDir()
+	a := filepath.Join(dir, "ism.catalog.json")
+	if err := os.WriteFile(a, []byte(`{"catalog":{"uuid":"ism","metadata":{"title":"i","version":"1"},
+  "controls":[{"id":"ism-1","title":"Logging"},{"id":"ism-2","title":"Identity"}]}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "combined.json")
+	so, se, code := run(t, []string{
+		"profile",
+		"--title", "t", "--version", "1",
+		"--import", a + ":ism-1",
+		"--bespoke-controls", "org-1:SecOps runbook,org-2:Vendor let-slips",
+		"--out", out,
+	}, "")
+	if code != 0 {
+		t.Fatalf("profile --bespoke-controls exit=%d stderr: %s", code, se)
+	}
+	_ = so
+	// the profile imports the bespoke catalogue by basename
+	raw, _ := os.ReadFile(out)
+	var pb struct {
+		Profile struct {
+			Imports []struct {
+				Href    string `json:"href"`
+				Include []struct {
+					WithIDs []string `json:"with-ids"`
+				} `json:"include-controls"`
+			} `json:"imports"`
+		} `json:"profile"`
+	}
+	if err := json.Unmarshal(raw, &pb); err != nil {
+		t.Fatalf("cli typed-bespoke profile not valid JSON: %v\n%s", err, raw)
+	}
+	if len(pb.Profile.Imports) != 2 {
+		t.Fatalf("got %d imports, want 2 (source + typed bespoke)\n%s", len(pb.Profile.Imports), raw)
+	}
+	lastHref := pb.Profile.Imports[1].Href
+	// the sibling bespoke catalogue the CLI wrote must exist and resolve
+	bespokePath := filepath.Join(dir, lastHref)
+	if _, err := os.Stat(bespokePath); err != nil {
+		t.Fatalf("CLI did not write the typed-bespoke catalogue %q (err: %v)", lastHref, err)
+	}
+	if got := strings.Join(pb.Profile.Imports[1].Include[0].WithIDs, ","); got != "org-1,org-2" {
+		t.Errorf("typed bespoke should select all its controls, got %q", got)
+	}
+
+	// resolve the authored profile end-to-end (siblings present)
+	rso, rse, rcode := run(t, []string{"resolve", "--profile", out, "--format", "json"}, "")
+	if rcode != 0 {
+		t.Fatalf("resolve typed-bespoke profile: exit=%d stderr: %s", rcode, rse)
+	}
+	var rc struct {
+		Catalog struct {
+			Groups []struct {
+				Controls []struct {
+					ID string `json:"id"`
+				} `json:"controls"`
+			} `json:"groups"`
+		} `json:"catalog"`
+	}
+	if err := json.Unmarshal([]byte(rso), &rc); err != nil {
+		t.Fatalf("resolve output not valid: %v", err)
+	}
+	ids := map[string]bool{}
+	for _, g := range rc.Catalog.Groups {
+		for _, c := range g.Controls {
+			ids[c.ID] = true
+		}
+	}
+	if !ids["org-1"] || !ids["org-2"] {
+		t.Errorf("typed bespoke controls missing from resolve: %+v", ids)
+	}
+}
+
 func TestApplyListsInScopeControls(t *testing.T) {
 	so, _, code := run(t, []string{"apply", "--catalog", fixture("testdata/ism-catalog.json"), "--classification", "PROTECTED"}, "")
 	if code != 0 {

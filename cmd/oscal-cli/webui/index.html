@@ -542,33 +542,13 @@ function renderDirectBespoke(){
 function buildDirectBespoke(){
   if(pickerState.directControls.length === 0){ alert("Type at least one bespoke control first."); return; }
   const id = ($("pk-bespoke-id").value||"").trim() || "bespoke.catalog.json";
-  // Build a minimal but valid OSCAL catalog document from the typed controls.
-  // A deterministic uuid keeps the catalogue schema-valid and resolvable
-  // downstream, and stable across re-runs of the same picks.
-  const controls = pickerState.directControls.map(c=>({id:c.id, title:c.title||c.id}));
-  const doc = { catalog: { uuid: directBesuokeUUID(id), metadata: { title: "Bespoke controls", version: "1" }, controls } };
-  pickerState.bespoke = { id, doc, controls };
+  // Typed bespoke controls. The controls list (not a document) is sent to
+  // /profile's bespoke.controls field — and echoed to the CLI's
+  // --bespoke-controls — so the server (bespokeCatalogDoc) builds the
+  // companion catalogue with the same deterministic uuid every surface uses.
+  // No client-side document or uuid construction here: one builder, three faces.
+  pickerState.bespoke = { id, controls: pickerState.directControls.map(c=>({id:c.id, title:c.title||c.id})) };
   $("pk-bespoke-status").textContent = id+" ("+pickerState.directControls.length+" controls · typed)";
-}
-// deterministic v4-format uuid from a seed, stable for the same workspace id —
-// lets the typed bespoke catalogue round-trip reproducibly. A running 32-bit
-// FNV-1a over the seed feeds a 32-char hex block that is laid into the
-// 8-4-4-4-12 UUID groups with the RFC-4122 version (4) and variant (8/9/a/b)
-// bits set, so the emitted catalogue is schema-valid uuid.
-function directBesuokeUUID(seed){
-  const s = String(seed||"bespoke");
-  let hex = "";
-  let h = 0x811c9dc5;
-  for(let pass=0; pass<s.length+8 && hex.length<32; pass++){
-    const c = s.charCodeAt(pass % s.length) + pass;
-    h = Math.imul(h ^ c, 0x01000193)>>>0;
-    hex += (h>>>0).toString(16).padStart(8,"0");
-  }
-  // any shortage (short seed) is padded from the last hash so we always reach 32
-  while(hex.length < 32){ h = Math.imul(h ^ 0x5f, 0x01000193)>>>0; hex += (h>>>0).toString(16).slice(0,4); }
-  const full = hex.slice(0,32);
-  return full.slice(0,8)+"-"+full.slice(8,12)+"-4"+full.slice(13,16)+"-"+
-         ((parseInt(full[16],16)&0x3)|0x8).toString(16)+full.slice(17,20)+"-"+full.slice(20,32);
 }
 
 function pickerControls(doc){
@@ -668,17 +648,33 @@ function pickerBody(){
     .filter(s => s.picked.size > 0)
     .map(s => ({ catalog: s.doc, catalog_id: s.id, control_ids: [...s.picked] }));
   const body = { title: ($("f-title")?$("f-title").value:""), version: ($("f-version")?$("f-version").value:""), catalogues };
-  if(pickerState.bespoke && pickerState.bespoke.controls.length>0){
+  if(pickerState.bespoke && pickerState.bespoke.controls && pickerState.bespoke.controls.length>0){
+    // typed bespoke: the controls list rides bespoke.controls so the server
+    // builds the companion catalogue (same builder + uuid as --bespoke-controls)
+    body.bespoke = { catalog_id: pickerState.bespoke.id, controls: pickerState.bespoke.controls };
+  } else if(pickerState.bespoke && pickerState.bespoke.doc){
+    // pasted bespoke: a full companion catalogue document
     body.bespoke = { catalog: pickerState.bespoke.doc, catalog_id: pickerState.bespoke.id };
   }
   return body;
 }
 
-// CLI echo for the picker step: mirror what the /profile body means.
+// CLI echo for the picker step: mirror what the /profile body means. A typed
+// bespoke becomes --bespoke-controls "ID:Title,…" (the wizard types controls;
+// the CLI builds the catalogue the same way the server does); a pasted
+// companion catalogue becomes --bespoke PATH.
 function pickerCmdLine(){
   const imps = pickerState.sources.filter(s=>s.picked.size>0)
     .map(s => `--import ${s.id}:${[...s.picked].join(",")}`).join(" ");
-  const b = pickerState.bespoke ? ` --bespoke ${pickerState.bespoke.id}` : "";
+  let b = "";
+  if(pickerState.bespoke){
+    if(pickerState.bespoke.controls && pickerState.bespoke.controls.length>0){
+      const specs = pickerState.bespoke.controls.map(c => c.title ? c.id+":"+c.title : c.id).join(",");
+      b = ` --bespoke-controls "${specs}"`;
+    } else {
+      b = ` --bespoke ${pickerState.bespoke.id}`;
+    }
+  }
   return `oscal-cli profile ${imps}${b} --title "..." --version ...`;
 }
 // instructionsHTML renders the step-library instruction card: what the step
