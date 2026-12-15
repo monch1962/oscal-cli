@@ -347,3 +347,23 @@ func TestWizardPersonaRouter(t *testing.T) {
 		}
 	}
 }
+
+
+// TestWizardCardAbbr: the Start-tab glossary is one hop away; the step cards
+// themselves should expand a GLOSSARY acronym inline as an <abbr> on first
+// mention, so hovering the term explains it where it is actually used. Assert
+// the card-overflow references the glossary when framing a term.
+func TestWizardCardAbbr(t *testing.T) {
+	html := readWebUI(t)
+	if !strings.Contains(html, "<abbr") && !strings.Contains(html, "abbr(") {
+		t.Errorf("step cards do not expand acronyms with <abbr>")
+	}
+	// The expansion helper must be driven by the glossary (not a separate,
+	// drifting list): it must reference GLOSSARY.
+	if !strings.Contains(html, "GLOSSARY") {
+		t.Errorf("card acronym expansion is not driven by the GLOSSARY const")
+	}
+	if !strings.Contains(html, "title=") {
+		t.Errorf("card abbr lacks a title (the definition to show on hover)")
+	}
+}

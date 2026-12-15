@@ -254,6 +254,19 @@ function glossaryHTML(){
   return `<h4>Glossary of the words you'll meet</h4><ul>` +
     Object.entries(GLOSSARY).map(([t,d])=>`<li><b>${t}</b> — ${d}</li>`).join("") + `</ul>`;
 }
+// abbr wraps every GLOSSARY acronym found in text as an <abbr title="..."> so
+// a hover on a step card explains the term right where it is used. The list is
+// the glossary itself, so the two can never drift. Long keys are matched first
+// so e.g. Essential Eight is not split by a shorter key.
+function abbr(text){
+  const keys = Object.keys(GLOSSARY).sort((a,b)=>b.length-a.length);
+  let out = String(text||"");
+  for(const k of keys){
+    const re = new RegExp("\\b"+k.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"\\b","g");
+    out = out.replace(re, `<abbr title="${GLOSSARY[k]}">${k}</abbr>`);
+  }
+  return out;
+}
 
 // ---- The one engine, six presets. Each step maps to one served verb; the
 // command line is what the CLI would have run (the anti-hide rule).
@@ -418,7 +431,7 @@ function goStep(i){
 function instructionsHTML(s){
   const lib = STEP_LIBRARY[s.lib];
   if(!lib) return `<div class="instr"><p class="muted">No instruction card for this step yet.</p></div>`;
-  let html = `<div class="instr"><p>${lib.desc}</p>`;
+  let html = `<div class="instr"><p>${abbr(lib.desc)}</p>`;
   if(s && s.hint){
     html += `<p class="muted" style="margin:.4em 0">${s.hint}</p>`;
   }
