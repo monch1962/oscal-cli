@@ -9,6 +9,7 @@ package oscalmeta
 import (
 	"fmt"
 	"os"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -37,6 +38,57 @@ const (
 // and it is stamped into every authored document's metadata, so a consumer can
 // name the build that produced a file it is reading.
 var ToolVersion = "dev"
+
+func init() {
+	// Self-describe unless a release stamped an exact version. Go embeds a git
+	// revision + dirty flag into any binary built from a checkout without any
+	// help, so a plain `go build ./cmd/oscal-cli` still names itself: it is far
+	// more useful to report the commit it was built from than generic "dev".
+	// A tagged build wins: its -ldflags -X assignment lands before init runs.
+	if ToolVersion == "dev" {
+		bi, ok := debug.ReadBuildInfo()
+		if ok {
+			// Only claim a derived version when there really is one: under
+			// `go test` the VCS stamping is off (buildvcs=off) so BuildInfo has
+			// no revision, and we must not blank the generator that other
+			// packages rely on. "dev" is the honest fallback for such a build.
+			if v := versionFromBuildInfo(bi); v != "" {
+				ToolVersion = v
+			}
+		}
+	}
+}
+
+// versionFromBuildInfo reduces the VCS info Go embeds in the binary to a short,
+// usable label: the abbreviated revision, with a -dirty suffix when the tree
+// had uncommitted changes at build time. It returns "" when there is no VCS
+// info (a non-git build), letting the caller keep its fallback.
+func versionFromBuildInfo(bi *debug.BuildInfo) string {
+	if bi == nil {
+		return ""
+	}
+	short := ""
+	dirty := false
+	for _, s := range bi.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			if len(s.Value) >= 7 {
+				short = s.Value[:7]
+			} else {
+				short = s.Value
+			}
+		case "vcs.modified":
+			dirty = s.Value == "true"
+		}
+	}
+	if short == "" {
+		return ""
+	}
+	if dirty {
+		return short + "-dirty"
+	}
+	return short
+}
 
 // Metadata is the OSCAL metadata block every authored document carries. OSCAL
 // requires all four of these fields, and the three emitters must agree on them,

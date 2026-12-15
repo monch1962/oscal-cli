@@ -1,6 +1,7 @@
 package oscalmeta
 
 import (
+	"runtime/debug"
 	"strings"
 	"testing"
 )
@@ -70,6 +71,45 @@ func TestResolveRejectsBadEpoch(t *testing.T) {
 func TestOscalVersionMatchesFixtures(t *testing.T) {
 	if OscalVersion != "1.2.3" {
 		t.Errorf("OscalVersion = %q; update fixtures and this test together when the models move", OscalVersion)
+	}
+}
+
+// TestToolVersionAcceptsTaggedStamp keeps the link-time path honest: a release
+// stamps ToolVersion with -ldflags and that value must win over any automatic
+// derivation, so the release number is exactly what ships.
+func TestToolVersionAcceptsTaggedStamp(t *testing.T) {
+	old := ToolVersion
+	defer func() { ToolVersion = old }()
+	ToolVersion = "v1.2.3"
+	if ToolVersion != "v1.2.3" {
+		t.Fatal("an explicit ToolVersion was not preserved")
+	}
+}
+
+// TestVersionFromBuildInfo derives a human version from the VCS info Go embeds
+// automatically (a plain `go build` from a git checkout carries these), so the
+// tool can name itself without a Makefile or a tag.
+func TestVersionFromBuildInfo(t *testing.T) {
+	bi := &debug.BuildInfo{Settings: []debug.BuildSetting{
+		{Key: "vcs.revision", Value: "2c4ff26388942598c85da0b498ad14aa9786d562"},
+	}}
+	if got := versionFromBuildInfo(bi); got != "2c4ff26" {
+		t.Errorf("clean short revision = %q, want %q", got, "2c4ff26")
+	}
+	bi.Settings = append(bi.Settings, debug.BuildSetting{Key: "vcs.modified", Value: "true"})
+	if got := versionFromBuildInfo(bi); got != "2c4ff26-dirty" {
+		t.Errorf("dirty short revision = %q, want %q", got, "2c4ff26-dirty")
+	}
+	for i := range bi.Settings {
+		if bi.Settings[i].Key == "vcs.modified" {
+			bi.Settings[i].Value = "false"
+		}
+	}
+	if got := versionFromBuildInfo(bi); got != "2c4ff26" {
+		t.Errorf("clean-after-modified-false = %q, want %q", got, "2c4ff26")
+	}
+	if got := versionFromBuildInfo(&debug.BuildInfo{}); got != "" {
+		t.Errorf("no vcs info = %q, want empty (caller falls back to dev)", got)
 	}
 }
 
