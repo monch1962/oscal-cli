@@ -147,6 +147,18 @@ a token cannot land in browser history or autocomplete. `POST /map` with
 `format: oscal` emits the OSCAL Mapping model, interchangeable with the CLI's
 `--format oscal`.
 
+`POST /summarise` renders a catalogue (or a flat control array) as the same
+human framework summary the CLI's `summarise` verb prints — one of `catalog` /
+`controls` in the body (not both, not neither), `format: text|json`. It is the
+wizard's "view the imported catalogue as a page" step, so the whole workflow is
+reachable from the browser from the first artefact onwards. Every wizard step
+shows an instruction card first — what the step does, its inputs, its output
+and any human documents its artefact can render ("View as document"). A
+render's request is built from what the step actually holds (its form fields,
+a named field, or the document the step just produced), never from pipeline
+logic the step did not run — so the affordance degrades to no-button rather than
+a dead-end.
+
 When `--token` is set, every request needs `Authorization: Bearer <token>`
 (compared in constant time); a missing or wrong token is a 401 with
 `WWW-Authenticate`. A 4xx body quotes your own error so you can fix the request;
