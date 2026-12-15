@@ -218,3 +218,107 @@ func TestWizardLandingPrimer(t *testing.T) {
 		t.Errorf("Start tab still needs the persona question")
 	}
 }
+
+// TestWizardPlainTitles: the six-hats jargon findings — a non-OSCAL person
+// should not have to parse tool-speak step titles. "Harvest the controls"
+// (assess) and "anti-dangling gate" (profile card) are the two flagged;
+// asserting their absence and the plain alternatives present keeps them from
+// regressing.
+func TestWizardPlainTitles(t *testing.T) {
+	html := readWebUI(t)
+	for _, jargon := range []string{"Harvest the controls", "anti-dangling", "anti-dangling gate"} {
+		if strings.Contains(html, jargon) {
+			t.Errorf("jargon title %q still present; reword to plain intent", jargon)
+		}
+	}
+	for _, plain := range []string{"Build the assessor workbook", "not actually in the catalogue"} {
+		if !strings.Contains(html, plain) {
+			t.Errorf("plain title %q missing", plain)
+		}
+	}
+}
+
+// TestWizardClassificationHint: the wizard's classification field should carry
+// the same bands hint as --help, so a user isn't guessing the taxonomy.
+func TestWizardClassificationHint(t *testing.T) {
+	html := readWebUI(t)
+	if !strings.Contains(html, "classification bands") {
+		t.Errorf("wizard missing classification bands hint")
+	}
+	if !strings.Contains(html, "TOP_SECRET") {
+		t.Errorf("wizard missing the TOP_SECRET band in the classification hint")
+	}
+}
+
+// TestStepLibraryNeeds: the six-hats finding that several verbs are
+// unreachable without artifacts a non-OSCAL person cannot produce (Rego
+// policy, IRAP/filled workbook, IaC state, component-definition). Each such
+// step must declare a "needs" banner saying what you need and where it comes
+// from, so the wizard explains why a step is unreachable instead of silently
+// offering it. Libs whose outputs are impossible without an external artifact
+// must carry a needs entry with an artefact and a provenance.
+func TestStepLibraryNeeds(t *testing.T) {
+	html := readWebUI(t)
+	// The instruction card must render the banner ("You'll need").
+	if !strings.Contains(html, "You'll need") && !strings.Contains(html, "You will need") {
+		t.Errorf("instructionsHTML not rendering a prerequisite banner")
+	}
+	// These libs list renders/inputs that demand an artifact a newcomer cannot
+	// fabricate; each must declare a needs: [..] entry with artefact + where.
+	needful := []string{"assess", "findings", "remediate", "components", "map", "componentDef"}
+	for _, lib := range needful {
+		re := regexp.MustCompile(`(?s)` + lib + `:\s*\{.*?needs:\[(.*?)\].*?\}`)
+		m := re.FindStringSubmatch(html)
+		if m == nil {
+			t.Errorf("lib %q has no needs: banner (it needs artifacts a novice can't produce)", lib)
+			continue
+		}
+		if !strings.Contains(m[1], "artefact:") || !strings.Contains(m[1], "from:") {
+			t.Errorf("lib %q needs entry must carry artefact + from (provenance), got %q", lib, m[1])
+		}
+	}
+}
+
+// TestWizardGlossary: the six-hats "acronym wall" finding. A non-OSCAL person
+// meets ISM, IRAP, POA&M, Rego, Essential Eight and SSP undefined. The wizard
+// must carry a GLOSSARY const naming these, and the page must render it (the
+// Start-tab primer already covers OSCAL + the four documents; this extends the
+// remaining acronyms).
+func TestWizardGlossary(t *testing.T) {
+	html := readWebUI(t)
+	if !strings.Contains(html, "const GLOSSARY") {
+		t.Fatalf("wizard missing a GLOSSARY const")
+	}
+	for _, term := range []string{"ISM", "IRAP", "POA&M", "Rego", "Essential Eight", "SSP"} {
+		re := regexp.MustCompile(`(?s)const GLOSSARY[^=]*=\s*\{([^}]*)\}`)
+		body := re.FindString(html)
+		if body == "" || !strings.Contains(body, `"`+term+`"`) {
+			t.Errorf("GLOSSARY missing term %q", term)
+		}
+	}
+	// The glossary must actually be reachable in the UI (rendered into a known
+	// container id), not just defined and unused.
+	if !strings.Contains(html, "glossary") && !strings.Contains(html, "Glossary") {
+		t.Errorf("wizard glossary not wired into the page")
+	}
+}
+
+
+// TestWizardPersonaAlias: the persona names assume the Australian role stack
+// ("Authorising Officer", "Instance assessor"). Each persona card should carry
+// a neutral one-line alias so a non-Australian GRC/DevOps person can still pick
+// the right path.
+func TestWizardPersonaAlias(t *testing.T) {
+	html := readWebUI(t)
+	for _, p := range []string{"Architect", "Assessor", "Authorising Officer", "Baseline owner", "DevOps engineer", "Instance assessor"} {
+		re := regexp.MustCompile(`(?s)\{ name:"` + regexp.QuoteMeta(p) + `"[^}]*alias:"([^"]+)"`)
+		m := re.FindStringSubmatch(html)
+		if m == nil || strings.TrimSpace(m[1]) == "" {
+			t.Errorf("persona %q missing a non-empty alias field", p)
+		}
+	}
+	// The card render must include the alias, not just define it.
+	if !strings.Contains(html, "p.alias") && !strings.Contains(html, "${p.alias}") {
+		t.Errorf("persona card render does not include the alias")
+	}
+}

@@ -84,6 +84,7 @@
        ./cmd/oscal-cli</code>) for a fully-guided Meridian walkthrough, or
        open <b>All verbs</b> to run anything directly.</p>
   </div>
+  <details id="glossary-box" style="margin:.4em 0 1em"><summary>Glossary of the acronyms used in this tool</summary></details>
   <h2>Who are you today?</h2>
   <p class="muted">Each persona is a guided wizard over the same engine — pick one to be led through the steps, or open <b>All verbs</b> to run anything directly.</p>
   <div class="cards" id="personas"></div>
@@ -145,7 +146,7 @@ const STEP_LIBRARY = {
              inputs:[{artefact:"classification", format:"string", note:"marking of the baseline to fetch"}],
              outputs:[{artefact:"catalogue", format:"OSCAL catalog JSON"}],
              renders:[] },
-  profile: { desc:"Author an OSCAL profile by picking controls from a catalogue. The anti-dangling gate refuses a pick that absent the catalogue.",
+  profile: { desc:"Author an OSCAL profile by picking controls from a catalogue. The pick is checked against the catalogue: a control that is not actually in the catalogue is refused.",
              inputs:[{artefact:"catalogue", format:"OSCAL catalog JSON", note:"source to pick from"},{artefact:"control_ids", format:"list of ids", note:"the picked controls"}],
              outputs:[{artefact:"profile", format:"OSCAL profile JSON"}],
              renders:[{verb:"summarise", format:"text", label:"Source catalogue as a summary", source:"field:catalog"}] },
@@ -156,6 +157,7 @@ const STEP_LIBRARY = {
   map:     { desc:"Evaluate the Rego cross-framework overlay over the controls; format oscal emits a portable OSCAL Mapping document.",
              inputs:[{artefact:"controls", format:"JSON array"},{artefact:"policy", format:"Rego string"}],
              outputs:[{artefact:"mapping", format:"JSON / OSCAL Mapping"}],
+             needs:[{artefact:"Rego policy", from:"this repo ships one — data/au_mapping.rego; or write your own"}],
              renders:[{verb:"map", format:"csv", label:"Cross-framework csv"}] },
   validate:{ desc:"Structural conformance check; --full additionally validates against the pinned NIST schemas. Non-zero exit on failure.",
              inputs:[{artefact:"document", format:"any OSCAL JSON"}],
@@ -168,10 +170,12 @@ const STEP_LIBRARY = {
   assess:  { desc:"Harvest a component-definition's hardening controls into an assessor workbook.",
              inputs:[{artefact:"component_definition", format:"OSCAL component-definition JSON"}],
              outputs:[{artefact:"assessor workbook", format:"xlsx (download)"}],
+             needs:[{artefact:"component-definition", from:"author it (component-def) or get it from your cloud/infra team"}],
              renders:[{verb:"assess", format:"json", label:"Workbook overview"}] },
   findings:{ desc:"Turn the filled assessor workbook into an OSCAL assessment-results document; --poam also emits the plan of action and milestones.",
              inputs:[{artefact:"catalogue", format:"JSON", note:"control ids resolve against it"},{artefact:"workbook", format:"base64 xlsx"}],
              outputs:[{artefact:"assessment-results", format:"OSCAL assessment-results JSON"}],
+             needs:[{artefact:"filled IRAP workbook", from:"the assessor fills the scaffold from the assess step"}],
              renders:[{verb:"report", format:"md", label:"Readable report (uses this step's produced results)", source:"output"},{verb:"findings", format:"text", label:"Results as text"}] },
   findingsPoam:{ desc:"Hand the gaps over: emit the Plan of Action and Milestones for everything the assessment recorded as failing.",
              inputs:[{artefact:"catalogue", format:"JSON"},{artefact:"workbook", format:"base64 xlsx"}],
@@ -212,22 +216,46 @@ const STEP_LIBRARY = {
   components:{ desc:"Diff the component register against infrastructure-as-code state — a change signal, not a write.",
              inputs:[{artefact:"register", format:"JSON array"},{artefact:"state", format:"JSON array"}],
              outputs:[{artefact:"component diff", format:"text / json"}],
+             needs:[{artefact:"IaC state snapshot", from:"your infrastructure-as-code pipeline (Terraform/CloudFormation plan output)"}],
              renders:[] },
   remediate:{ desc:"Merge the client's remediation response workbook into the plan of action.",
              inputs:[{artefact:"poam", format:"JSON"},{artefact:"workbook", format:"base64 xlsx"}],
              outputs:[{artefact:"updated poam", format:"JSON"}],
+             needs:[{artefact:"client response workbook", from:"the client fills the columns this tool documents (control_id, status, evidence, note)"}],
              renders:[] },
   componentDef:{ desc:"Author an OSCAL component-definition for a provider from a manifest of controls.",
              inputs:[{artefact:"manifest", format:"JSON array of controls"},{artefact:"source", format:"provider / source name"}],
              outputs:[{artefact:"component-definition", format:"OSCAL component-definition JSON"}],
+             needs:[{artefact:"control manifest", from:"your hardening baseline (which controls the provider must satisfy)"}],
              renders:[] },
 };
+
+// ---- GLOSSARY: the acronyms a non-OSCAL person meets unexpanded everywhere.
+// Rendered on the Start tab and expanded on-demand; the six-hats finding was
+// that ISM/IRAP/POA&M/Rego/Essential Eight/SSP are never defined on the path.
+const GLOSSARY = {
+  "ISM":   "the Australian Government's Information Security Manual — ASD's catalogue of controls",
+  "IRAP":  "Information security Registered Assessors Program — the Australian assessor accreditation",
+  "POA&M": "Plan of Action and Milestones — the agreed remediation list",
+  "Rego":  "a policy language (OPA) used here to overlay cross-framework mappings",
+  "Essential Eight": "ASD's eight baseline mitigation strategies for cyber security",
+  "SSP":   "System Security Plan — your security story for one system",
+  "AESCSF": "Australian Energy Sector Cyber Security Framework",
+  "SOCI":  "Security of Critical Infrastructure (Australian legislation)",
+  "PSPF":  "Protective Security Policy Framework (Australian Government)",
+  "CPS 234": "the APRA prudential standard on information security",
+};
+function glossaryHTML(){
+  return `<h4>Glossary of the words you'll meet</h4><ul>` +
+    Object.entries(GLOSSARY).map(([t,d])=>`<li><b>${t}</b> — ${d}</li>`).join("") + `</ul>`;
+}
 
 // ---- The one engine, six presets. Each step maps to one served verb; the
 // command line is what the CLI would have run (the anti-hide rule).
 const PERSONAS = [
-  { name:"Architect", desc:"Decide what the compliance spine is: baseline, profile, resolve, overlay.", steps:[
-    { t:"Refresh the baseline", lib:"fetch", ep:"/fetch", cmd:"oscal-cli fetch --classification PROTECTED", fields:[{k:"classification",l:"Classification",v:"PROTECTED"}] },
+  { name:"Architect", alias:"Security designer — you decide what to comply with and the baseline", desc:"Decide what the compliance spine is: baseline, profile, resolve, overlay.", steps:[
+    { t:"Refresh the baseline", lib:"fetch", ep:"/fetch", cmd:"oscal-cli fetch --classification PROTECTED", hint:"classification bands: OFFICIAL, OFFICIAL:Sensitive, PROTECTED, SECRET, TOP_SECRET",
+      fields:[{k:"classification",l:"Classification",v:"PROTECTED"}] },
     { t:"Author a profile", lib:"profile", ep:"/profile", cmd:"oscal-cli profile --catalog <cat> --controls … --title T --version V", gate:"full",
       fields:[{k:"catalog",l:"Source catalogue (JSON document)",v:"",big:true,kind:"doc"},{k:"catalog_id",l:"Workspace catalogue id",v:"catalog-1"},{k:"title",l:"Title",v:"Supplier baseline"},{k:"version",l:"Version",v:"2026-12"},{k:"control_ids",l:"Control ids (comma separated)",v:"ism-1637,ism-1405"}] },
     { t:"Resolve it", lib:"resolve", ep:"/resolve", cmd:"oscal-cli resolve --profile <p> --format json", gate:"full",
@@ -237,17 +265,17 @@ const PERSONAS = [
     { t:"Validate", lib:"validate", ep:"/validate", cmd:"oscal-cli validate --file - --full", gate:false,
       fields:[{k:"document",l:"Document to validate (JSON)",v:"",big:true,kind:"doc"},{k:"full",l:"Full schema check",v:true,kind:"bool"}] },
   ]},
-  { name:"Assessor", desc:"Record implementation, evidence and findings against the spine.", steps:[
+  { name:"Assessor", alias:"Reviewer — you test the system and record evidence for each control", desc:"Record implementation, evidence and findings against the spine.", steps:[
     { t:"Scope the assessment", lib:"plan", ep:"/plan", cmd:"oscal-cli plan --system S --ssp <s> --controls <c>", gate:"full",
       fields:[{k:"controls",l:"Controls in scope (JSON array)",v:"",big:true,kind:"doc"},{k:"system",l:"System id",v:"coresys"},{k:"ssp",l:"SSP href",v:"coresys.ssp.json"},{k:"title",l:"Title",v:"Assessment plan"},{k:"version",l:"Version",v:"1"}] },
-    { t:"Harvest the controls", lib:"assess", ep:"/assess", cmd:"oscal-cli assess --component-def <cd> --format xlsx", out:"xlsx",
+    { t:"Build the assessor workbook", lib:"assess", ep:"/assess", cmd:"oscal-cli assess --component-def <cd> --format xlsx", out:"xlsx",
       fields:[{k:"component_definition",l:"Component definition (JSON)",v:"",big:true,kind:"doc"},{k:"format",l:"Format",v:"xlsx"}] },
     { t:"Record your judgement", lib:"findings", ep:"/findings", cmd:"oscal-cli findings --catalog <c> --system S --input wb.xlsx", gate:"full",
       fields:[{k:"catalog",l:"Catalog (JSON)",v:"",big:true,kind:"doc"},{k:"system",l:"System id",v:"coresys"},{k:"workbook",l:"Workbook (base64 .xlsx)",v:"",big:true},{k:"title",l:"Title",v:"Assessment results"},{k:"version",l:"Version",v:"1"}] },
     { t:"Hand over the gaps", lib:"findingsPoam", ep:"/findings", cmd:"oscal-cli findings --catalog <c> --poam", gate:"full",
       fields:[{k:"catalog",l:"Catalog (JSON)",v:"",big:true,kind:"doc"},{k:"system",l:"System id",v:"coresys"},{k:"workbook",l:"Workbook (base64 .xlsx)",v:"",big:true},{k:"poam",l:"Emit POA&M",v:true,kind:"bool"}] },
   ]},
-  { name:"Authorising Officer", desc:"The final call: read the portfolio, see the change, build the report, sign.", steps:[
+  { name:"Authorising Officer", alias:"Decision-maker — you read the outcome and sign it off", desc:"The final call: read the portfolio, see the change, build the report, sign.", steps:[
     { t:"Read the portfolio", lib:"rollup", ep:"/rollup", cmd:"oscal-cli rollup --ar <ar1> --ar <ar2>", fields:[{k:"ars",l:"Assessment results (JSON array of {name,data})",v:"[]",big:true}] },
     { t:"See the change", lib:"trend", ep:"/trend", cmd:"oscal-cli trend --old <ar> --new <ar>", fields:[{k:"old",l:"Old assessment results",v:"",big:true,kind:"doc"},{k:"new",l:"New assessment results",v:"",big:true,kind:"doc"}] },
     { t:"Baseline staleness", lib:"stale", ep:"/stale", cmd:"oscal-cli stale --ssp <s> --latest V", fields:[{k:"ssp",l:"SSP (JSON)",v:"",big:true,kind:"doc"},{k:"latest",l:"Latest baseline version",v:"2026-12"}] },
@@ -256,8 +284,9 @@ const PERSONAS = [
     { t:"Sign / issue", lib:"publish", ep:"/publish", cmd:"oscal-cli publish --ar <ar> --brand standard --space SEC --dry-run", gate:"publish",
       fields:[{k:"ar",l:"Assessment results (JSON)",v:"",big:true,kind:"doc"},{k:"brand",l:"Brand pack",v:"standard"},{k:"space",l:"Space key",v:"SEC"},{k:"base",l:"Base URL",v:"https://acme.atlassian.net"},{k:"title",l:"Page title",v:""}] },
   ]},
-  { name:"Baseline owner", desc:"Keep the spine honest: refresh, diff, author, cross-walk, gate.", steps:[
-    { t:"Refresh the baseline", lib:"fetch", ep:"/fetch", cmd:"oscal-cli fetch --classification PROTECTED", fields:[{k:"classification",l:"Classification",v:"PROTECTED"}] },
+  { name:"Baseline owner", alias:"Control-library keeper — you keep the compliance spine current", desc:"Keep the spine honest: refresh, diff, author, cross-walk, gate.", steps:[
+    { t:"Refresh the baseline", lib:"fetch", ep:"/fetch", cmd:"oscal-cli fetch --classification PROTECTED", hint:"classification bands: OFFICIAL, OFFICIAL:Sensitive, PROTECTED, SECRET, TOP_SECRET",
+      fields:[{k:"classification",l:"Classification",v:"PROTECTED"}] },
     { t:"Diff the releases", lib:"diff", ep:"/diff", cmd:"oscal-cli diff --old <a> --new <b>", fields:[{k:"old",l:"Old catalog (JSON)",v:"",big:true,kind:"doc"},{k:"new",l:"New catalog (JSON)",v:"",big:true,kind:"doc"}] },
     { t:"Author + resolve", lib:"profile", ep:"/profile", cmd:"oscal-cli profile --catalog <c> --controls …", gate:"full",
       fields:[{k:"catalog",l:"Source catalogue (JSON)",v:"",big:true,kind:"doc"},{k:"catalog_id",l:"Workspace catalogue id",v:"catalog-1"},{k:"title",l:"Title",v:"Baseline"},{k:"version",l:"Version",v:"2026-12"},{k:"control_ids",l:"Control ids",v:"ism-1637"}] },
@@ -266,7 +295,7 @@ const PERSONAS = [
     { t:"Gate it", lib:"validate", ep:"/validate", cmd:"oscal-cli validate --file - --full", gate:false,
       fields:[{k:"document",l:"Document (JSON)",v:"",big:true,kind:"doc"},{k:"full",l:"Full schema check",v:true,kind:"bool"}] },
   ]},
-  { name:"DevOps engineer", desc:"Operate the toolchain: migrate, compose, diff, remediate, ship.", steps:[
+  { name:"DevOps engineer", alias:"Builder — you run the toolchain and ship the artefacts", desc:"Operate the toolchain: migrate, compose, diff, remediate, ship.", steps:[
     { t:"Migrate the legacy store", lib:"legacy", ep:"/legacy", cmd:"oscal-cli legacy --input <rows>", fields:[{k:"rows",l:"Adapter rows (JSON array)",v:"[]",big:true},{k:"format",l:"Format",v:"json"}] },
     { t:"Compose the SSP", lib:"ssp", ep:"/ssp", cmd:"oscal-cli ssp --controls <c> --system S", gate:"full",
       fields:[{k:"controls",l:"Controls (JSON)",v:"",big:true,kind:"doc"},{k:"system",l:"System id",v:"coresys"},{k:"title",l:"Title",v:"System Security Plan"},{k:"version",l:"Version",v:"1"}] },
@@ -277,10 +306,10 @@ const PERSONAS = [
     { t:"Validate + publish", lib:"publish", ep:"/publish", cmd:"oscal-cli publish --ar <ar> --brand standard --space SEC", gate:"publish",
       fields:[{k:"ar",l:"Assessment results (JSON)",v:"",big:true,kind:"doc"},{k:"brand",l:"Brand pack",v:"standard"},{k:"space",l:"Space key",v:"SEC"},{k:"base",l:"Base URL",v:"https://acme.atlassian.net"}] },
   ]},
-  { name:"Instance assessor", desc:"Assess one deployment: component-definition to record.", steps:[
+  { name:"Instance assessor", alias:"Deployment reviewer — you assess a single system or cluster", desc:"Assess one deployment: component-definition to record.", steps:[
     { t:"Author the component-definition", lib:"componentDef", ep:"/component-def", cmd:"oscal-cli component-def --manifest <m>", gate:"full",
       fields:[{k:"manifest",l:"Manifest controls (JSON array)",v:"[]",big:true},{k:"source",l:"Source",v:"kubernetes-hardening"}] },
-    { t:"Harvest the controls", lib:"assess", ep:"/assess", cmd:"oscal-cli assess --component-def <cd> --format xlsx", out:"xlsx",
+    { t:"Build the assessor workbook", lib:"assess", ep:"/assess", cmd:"oscal-cli assess --component-def <cd> --format xlsx", out:"xlsx",
       fields:[{k:"component_definition",l:"Component definition (JSON)",v:"",big:true,kind:"doc"},{k:"format",l:"Format",v:"xlsx"}] },
     { t:"Scope", lib:"plan", ep:"/plan", cmd:"oscal-cli plan --system S --controls <c>", gate:"full",
       fields:[{k:"controls",l:"Controls (JSON)",v:"",big:true,kind:"doc"},{k:"system",l:"System id",v:"cluster"},{k:"ssp",l:"SSP href",v:"cluster.ssp.json"}] },
@@ -333,7 +362,9 @@ function showTab(name){
 }
 
 function renderPersonas(){
-  $("personas").innerHTML = PERSONAS.map(p=>`<div class="card" onclick="pick('${p.name}')"><h3>${p.name}</h3><p>${p.desc}</p></div>`).join("");
+  $("personas").innerHTML = PERSONAS.map(p=>`<div class="card" onclick="pick('${p.name}')"><h3>${p.name}<span class="muted" style="font-size:.8em;display:block">${p.alias||""}</span></h3><p>${p.desc}</p></div>`).join("");
+  const box = $("glossary-box");
+  if(box && !box.dataset.filled){ box.innerHTML += glossaryHTML(); box.dataset.filled = "1"; }
 }
 function pick(name){
   persona = PERSONAS.find(p=>p.name===name);
@@ -372,11 +403,17 @@ function instructionsHTML(s){
   const lib = STEP_LIBRARY[s.lib];
   if(!lib) return `<div class="instr"><p class="muted">No instruction card for this step yet.</p></div>`;
   let html = `<div class="instr"><p>${lib.desc}</p>`;
+  if(s && s.hint){
+    html += `<p class="muted" style="margin:.4em 0">${s.hint}</p>`;
+  }
   if(lib.inputs && lib.inputs.length){
     html += `<h4>Inputs</h4><ul>` + lib.inputs.map(i=>`<li><b>${i.artefact}</b> (${i.format}) — ${i.note||""}</li>`).join("") + `</ul>`;
   }
   if(lib.outputs && lib.outputs.length){
     html += `<h4>Output</h4><ul>` + lib.outputs.map(o=>`<li><b>${o.artefact}</b> (${o.format})</li>`).join("") + `</ul>`;
+  }
+  if(lib.needs && lib.needs.length){
+    html += `<h4>You'll need</h4><ul>` + lib.needs.map(n=>`<li><b>${n.artefact}</b> — ${n.from||""}</li>`).join("") + `</ul>`;
   }
   if(lib.renders && lib.renders.length){
     html += `<h4>View as document</h4><ul>` + lib.renders.map((r,i)=>`<li>${r.label} — <button class="run" onclick="renderArtefact(${currentStep}, ${i})">Render ${r.format}</button></li>`).join("") + `</ul>`;

@@ -62,6 +62,63 @@ vocabulary expansion inside the STEP_LIBRARY render path is NOT required here
 - Wizard Start tab shows the primer and a guided-demo button wired to `/demo`.
 - Existing help/verb/wizard behaviour unchanged.
 
-## Out of scope (P2/P3 from the assessment)
-Per-step prerequisite banners, in-situ acronym popovers, `--classification`
-value hints, step-title renames, glossary popover, persona router/aliases.
+## P2 set (built immediately after P1; same TDD loop)
+The Green Hat prioritised: per-step prerequisite banners, in-situ acronym
+popovers, `--classification` value hints, step-title renames (P2); persona
+aliasing (P3, cheap). All target the first-contact vocabulary wall.
+
+### P2-A — step-title renames (wizard jargon -> plain intent)
+Rename step titles a non-OSCAL person cannot parse, keeping lib/verb/command
+intact:
+- "Harvest the controls" (assess, ×2) -> "Build the assessor workbook"
+and re-word the profile card ("anti-dangling gate" -> "refuses a pick that is
+not actually in the catalogue").
+- Test: `TestWizardPlainTitles` — embedded index.html must not contain
+  "Harvest the controls" or "anti-dangling"; must contain the new titles.
+
+### P2-B — `--classification` value hints (help text + wizard)
+The CLI help for apply/fetch and the wizard's classification field should show
+the known Australian bands and note it selects, not semantically validates.
+- help: add to usageText a "classification bands" hint on apply/fetch.
+- wizard: fetch/apply classification field label gains a hint line.
+- Test: `TestHelpClassificationHint` (usageText contains OFFICIAL/PROTECTED/
+  TOP_SECRET and "not semantically"); `TestWizardClassificationHint`
+  (index.html field label hint). 
+
+### P2-C — per-step prerequisite banners
+Each STEP_LIBRARY entry whose output needs an artifact another step or
+colleague produces (assess needs a component-definition; matrix --irap and
+findings need the IRAP/filled workbook; components needs IaC state; map needs
+a policy but ships one) gains a `needs:` array rendered in the instruction
+card as "You'll need: X (produced by / comes from Y)".
+- Test: `TestStepLibraryNeeds` — every lib whose renders or inputs reference an
+  unconsumable artifact declares a `needs`; every `needs` entry has artefact+where.
+- Render: instructionsHTML prints "You'll need" from lib.needs.
+
+### P2-D — in-situ acronym popovers (lightweight)
+A small GLOSSARY (OSCAL, ISM, IRAP, Essential Eight, POA&M, Rego, SSP, AESCSF)
+rendered as hover/`<details>` expansions inside the wizard: the primer already
+covers the core five; add the remaining terms to the Start-tab primer list and
+make the STEP_LIBRARY cards expand the acronyms they use on first mention.
+- Test: `TestWizardGlossary` — embedded index.html contains a GLOSSARY const
+  with at least {OSCAL, ISM, IRAP, POA&M, Rego, Essential Eight}; the primer
+  list covers them.
+
+### P2-E — persona aliasing (P3, cheap)
+Each persona card gains a neutral one-line alias beside the Australian title
+(e.g. "Authorising Officer — the decision-maker"), so a non-Australian GRC
+person can still pick the right path.
+- Test: `TestWizardPersonaAlias` — every PERSONAS entry has an `alias` field
+  and the Start-tab card render includes it.
+
+## Acceptance (returns to the six-hats criteria)
+- `go test ./...` green; `go vet` clean.
+- No wizard step title or profile card uses the flagged jargon.
+- classification bands shown in help + wizard, with the not-validating note.
+- Assessor steps and palette explain what you need before the step.
+- Glossary expands the acronyms on the Start tab and in step cards.
+- Persona cards carry a neutral alias.
+
+## Post-P2, still parked (P3 the rest)
+Glossary popover on every term, "not sure who you are?" persona router,
+`--classification` value validation (vs hint only).
