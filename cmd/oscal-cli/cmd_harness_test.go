@@ -84,6 +84,90 @@ func fixture(rel string) string {
 	return filepath.Join(root, rel)
 }
 
+// TestCmdProfileMultiCatalogue: the real CLI verb with repeatable --import
+// flags authors a multi-source profile; the emitted profile imports each
+// catalogue in order and adds a merge.custom group per source.
+func TestCmdProfileMultiCatalogue(t *testing.T) {
+	dir := t.TempDir()
+	ism := `{"catalog":{"uuid":"ism","metadata":{"title":"ISM controls","version":"1"},
+  "controls":[{"id":"ism-1","title":"Logging"},{"id":"ism-2","title":"Identity"}]}}`
+	aes := `{"catalog":{"uuid":"aes","metadata":{"title":"AESCSF","version":"2"},
+  "controls":[{"id":"threat-1l","title":"Vuln monitoring"},{"id":"asset-3d","title":"Asset inventory"}]}}`
+	writeTmp := func(name, doc string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(doc), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	a := writeTmp("ism.catalog.json", ism)
+	b := writeTmp("aescsf.catalog.json", aes)
+
+	so, se, code := run(t, []string{
+		"profile",
+		"--title", "multi",
+		"--version", "1",
+		"--import", a + ":ism-1",
+		"--import", b,
+	}, "")
+	if code != 0 {
+		t.Fatalf("profile multi exit=%d stderr: %s", code, se)
+	}
+	var pb struct {
+		Profile struct {
+			Imports []struct {
+				Href    string `json:"href"`
+				Include []struct {
+					WithIDs []string `json:"with-ids"`
+				} `json:"include-controls"`
+			} `json:"imports"`
+			Merge struct {
+				Custom struct {
+					Groups []struct{} `json:"groups"`
+				} `json:"custom"`
+			} `json:"merge"`
+		} `json:"profile"`
+	}
+	if err := json.Unmarshal([]byte(so), &pb); err != nil {
+		t.Fatalf("cli multi profile not valid JSON: %v\n%s", err, so)
+	}
+	if len(pb.Profile.Imports) != 2 {
+		t.Fatalf("cli profile: got %d imports, want 2\n%s", len(pb.Profile.Imports), so)
+	}
+	if pb.Profile.Imports[0].Href != "ism.catalog.json" || pb.Profile.Imports[1].Href != "aescsf.catalog.json" {
+		t.Errorf("cli import order wrong: %q %q", pb.Profile.Imports[0].Href, pb.Profile.Imports[1].Href)
+	}
+	if got := strings.Join(pb.Profile.Imports[0].Include[0].WithIDs, ","); got != "ism-1" {
+		t.Errorf("first import with-ids = %q, want ism-1", got)
+	}
+	// second import had no ids -> selects ALL of that catalogue
+	if got2 := strings.Join(pb.Profile.Imports[1].Include[0].WithIDs, ","); got2 != "threat-1l,asset-3d" {
+		t.Errorf("second import (no ids) should select all, got %q", got2)
+	}
+	if len(pb.Profile.Merge.Custom.Groups) != 2 {
+		t.Errorf("cli multi profile should group per source, got %d groups", len(pb.Profile.Merge.Custom.Groups))
+	}
+}
+
+// TestCmdProfileMultiDanglingFails: a dangling pick in any --import fails loud.
+func TestCmdProfileMultiDanglingFails(t *testing.T) {
+	dir := t.TempDir()
+	a := filepath.Join(dir, "ism.catalog.json")
+	if err := os.WriteFile(a, []byte(`{"catalog":{"uuid":"ism","metadata":{"title":"i","version":"1"},"controls":[{"id":"ism-1","title":"L"}]}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, se, code := run(t, []string{
+		"profile", "--title", "t", "--version", "1",
+		"--import", a + ":NOPE-X",
+	}, "")
+	if code == 0 {
+		t.Fatal("expected a dangling pick in --import to fail")
+	}
+	if !strings.Contains(se, "NOPE-X") {
+		t.Errorf("stderr missing the dangling id: %s", se)
+	}
+}
+
 func TestApplyListsInScopeControls(t *testing.T) {
 	so, _, code := run(t, []string{"apply", "--catalog", fixture("testdata/ism-catalog.json"), "--classification", "PROTECTED"}, "")
 	if code != 0 {
@@ -2306,7 +2390,6 @@ func TestOverdueNamesTheLateRisksAndExitsOne(t *testing.T) {
 		t.Errorf("exit = %d before any deadline: %s", code, out)
 	}
 }
-
 
 // TestClassificationTypoFailsLoudly: Black flagged that a typo in
 // --classification silently yields an empty list. Wired through
