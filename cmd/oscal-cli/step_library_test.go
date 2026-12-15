@@ -218,3 +218,22 @@ func TestWizardLandingPrimer(t *testing.T) {
 		t.Errorf("Start tab still needs the persona question")
 	}
 }
+
+// TestWizardPlainTitles: the six-hats jargon findings — a non-OSCAL person
+// should not have to parse tool-speak step titles. "Harvest the controls"
+// (assess) and "anti-dangling gate" (profile card) are the two flagged;
+// asserting their absence and the plain alternatives present keeps them from
+// regressing.
+func TestWizardPlainTitles(t *testing.T) {
+	html := readWebUI(t)
+	for _, jargon := range []string{"Harvest the controls", "anti-dangling", "anti-dangling gate"} {
+		if strings.Contains(html, jargon) {
+			t.Errorf("jargon title %q still present; reword to plain intent", jargon)
+		}
+	}
+	for _, plain := range []string{"Build the assessor workbook", "not actually in the catalogue"} {
+		if !strings.Contains(html, plain) {
+			t.Errorf("plain title %q missing", plain)
+		}
+	}
+}

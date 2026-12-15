@@ -145,7 +145,7 @@ const STEP_LIBRARY = {
              inputs:[{artefact:"classification", format:"string", note:"marking of the baseline to fetch"}],
              outputs:[{artefact:"catalogue", format:"OSCAL catalog JSON"}],
              renders:[] },
-  profile: { desc:"Author an OSCAL profile by picking controls from a catalogue. The anti-dangling gate refuses a pick that absent the catalogue.",
+  profile: { desc:"Author an OSCAL profile by picking controls from a catalogue. The pick is checked against the catalogue: a control that is not actually in the catalogue is refused.",
              inputs:[{artefact:"catalogue", format:"OSCAL catalog JSON", note:"source to pick from"},{artefact:"control_ids", format:"list of ids", note:"the picked controls"}],
              outputs:[{artefact:"profile", format:"OSCAL profile JSON"}],
              renders:[{verb:"summarise", format:"text", label:"Source catalogue as a summary", source:"field:catalog"}] },
@@ -240,7 +240,7 @@ const PERSONAS = [
   { name:"Assessor", desc:"Record implementation, evidence and findings against the spine.", steps:[
     { t:"Scope the assessment", lib:"plan", ep:"/plan", cmd:"oscal-cli plan --system S --ssp <s> --controls <c>", gate:"full",
       fields:[{k:"controls",l:"Controls in scope (JSON array)",v:"",big:true,kind:"doc"},{k:"system",l:"System id",v:"coresys"},{k:"ssp",l:"SSP href",v:"coresys.ssp.json"},{k:"title",l:"Title",v:"Assessment plan"},{k:"version",l:"Version",v:"1"}] },
-    { t:"Harvest the controls", lib:"assess", ep:"/assess", cmd:"oscal-cli assess --component-def <cd> --format xlsx", out:"xlsx",
+    { t:"Build the assessor workbook", lib:"assess", ep:"/assess", cmd:"oscal-cli assess --component-def <cd> --format xlsx", out:"xlsx",
       fields:[{k:"component_definition",l:"Component definition (JSON)",v:"",big:true,kind:"doc"},{k:"format",l:"Format",v:"xlsx"}] },
     { t:"Record your judgement", lib:"findings", ep:"/findings", cmd:"oscal-cli findings --catalog <c> --system S --input wb.xlsx", gate:"full",
       fields:[{k:"catalog",l:"Catalog (JSON)",v:"",big:true,kind:"doc"},{k:"system",l:"System id",v:"coresys"},{k:"workbook",l:"Workbook (base64 .xlsx)",v:"",big:true},{k:"title",l:"Title",v:"Assessment results"},{k:"version",l:"Version",v:"1"}] },
@@ -280,7 +280,7 @@ const PERSONAS = [
   { name:"Instance assessor", desc:"Assess one deployment: component-definition to record.", steps:[
     { t:"Author the component-definition", lib:"componentDef", ep:"/component-def", cmd:"oscal-cli component-def --manifest <m>", gate:"full",
       fields:[{k:"manifest",l:"Manifest controls (JSON array)",v:"[]",big:true},{k:"source",l:"Source",v:"kubernetes-hardening"}] },
-    { t:"Harvest the controls", lib:"assess", ep:"/assess", cmd:"oscal-cli assess --component-def <cd> --format xlsx", out:"xlsx",
+    { t:"Build the assessor workbook", lib:"assess", ep:"/assess", cmd:"oscal-cli assess --component-def <cd> --format xlsx", out:"xlsx",
       fields:[{k:"component_definition",l:"Component definition (JSON)",v:"",big:true,kind:"doc"},{k:"format",l:"Format",v:"xlsx"}] },
     { t:"Scope", lib:"plan", ep:"/plan", cmd:"oscal-cli plan --system S --controls <c>", gate:"full",
       fields:[{k:"controls",l:"Controls (JSON)",v:"",big:true,kind:"doc"},{k:"system",l:"System id",v:"cluster"},{k:"ssp",l:"SSP href",v:"cluster.ssp.json"}] },
