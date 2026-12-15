@@ -1,3 +1,4 @@
 /bin/
-/build//oscal-cli
+/build/
 /oscal-cli
+/demo/output/
