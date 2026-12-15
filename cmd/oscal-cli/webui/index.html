@@ -447,7 +447,7 @@ function goStep(i){
 // ordered sources (a catalogue doc + its workspace id + the picked control
 // ids) and an optional bespoke companion catalogue. stepBody reads it into the
 // /profile multi pick-set, and the CLI echo shows the equivalent command.
-let pickerState = { sources: [], bespoke: null };
+let pickerState = { sources: [], bespoke: null, directControls: [] };
 
 function initPicker(i){
   const s = persona.steps[i];
@@ -463,6 +463,10 @@ function initPicker(i){
         <button class="run" type="button" onclick="addPickerSource()">Add catalogue</button>
         <span class="muted" id="pk-sel-count">no picks yet</span>
       </span>
+      <span style="display:flex;gap:.6em;margin:.2em 0">
+        <button class="run" type="button" onclick="selectAllPicker()">Select the whole baseline</button>
+        <button class="ghost" type="button" onclick="clearAllPicker()">Clear all picks</button>
+      </span>
       <div id="pk-sources"></div>
     </div>
     <div class="picker-card">
@@ -475,6 +479,20 @@ function initPicker(i){
       <span style="display:flex;gap:.5em;align-items:center;margin:.4em 0">
         <button class="run" type="button" onclick="setBespoke()">Set bespoke catalogue</button>
         <span class="muted" id="pk-bespoke-status">none</span>
+      </span>
+      <h4>…or type controls directly</h4>
+      <p class="muted">Add organisation-specific controls one by one — the UI builds the bespoke companion catalogue for you (still resolvable).</p>
+      <div style="display:flex;gap:.5em;align-items:flex-end">
+        <div style="flex:1"><label>Control id</label><input id="pk-bespoke-new-id" placeholder="org-1"></div>
+        <div style="flex:2"><label>Title</label><input id="pk-bespoke-new-title" placeholder="Vendor let-slips"></div>
+      </div>
+      <span style="display:flex;gap:.5em;align-items:center;margin:.4em 0">
+        <button class="run" type="button" onclick="addDirectBespoke()">Add bespoke control</button>
+        <span class="muted" id="pk-direct-status">0 typed</span>
+      </span>
+      <div class="pk-ctrl-list" id="pk-direct-list"></div>
+      <span style="display:flex;gap:.6em;margin:.4em 0">
+        <button class="ghost" type="button" onclick="buildDirectBespoke()">Use typed controls as the bespoke catalogue</button>
       </span>
     </div>`;
 }
@@ -498,6 +516,61 @@ function setBespoke(){
   $("pk-bespoke-status").textContent = id+" ("+ctrls.length+" controls)";
 }
 
+// --- direct bespoke-control entry: type controls, the UI builds the catalogue ---
+function addDirectBespoke(){
+  const id = ($("pk-bespoke-new-id").value||"").trim();
+  const title = ($("pk-bespoke-new-title").value||"").trim();
+  if(!id){ alert("Give the bespoke control an id first."); return; }
+  pickerState.directControls.push({ id, title });
+  $("pk-bespoke-new-id").value = "";
+  $("pk-bespoke-new-title").value = "";
+  $("pk-direct-status").textContent = pickerState.directControls.length+" typed";
+  renderDirectBespoke();
+}
+function removeDirectBespoke(idx){
+  pickerState.directControls.splice(idx, 1);
+  $("pk-direct-status").textContent = pickerState.directControls.length+" typed";
+  renderDirectBespoke();
+}
+function renderDirectBespoke(){
+  const box = $("pk-direct-list");
+  if(pickerState.directControls.length === 0){ box.innerHTML = '<span class="muted">No controls typed yet.</span>'; return; }
+  box.innerHTML = pickerState.directControls.map((c,i)=>`
+    <label class="pk-ctrl"><code>${escapeHtml(c.id)}</code> <span class="muted">${escapeHtml(c.title||"")}</span>
+      <button class="link" type="button" onclick="removeDirectBespoke(${i})" style="margin-left:auto">remove</button></label>`).join("");
+}
+function buildDirectBespoke(){
+  if(pickerState.directControls.length === 0){ alert("Type at least one bespoke control first."); return; }
+  const id = ($("pk-bespoke-id").value||"").trim() || "bespoke.catalog.json";
+  // Build a minimal but valid OSCAL catalog document from the typed controls.
+  // A deterministic uuid keeps the catalogue schema-valid and resolvable
+  // downstream, and stable across re-runs of the same picks.
+  const controls = pickerState.directControls.map(c=>({id:c.id, title:c.title||c.id}));
+  const doc = { catalog: { uuid: directBesuokeUUID(id), metadata: { title: "Bespoke controls", version: "1" }, controls } };
+  pickerState.bespoke = { id, doc, controls };
+  $("pk-bespoke-status").textContent = id+" ("+pickerState.directControls.length+" controls · typed)";
+}
+// deterministic v4-format uuid from a seed, stable for the same workspace id —
+// lets the typed bespoke catalogue round-trip reproducibly. A running 32-bit
+// FNV-1a over the seed feeds a 32-char hex block that is laid into the
+// 8-4-4-4-12 UUID groups with the RFC-4122 version (4) and variant (8/9/a/b)
+// bits set, so the emitted catalogue is schema-valid uuid.
+function directBesuokeUUID(seed){
+  const s = String(seed||"bespoke");
+  let hex = "";
+  let h = 0x811c9dc5;
+  for(let pass=0; pass<s.length+8 && hex.length<32; pass++){
+    const c = s.charCodeAt(pass % s.length) + pass;
+    h = Math.imul(h ^ c, 0x01000193)>>>0;
+    hex += (h>>>0).toString(16).padStart(8,"0");
+  }
+  // any shortage (short seed) is padded from the last hash so we always reach 32
+  while(hex.length < 32){ h = Math.imul(h ^ 0x5f, 0x01000193)>>>0; hex += (h>>>0).toString(16).slice(0,4); }
+  const full = hex.slice(0,32);
+  return full.slice(0,8)+"-"+full.slice(8,12)+"-4"+full.slice(13,16)+"-"+
+         ((parseInt(full[16],16)&0x3)|0x8).toString(16)+full.slice(17,20)+"-"+full.slice(20,32);
+}
+
 function pickerControls(doc){
   if(!doc || !doc.catalog) return [];
   const out = [];
@@ -516,7 +589,11 @@ function renderPickerSources(){
   box.innerHTML = pickerState.sources.map((src,si)=>`
     <details class="picker-src" open>
       <summary><b>${escapeHtml(src.id)}</b> <span class="muted">— ${src.controls.length} controls · ${src.picked.size} picked</span>
-        <button class="link" type="button" onclick="removePickerSource(${si})" style="float:right">remove</button></summary>
+        <span style="float:right;display:flex;gap:.5em">
+          <button class="link" type="button" onclick="selectAllInSource(${si})">select all</button>
+          <button class="link" type="button" onclick="clearSource(${si})">clear</button>
+          <button class="link" type="button" onclick="removePickerSource(${si})">remove</button>
+        </span></summary>
       <label>Filter</label><input id="pk-q-${si}" oninput="filterPickerSource(${si})">
       <div class="pk-ctrl-list" id="pk-ctrls-${si}">${pickerCtrlRows(src, si, "")}</div>
     </details>`).join("");
@@ -546,6 +623,40 @@ function removePickerSource(si){
 
 function countPickerPicks(){
   return pickerState.sources.reduce((n,s)=>n+s.picked.size, 0);
+}
+
+// selectAllPicker picks every control of every added catalogue — the "take
+// the whole baseline" shortcut (equivalent to omitting :ids on every --import).
+function selectAllPicker(){
+  pickerState.sources.forEach(s => { s.controls.forEach(c => s.picked.add(c.id)); });
+  syncPickerUI();
+}
+function clearAllPicker(){
+  pickerState.sources.forEach(s => s.picked.clear());
+  syncPickerUI();
+}
+function selectAllInSource(si){
+  pickerState.sources[si].controls.forEach(c => pickerState.sources[si].picked.add(c.id));
+  syncPickerUI();
+}
+function clearSource(si){
+  pickerState.sources[si].picked.clear();
+  syncPickerUI();
+}
+// syncPickerUI refreshes the count + list after a bulk selection change,
+// preserving the applied filter where possible (re-render keeps filters).
+function syncPickerUI(){
+  $("pk-sel-count").textContent = countPickerPicks()+" picked";
+  $("pk-sources").innerHTML = pickerState.sources.map((src,si)=>{
+    return `<details class="picker-src" ${src.picked.size>0?"open":""}>
+      <summary><b>${escapeHtml(src.id)}</b> <span class="muted">— ${src.controls.length} controls · ${src.picked.size} picked</span>
+        <span style="float:right;display:flex;gap:.5em">
+          <button class="link" type="button" onclick="selectAllInSource(${si})">select all</button>
+          <button class="link" type="button" onclick="clearSource(${si})">clear</button>
+          <button class="link" type="button" onclick="removePickerSource(${si})">remove</button>
+        </span></summary></details>`;
+  }).join("");
+  renderPickerSources();
 }
 
 function escapeHtml(s){ return (s||"").replace(/[&<>"']/g, m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m])); }
