@@ -122,3 +122,38 @@ person can still pick the right path.
 ## Post-P2, still parked (P3 the rest)
 Glossary popover on every term, "not sure who you are?" persona router,
 `--classification` value validation (vs hint only).
+## P3 set (built after P2; parking list from the six-hats plan)
+The remaining three parked items, all targeting the same first-contact wall.
+
+### P3-A — classify `--classification`: real value validation (vs hint only)
+Black: a typo like `PROTECTD` or `OFFICIAL:SENSITIVE` silently yields an empty
+control list (case/typo uncertainty). Implement canonical-band validation:
+- internal/mirror gains `KnownClassifications()` (the resolved-profile bands:
+  NON_CLASSIFIED, OFFICIAL:Sensitive, PROTECTED, SECRET, TOP_SECRET) and a
+  `Normalize` that is case-insensitive: accept OFFICIAL:SENSITIVE -> the
+  canonical OFFICIAL:Sensitive; reject UNKNOWN with a band list and the value.
+- cmdApply + cmdFetch normalize their classification flag through it and fail
+  with the message (non-zero exit) on an unknown band, instead of silently
+  producing an empty list / an opaque artifact-not-found error.
+- Tests: mirror package classification normalization; a main_test asserting
+  `apply --classification PROTECTD` exits non-zero with the bands that say
+  why; `OFFICIAL:SENSITIVE` accepted.
+
+### P3-B — "Not sure who you are?" persona router (wizard)
+Start tab gains a small router: "Not sure which persona?" -> three plain
+questions (do you decide what to comply with / assess a system / own the
+baseline?) -> suggests the matching persona. Pure client-side JS + a
+`router-box` block; the recommended-card highlight is not required, only the
+suggestion text under the router.
+- Test: TestWizardPersonaRouter — index.html contains a `router-box` element,
+  a trigger string "Not sure which persona", and a function `recommendPersona`
+  mapping answers to persona names.
+
+### P3-C — acronym popovers on every term (wizard cards)
+The STEP_LIBRARY instruction cards should expand GLOSSARY acronyms inline:
+render each known acronym (ISM, IRAP, POA&M, Rego, SSP, ...) that appears in a
+card's desc/inputs/outputs as an `<abbr title="definition">ACR</abbr>` so a
+hover explains it on the spot, not only on the Start-tab glossary.
+- Test: TestWizardCardAbbr — the instructionsHTML body builds `<abbr` for
+  GLOSSARY terms (assert the render template references GLOSSARY when framing
+  a term); step library html must contain the abbr-expansion helper.
