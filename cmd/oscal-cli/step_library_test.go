@@ -302,3 +302,23 @@ func TestWizardGlossary(t *testing.T) {
 		t.Errorf("wizard glossary not wired into the page")
 	}
 }
+
+
+// TestWizardPersonaAlias: the persona names assume the Australian role stack
+// ("Authorising Officer", "Instance assessor"). Each persona card should carry
+// a neutral one-line alias so a non-Australian GRC/DevOps person can still pick
+// the right path.
+func TestWizardPersonaAlias(t *testing.T) {
+	html := readWebUI(t)
+	for _, p := range []string{"Architect", "Assessor", "Authorising Officer", "Baseline owner", "DevOps engineer", "Instance assessor"} {
+		re := regexp.MustCompile(`(?s)\{ name:"` + regexp.QuoteMeta(p) + `"[^}]*alias:"([^"]+)"`)
+		m := re.FindStringSubmatch(html)
+		if m == nil || strings.TrimSpace(m[1]) == "" {
+			t.Errorf("persona %q missing a non-empty alias field", p)
+		}
+	}
+	// The card render must include the alias, not just define it.
+	if !strings.Contains(html, "p.alias") && !strings.Contains(html, "${p.alias}") {
+		t.Errorf("persona card render does not include the alias")
+	}
+}

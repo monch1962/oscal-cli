@@ -253,7 +253,7 @@ function glossaryHTML(){
 // ---- The one engine, six presets. Each step maps to one served verb; the
 // command line is what the CLI would have run (the anti-hide rule).
 const PERSONAS = [
-  { name:"Architect", desc:"Decide what the compliance spine is: baseline, profile, resolve, overlay.", steps:[
+  { name:"Architect", alias:"Security designer — you decide what to comply with and the baseline", desc:"Decide what the compliance spine is: baseline, profile, resolve, overlay.", steps:[
     { t:"Refresh the baseline", lib:"fetch", ep:"/fetch", cmd:"oscal-cli fetch --classification PROTECTED", hint:"classification bands: OFFICIAL, OFFICIAL:Sensitive, PROTECTED, SECRET, TOP_SECRET",
       fields:[{k:"classification",l:"Classification",v:"PROTECTED"}] },
     { t:"Author a profile", lib:"profile", ep:"/profile", cmd:"oscal-cli profile --catalog <cat> --controls … --title T --version V", gate:"full",
@@ -265,7 +265,7 @@ const PERSONAS = [
     { t:"Validate", lib:"validate", ep:"/validate", cmd:"oscal-cli validate --file - --full", gate:false,
       fields:[{k:"document",l:"Document to validate (JSON)",v:"",big:true,kind:"doc"},{k:"full",l:"Full schema check",v:true,kind:"bool"}] },
   ]},
-  { name:"Assessor", desc:"Record implementation, evidence and findings against the spine.", steps:[
+  { name:"Assessor", alias:"Reviewer — you test the system and record evidence for each control", desc:"Record implementation, evidence and findings against the spine.", steps:[
     { t:"Scope the assessment", lib:"plan", ep:"/plan", cmd:"oscal-cli plan --system S --ssp <s> --controls <c>", gate:"full",
       fields:[{k:"controls",l:"Controls in scope (JSON array)",v:"",big:true,kind:"doc"},{k:"system",l:"System id",v:"coresys"},{k:"ssp",l:"SSP href",v:"coresys.ssp.json"},{k:"title",l:"Title",v:"Assessment plan"},{k:"version",l:"Version",v:"1"}] },
     { t:"Build the assessor workbook", lib:"assess", ep:"/assess", cmd:"oscal-cli assess --component-def <cd> --format xlsx", out:"xlsx",
@@ -275,7 +275,7 @@ const PERSONAS = [
     { t:"Hand over the gaps", lib:"findingsPoam", ep:"/findings", cmd:"oscal-cli findings --catalog <c> --poam", gate:"full",
       fields:[{k:"catalog",l:"Catalog (JSON)",v:"",big:true,kind:"doc"},{k:"system",l:"System id",v:"coresys"},{k:"workbook",l:"Workbook (base64 .xlsx)",v:"",big:true},{k:"poam",l:"Emit POA&M",v:true,kind:"bool"}] },
   ]},
-  { name:"Authorising Officer", desc:"The final call: read the portfolio, see the change, build the report, sign.", steps:[
+  { name:"Authorising Officer", alias:"Decision-maker — you read the outcome and sign it off", desc:"The final call: read the portfolio, see the change, build the report, sign.", steps:[
     { t:"Read the portfolio", lib:"rollup", ep:"/rollup", cmd:"oscal-cli rollup --ar <ar1> --ar <ar2>", fields:[{k:"ars",l:"Assessment results (JSON array of {name,data})",v:"[]",big:true}] },
     { t:"See the change", lib:"trend", ep:"/trend", cmd:"oscal-cli trend --old <ar> --new <ar>", fields:[{k:"old",l:"Old assessment results",v:"",big:true,kind:"doc"},{k:"new",l:"New assessment results",v:"",big:true,kind:"doc"}] },
     { t:"Baseline staleness", lib:"stale", ep:"/stale", cmd:"oscal-cli stale --ssp <s> --latest V", fields:[{k:"ssp",l:"SSP (JSON)",v:"",big:true,kind:"doc"},{k:"latest",l:"Latest baseline version",v:"2026-12"}] },
@@ -284,7 +284,7 @@ const PERSONAS = [
     { t:"Sign / issue", lib:"publish", ep:"/publish", cmd:"oscal-cli publish --ar <ar> --brand standard --space SEC --dry-run", gate:"publish",
       fields:[{k:"ar",l:"Assessment results (JSON)",v:"",big:true,kind:"doc"},{k:"brand",l:"Brand pack",v:"standard"},{k:"space",l:"Space key",v:"SEC"},{k:"base",l:"Base URL",v:"https://acme.atlassian.net"},{k:"title",l:"Page title",v:""}] },
   ]},
-  { name:"Baseline owner", desc:"Keep the spine honest: refresh, diff, author, cross-walk, gate.", steps:[
+  { name:"Baseline owner", alias:"Control-library keeper — you keep the compliance spine current", desc:"Keep the spine honest: refresh, diff, author, cross-walk, gate.", steps:[
     { t:"Refresh the baseline", lib:"fetch", ep:"/fetch", cmd:"oscal-cli fetch --classification PROTECTED", hint:"classification bands: OFFICIAL, OFFICIAL:Sensitive, PROTECTED, SECRET, TOP_SECRET",
       fields:[{k:"classification",l:"Classification",v:"PROTECTED"}] },
     { t:"Diff the releases", lib:"diff", ep:"/diff", cmd:"oscal-cli diff --old <a> --new <b>", fields:[{k:"old",l:"Old catalog (JSON)",v:"",big:true,kind:"doc"},{k:"new",l:"New catalog (JSON)",v:"",big:true,kind:"doc"}] },
@@ -295,7 +295,7 @@ const PERSONAS = [
     { t:"Gate it", lib:"validate", ep:"/validate", cmd:"oscal-cli validate --file - --full", gate:false,
       fields:[{k:"document",l:"Document (JSON)",v:"",big:true,kind:"doc"},{k:"full",l:"Full schema check",v:true,kind:"bool"}] },
   ]},
-  { name:"DevOps engineer", desc:"Operate the toolchain: migrate, compose, diff, remediate, ship.", steps:[
+  { name:"DevOps engineer", alias:"Builder — you run the toolchain and ship the artefacts", desc:"Operate the toolchain: migrate, compose, diff, remediate, ship.", steps:[
     { t:"Migrate the legacy store", lib:"legacy", ep:"/legacy", cmd:"oscal-cli legacy --input <rows>", fields:[{k:"rows",l:"Adapter rows (JSON array)",v:"[]",big:true},{k:"format",l:"Format",v:"json"}] },
     { t:"Compose the SSP", lib:"ssp", ep:"/ssp", cmd:"oscal-cli ssp --controls <c> --system S", gate:"full",
       fields:[{k:"controls",l:"Controls (JSON)",v:"",big:true,kind:"doc"},{k:"system",l:"System id",v:"coresys"},{k:"title",l:"Title",v:"System Security Plan"},{k:"version",l:"Version",v:"1"}] },
@@ -306,7 +306,7 @@ const PERSONAS = [
     { t:"Validate + publish", lib:"publish", ep:"/publish", cmd:"oscal-cli publish --ar <ar> --brand standard --space SEC", gate:"publish",
       fields:[{k:"ar",l:"Assessment results (JSON)",v:"",big:true,kind:"doc"},{k:"brand",l:"Brand pack",v:"standard"},{k:"space",l:"Space key",v:"SEC"},{k:"base",l:"Base URL",v:"https://acme.atlassian.net"}] },
   ]},
-  { name:"Instance assessor", desc:"Assess one deployment: component-definition to record.", steps:[
+  { name:"Instance assessor", alias:"Deployment reviewer — you assess a single system or cluster", desc:"Assess one deployment: component-definition to record.", steps:[
     { t:"Author the component-definition", lib:"componentDef", ep:"/component-def", cmd:"oscal-cli component-def --manifest <m>", gate:"full",
       fields:[{k:"manifest",l:"Manifest controls (JSON array)",v:"[]",big:true},{k:"source",l:"Source",v:"kubernetes-hardening"}] },
     { t:"Build the assessor workbook", lib:"assess", ep:"/assess", cmd:"oscal-cli assess --component-def <cd> --format xlsx", out:"xlsx",
@@ -362,7 +362,7 @@ function showTab(name){
 }
 
 function renderPersonas(){
-  $("personas").innerHTML = PERSONAS.map(p=>`<div class="card" onclick="pick('${p.name}')"><h3>${p.name}</h3><p>${p.desc}</p></div>`).join("");
+  $("personas").innerHTML = PERSONAS.map(p=>`<div class="card" onclick="pick('${p.name}')"><h3>${p.name}<span class="muted" style="font-size:.8em;display:block">${p.alias||""}</span></h3><p>${p.desc}</p></div>`).join("");
   const box = $("glossary-box");
   if(box && !box.dataset.filled){ box.innerHTML += glossaryHTML(); box.dataset.filled = "1"; }
 }
