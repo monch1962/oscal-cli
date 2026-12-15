@@ -1331,3 +1331,86 @@ func TestServeTrendJSON(t *testing.T) {
 		t.Errorf("closed = %d, want 1", r.Summary.Closed)
 	}
 }
+
+// TestServeSummariseBadInput: POST /summarise enforces the CLI's
+// exactly-one-of catalog|controls contract: no inputs -> 400, both inputs -> 400.
+func TestServeSummariseBadInput(t *testing.T) {
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/summarise", map[string]any{})
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("no inputs: status = %d, want 400; body: %s", resp.StatusCode, body)
+	}
+	resp, body = postJSON(t, srv, "/summarise", map[string]any{
+		"catalog":  json.RawMessage(`{"catalog":{"metadata":{"title":"t","version":"1"}}}`),
+		"controls": json.RawMessage(`[]`),
+	})
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("both inputs: status = %d, want 400; body: %s", resp.StatusCode, body)
+	}
+}
+
+// TestCatalogDoc: the serve-side catalogue loader unmarshals a request-body
+// OSCAL catalog and rejects empty/malformed input.
+func TestCatalogDoc(t *testing.T) {
+	cat := `{"catalog":{"metadata":{"title":"sample","version":"1"},"groups":[]}}`
+	got, err := catalogDoc(json.RawMessage(cat))
+	if err != nil {
+		t.Fatalf("catalogDoc: %v", err)
+	}
+	if got.Catalog.Metadata.Title != "sample" {
+		t.Errorf("title = %q, want sample", got.Catalog.Metadata.Title)
+	}
+	if _, err := catalogDoc(json.RawMessage(``)); err == nil {
+		t.Error("empty raw should error")
+	}
+	if _, err := catalogDoc(json.RawMessage(`{"bogus":`)); err == nil {
+		t.Error("malformed json should error")
+	}
+}
+
+// TestServeSummarise: POST /summarise renders the human framework summary
+// from a catalog body (text) and the machine rows (json) — the wizard's
+// "view the catalogue as a page" step.
+func TestServeSummarise(t *testing.T) {
+	cat := `{"catalog":{"metadata":{"title":"t","version":"1"},"groups":[
+		{"id":"g1","title":"Pillar A","controls":[
+			{"id":"ctl-1","title":"First control","parts":[
+				{"id":"p1","name":"statement","prose":"The statement"}],
+				"props":[{"name":"pillar","value":"Pillar A"}]}]}]}}`
+	srv := newServer(t)
+
+	resp, body := postJSON(t, srv, "/summarise", map[string]any{
+		"catalog": json.RawMessage(cat),
+		"format":  "text",
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("text: status = %d, body: %s", resp.StatusCode, body)
+	}
+	text := string(body)
+	if !strings.Contains(text, "Pillar A") || !strings.Contains(text, "First control") {
+		t.Errorf("text summary missing expected content:\n%s", text)
+	}
+
+	resp, body = postJSON(t, srv, "/summarise", map[string]any{
+		"catalog": json.RawMessage(cat),
+		"format":  "json",
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("json: status = %d, body: %s", resp.StatusCode, body)
+	}
+	var rows []map[string]any
+	if err := json.Unmarshal(body, &rows); err != nil {
+		t.Fatalf("json output not an array: %v\n%s", err, body)
+	}
+	if len(rows) != 1 || rows[0]["id"] != "ctl-1" {
+		t.Errorf("json rows = %+v, want one row for ctl-1", rows)
+	}
+
+	// controls form: a flat control array works the same way.
+	resp, body = postJSON(t, srv, "/summarise", map[string]any{
+		"controls": json.RawMessage(`[{"id":"ctl-2","title":"Second","parts":[{"id":"p1","name":"statement","prose":"s"}]}]`),
+	})
+	if resp.StatusCode != 200 || !strings.Contains(string(body), "ctl-2") {
+		t.Errorf("controls form: status = %d, body: %s", resp.StatusCode, body)
+	}
+}
