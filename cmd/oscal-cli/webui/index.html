@@ -84,6 +84,7 @@
        ./cmd/oscal-cli</code>) for a fully-guided Meridian walkthrough, or
        open <b>All verbs</b> to run anything directly.</p>
   </div>
+  <details id="glossary-box" style="margin:.4em 0 1em"><summary>Glossary of the acronyms used in this tool</summary></details>
   <h2>Who are you today?</h2>
   <p class="muted">Each persona is a guided wizard over the same engine — pick one to be led through the steps, or open <b>All verbs</b> to run anything directly.</p>
   <div class="cards" id="personas"></div>
@@ -229,6 +230,26 @@ const STEP_LIBRARY = {
              renders:[] },
 };
 
+// ---- GLOSSARY: the acronyms a non-OSCAL person meets unexpanded everywhere.
+// Rendered on the Start tab and expanded on-demand; the six-hats finding was
+// that ISM/IRAP/POA&M/Rego/Essential Eight/SSP are never defined on the path.
+const GLOSSARY = {
+  "ISM":   "the Australian Government's Information Security Manual — ASD's catalogue of controls",
+  "IRAP":  "Information security Registered Assessors Program — the Australian assessor accreditation",
+  "POA&M": "Plan of Action and Milestones — the agreed remediation list",
+  "Rego":  "a policy language (OPA) used here to overlay cross-framework mappings",
+  "Essential Eight": "ASD's eight baseline mitigation strategies for cyber security",
+  "SSP":   "System Security Plan — your security story for one system",
+  "AESCSF": "Australian Energy Sector Cyber Security Framework",
+  "SOCI":  "Security of Critical Infrastructure (Australian legislation)",
+  "PSPF":  "Protective Security Policy Framework (Australian Government)",
+  "CPS 234": "the APRA prudential standard on information security",
+};
+function glossaryHTML(){
+  return `<h4>Glossary of the words you'll meet</h4><ul>` +
+    Object.entries(GLOSSARY).map(([t,d])=>`<li><b>${t}</b> — ${d}</li>`).join("") + `</ul>`;
+}
+
 // ---- The one engine, six presets. Each step maps to one served verb; the
 // command line is what the CLI would have run (the anti-hide rule).
 const PERSONAS = [
@@ -342,6 +363,8 @@ function showTab(name){
 
 function renderPersonas(){
   $("personas").innerHTML = PERSONAS.map(p=>`<div class="card" onclick="pick('${p.name}')"><h3>${p.name}</h3><p>${p.desc}</p></div>`).join("");
+  const box = $("glossary-box");
+  if(box && !box.dataset.filled){ box.innerHTML += glossaryHTML(); box.dataset.filled = "1"; }
 }
 function pick(name){
   persona = PERSONAS.find(p=>p.name===name);

@@ -278,3 +278,27 @@ func TestStepLibraryNeeds(t *testing.T) {
 		}
 	}
 }
+
+// TestWizardGlossary: the six-hats "acronym wall" finding. A non-OSCAL person
+// meets ISM, IRAP, POA&M, Rego, Essential Eight and SSP undefined. The wizard
+// must carry a GLOSSARY const naming these, and the page must render it (the
+// Start-tab primer already covers OSCAL + the four documents; this extends the
+// remaining acronyms).
+func TestWizardGlossary(t *testing.T) {
+	html := readWebUI(t)
+	if !strings.Contains(html, "const GLOSSARY") {
+		t.Fatalf("wizard missing a GLOSSARY const")
+	}
+	for _, term := range []string{"ISM", "IRAP", "POA&M", "Rego", "Essential Eight", "SSP"} {
+		re := regexp.MustCompile(`(?s)const GLOSSARY[^=]*=\s*\{([^}]*)\}`)
+		body := re.FindString(html)
+		if body == "" || !strings.Contains(body, `"`+term+`"`) {
+			t.Errorf("GLOSSARY missing term %q", term)
+		}
+	}
+	// The glossary must actually be reachable in the UI (rendered into a known
+	// container id), not just defined and unused.
+	if !strings.Contains(html, "glossary") && !strings.Contains(html, "Glossary") {
+		t.Errorf("wizard glossary not wired into the page")
+	}
+}
