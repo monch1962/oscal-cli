@@ -41,23 +41,33 @@ func TestResolveFullEngineThroughCLI(t *testing.T) {
 		t.Fatalf("resolve full-engine exit=%d, stderr: %s", code, se)
 	}
 
+	// The catalog carries a NIST-conformant identity plus registry/author props
+	// forwarded from the profile (here: none beyond the title, since the fixture
+	// declares no props — the generic default title is overridden by the profile's).
 	var doc struct {
 		Catalog struct {
 			Metadata struct {
 				Title string `json:"title"`
 			} `json:"metadata"`
-			Controls []struct {
-				ID    string `json:"id"`
-				Title string `json:"title"`
-				Props []struct {
-					Name  string `json:"name"`
-					Value string `json:"value"`
-				} `json:"props"`
-				Parts []struct {
+			Groups []struct {
+				ID       string `json:"id"`
+				Title    string `json:"title"`
+				Controls []struct {
 					ID    string `json:"id"`
-					Name  string `json:"name"`
-					Prose string `json:"prose"`
-				} `json:"parts"`
+					Title string `json:"title"`
+					Props []struct {
+						Name  string `json:"name"`
+						Value string `json:"value"`
+					} `json:"props"`
+					Parts []struct {
+						ID    string `json:"id"`
+						Name  string `json:"name"`
+						Prose string `json:"prose"`
+					} `json:"parts"`
+				} `json:"controls"`
+			} `json:"groups"`
+			Controls []struct {
+				ID string `json:"id"`
 			} `json:"controls"`
 		} `json:"catalog"`
 	}
@@ -65,40 +75,60 @@ func TestResolveFullEngineThroughCLI(t *testing.T) {
 		t.Fatalf("output not valid JSON: %v\n%s", err, so)
 	}
 
-	// the nested profile imported ac-1 and ac-3; with-child-controls:no drops
-	// the child ac-1.1; so the assessed list is exactly ac-1 and ac-3.
-	if n := len(doc.Catalog.Controls); n != 2 {
-		t.Fatalf("expected 2 assessed controls (ac-1, ac-3), got %d: %s", n, so)
+	// merge.custom names the two groups, so the resolved catalog emits them
+	// (not a flat list): Plans=ac-1, Responses=ac-3. The child ac-1.1 is
+	// dropped by with-child-controls:no, so it appears in neither group.
+	if n := len(doc.Catalog.Groups); n != 2 {
+		t.Fatalf("expected 2 catalog groups from merge.custom, got %d: %s", n, so)
 	}
+	if len(doc.Catalog.Controls) != 0 {
+		t.Errorf("flat catalog.controls should be empty (all controls are in groups), got %d", len(doc.Catalog.Controls))
+	}
+
+	byID := map[string]struct {
+		ID    string `json:"id"`
+		Title string `json:"title"`
+		Props []struct {
+			Name  string `json:"name"`
+			Value string `json:"value"`
+		} `json:"props"`
+		Parts []struct {
+			ID    string `json:"id"`
+			Name  string `json:"name"`
+			Prose string `json:"prose"`
+		} `json:"parts"`
+	}{}
+	groupByID := map[string]string{}
+	for _, g := range doc.Catalog.Groups {
+		for _, c := range g.Controls {
+			byID[c.ID] = c
+			groupByID[c.ID] = g.Title
+		}
+	}
+	if len(byID) != 2 {
+		t.Fatalf("expected 2 assessed controls (ac-1, ac-3), got %d", len(byID))
+	}
+	if groupByID["ac-1"] != "Plans" || groupByID["ac-3"] != "Responses" {
+		t.Errorf("merge.custom group placement wrong: %v", groupByID)
+	}
+	ac1 := byID["ac-1"]
+	ac3 := byID["ac-3"]
 
 	// mutate resolution must have carried through: set-parameters on ac-1
-	// (p1 -> Y), the nested alter on ac-3's title, and merge.custom grouping.
-	byID := map[string]int{}
-	for i, c := range doc.Catalog.Controls {
-		byID[c.ID] = i
-	}
-	ac1 := doc.Catalog.Controls[byID["ac-1"]]
-	ac3 := doc.Catalog.Controls[byID["ac-3"]]
-
+	// (p1 -> Y) and the nested alter on ac-3's title.
 	if got := paramProse(ac1, "p1"); got != "Y" {
 		t.Errorf("set-parameters did not propagate through nested import: p1=%q, want Y", got)
 	}
 	if ac3.Title != "respond (team)" {
 		t.Errorf("nested alter title did not carry: %q", ac3.Title)
 	}
-	for _, p := range ac1.Props {
-		if p.Name == "x-group" && p.Value != "Plans" {
-			t.Errorf("merge.custom group for ac-1 = %q, want Plans", p.Value)
-		}
-	}
-	for _, p := range ac3.Props {
-		if p.Name == "x-group" && p.Value != "Responses" {
-			t.Errorf("merge.custom group for ac-3 = %q, want Responses", p.Value)
-		}
-	}
-	// the child must not appear
 	if _, ok := byID["ac-1.1"]; ok {
 		t.Errorf("with-child-controls:no did not drop ac-1.1")
+	}
+
+	// the profile's metadata title is forwarded onto the resolved catalog
+	if doc.Catalog.Metadata.Title != "top" {
+		t.Errorf("profile metadata title not forwarded: got %q, want top", doc.Catalog.Metadata.Title)
 	}
 
 	// deterministic: same profile twice -> identical bytes

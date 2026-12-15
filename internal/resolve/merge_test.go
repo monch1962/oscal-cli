@@ -137,6 +137,42 @@ func TestResolveMergeAsIsGroups(t *testing.T) {
 	}
 }
 
+// TestResolveMergeCustomNISTInsertControls: a custom group that selects its
+// controls via the NIST profile-schema form (group.insert-controls[].include-
+// controls[].with-ids) places the controls into the named group — the shape a
+// NIST-valid profile uses, so the profile passes the pinned schema headline.
+func TestResolveMergeCustomNISTInsertControls(t *testing.T) {
+	profile := resolve.Profile{
+		Profile: resolve.ProfileBody{
+			Imports: []resolve.Import{
+				{Href: "c.json", Include: []*resolve.Select{{WithIDs: []string{"a1", "a2"}}}},
+			},
+			Merge: &resolve.Merge{
+				Custom: &resolve.MergeCustom{
+					Groups: []*resolve.MergeGroup{
+						{ID: "cyber", Title: "Cyber", InsertControls: []resolve.InsertControls{
+							{IncludeControls: []struct {
+								WithIds []string `json:"with-ids,omitempty"`
+							}{{WithIds: []string{"a1"}}}},
+						}},
+					},
+				},
+			},
+		},
+	}
+	docs := map[string]oscal.Catalog{
+		"c.json": makeDoc(oscal.Control{ID: "a1", Title: "cyber ctrl"}, oscal.Control{ID: "a2", Title: "other"}),
+	}
+	res, err := resolve.Resolve(profile, fakeLoader(docs))
+	noErr(t, err)
+	if len(res) != 2 {
+		t.Fatalf("got %d controls, want 2", len(res))
+	}
+	if got := res[0].Prop("x-group"); got != "Cyber" {
+		t.Errorf("NIST insert-controls group tag = %q, want Cyber", got)
+	}
+}
+
 // TestResolveMergeCombineOffKeepsDuplicates: combine=false (the rare case)
 // keeps same-id controls from different imports as separate rows.
 func TestResolveMergeCombineOffKeepsDuplicates(t *testing.T) {

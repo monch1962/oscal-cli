@@ -452,7 +452,9 @@ func cmdResolve(args []string) {
 		// Deterministic identity: the same inputs always give the same catalog
 		// uuid and metadata, so emitting the same assessed list twice is
 		// byte-identical; the metadata carries the NIST-mandatory fields.
-		out, err := resolvedCatalogJSON(*profilePath, controls)
+		// The profile's metadata + merge directive shape the emitted catalog
+		// (groups + forwarded identity/props where the profile declares them).
+		out, err := resolvedCatalogJSON(*profilePath, profile.Profile.Metadata, profile.Profile.Merge, controls)
 		printJSON(out, err)
 		return
 	}
