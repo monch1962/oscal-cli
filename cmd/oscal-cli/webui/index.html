@@ -49,6 +49,14 @@
   summary { cursor:pointer; font-size:13.5px; font-weight:600; }
   .badge { display:inline-block; font-size:11px; padding:2px 8px; border-radius:999px; background:#dafbe1; color:var(--ok); margin-left:6px; font-weight:600; }
   .badge.gated { background:#fff8e5; color:var(--warn); }
+  .picker-card { border:1px solid var(--line); border-radius:8px; padding:14px; margin:12px 0; background:#fff; }
+  .picker-card h4 { margin:0 0 8px; }
+  .picker-card textarea { min-height:70px; }
+  .picker-src { margin-top:8px; }
+  .pk-ctrl-list { max-height:260px; overflow:auto; border:1px solid var(--line); border-radius:6px; padding:6px; margin-top:6px; background:#fafafa; }
+  .pk-ctrl { display:flex; align-items:baseline; gap:8px; font-size:13px; margin:3px 0; cursor:pointer; }
+  .pk-ctrl code { font-family:ui-monospace,Menlo,monospace; font-size:12px; }
+  button.link { background:none; border:none; color:var(--accent); cursor:pointer; font-size:12px; padding:0; text-decoration:underline; }
 </style>
 </head>
 <body>
@@ -276,11 +284,10 @@ const PERSONAS = [
       fields:[{k:"classification",l:"Classification",v:"PROTECTED"}] },
     { t:"Author a profile", lib:"profile", ep:"/profile", cmd:"oscal-cli profile --catalog <cat> --controls … --title T --version V", gate:"full",
       fields:[{k:"catalog",l:"Source catalogue (JSON document)",v:"",big:true,kind:"doc"},{k:"catalog_id",l:"Workspace catalogue id",v:"catalog-1"},{k:"title",l:"Title",v:"Supplier baseline"},{k:"version",l:"Version",v:"2026-12"},{k:"control_ids",l:"Control ids (comma separated)",v:"ism-1637,ism-1405"}] },
-    { t:"Author a multi-source profile", lib:"profile", ep:"/profile", cmd:"oscal-cli profile --import <cat1>[:ids] --import <cat2> --bespoke <bespoke.cat> --title T --version V", gate:"full",
-      fields:[{k:"catalogues",l:"Catalogues (JSON array of {catalog, catalog_id, control_ids})",v:"",big:true,kind:"picks"},
-              {k:"bespoke_catalog",l:"Bespoke catalogue (JSON document)",v:"",big:true,kind:"doc"},
-              {k:"bespoke_catalog_id",l:"Bespoke workspace catalogue id",v:"org-controls"},
-              {k:"title",l:"Title",v:"Combined baseline"},{k:"version",l:"Version",v:"2026-12"}] },
+    { t:"Pick catalogues, controls & bespoke controls", lib:"profile", ep:"/profile", cmd:"oscal-cli profile --import <cat1>[:ids] --import <cat2> --bespoke <bespoke.cat> --title T --version V", gate:"full", picker:"profile",
+      fields:[{k:"title",l:"Title",v:"Combined baseline"},{k:"version",l:"Version",v:"2026-12"},
+              {k:"catalogue_picks",l:"",v:"",picker:true},
+              {k:"bespoke_pick",l:"",v:"",picker:true}] },
     { t:"Resolve it — combined", lib:"resolve", ep:"/resolve", cmd:"oscal-cli resolve --profile <p> --format json", gate:"full",
       fields:[{k:"profile",l:"Profile (JSON document)",v:"",big:true,kind:"doc"},{k:"catalogues",l:"Catalogues map keyed by href (JSON: the authored profile's imports)",v:'{"ism.catalog.json": {}}',big:true}] },
     { t:"Resolve it", lib:"resolve", ep:"/resolve", cmd:"oscal-cli resolve --profile <p> --format json", gate:"full",
@@ -428,11 +435,141 @@ function goStep(i){
       <h2>${i+1}. ${s.t}</h2>
       <div class="cmd">${s.cmd}</div>
       ${body}
+      ${s.picker ? '<div id="picker-root"></div>' : ""}
       <button class="run" onclick="runStep(${i})">Run</button>
       <pre class="out" id="wiz-out" style="display:none"></pre>
     </div>`;
+  if(s.picker) initPicker(i);
 }
 
+// --- interactive profile picker ------------------------------------------
+// pickerState is what the "pick catalogues, controls & bespoke" step builds:
+// ordered sources (a catalogue doc + its workspace id + the picked control
+// ids) and an optional bespoke companion catalogue. stepBody reads it into the
+// /profile multi pick-set, and the CLI echo shows the equivalent command.
+let pickerState = { sources: [], bespoke: null };
+
+function initPicker(i){
+  const s = persona.steps[i];
+  const root = $("picker-root");
+  root.innerHTML = `
+    <div class="picker-card">
+      <h4>1. Choose catalogues</h4>
+      <label>Workspace catalogue id (what the profile will import)</label>
+      <input id="pk-cat-id" placeholder="ism.catalog.json" value="catalog-1">
+      <label>Paste a catalogue document (JSON), then <b>Add catalogue</b></label>
+      <textarea id="pk-cat-doc" placeholder='{"catalog":{...}}'></textarea>
+      <span style="display:flex;gap:.5em;align-items:center;margin:.4em 0">
+        <button class="run" type="button" onclick="addPickerSource()">Add catalogue</button>
+        <span class="muted" id="pk-sel-count">no picks yet</span>
+      </span>
+      <div id="pk-sources"></div>
+    </div>
+    <div class="picker-card">
+      <h4>2. Add bespoke controls (optional)</h4>
+      <p class="muted">Organisation-specific controls that the source catalogues don't carry — added as a companion catalogue so the profile still resolves.</p>
+      <label>Bespoke workspace catalogue id</label>
+      <input id="pk-bespoke-id" placeholder="bespoke.catalog.json" value="org-controls">
+      <label>Paste the bespoke controls catalogue (JSON)</label>
+      <textarea id="pk-bespoke-doc" placeholder='{"catalog":{...}}'></textarea>
+      <span style="display:flex;gap:.5em;align-items:center;margin:.4em 0">
+        <button class="run" type="button" onclick="setBespoke()">Set bespoke catalogue</button>
+        <span class="muted" id="pk-bespoke-status">none</span>
+      </span>
+    </div>`;
+}
+
+function addPickerSource(){
+  const id = ($("pk-cat-id").value||"").trim();
+  const doc = parseDoc($("pk-cat-doc").value, null);
+  if(!id){ alert("Give the catalogue a workspace id first."); return; }
+  const ctrls = pickerControls(doc);
+  pickerState.sources.push({ id, doc, controls: ctrls, picked: new Set() });
+  $("pk-sel-count").textContent = countPickerPicks()+" picked";
+  renderPickerSources();
+}
+
+function setBespoke(){
+  const id = ($("pk-bespoke-id").value||"").trim();
+  const doc = parseDoc($("pk-bespoke-doc").value, null);
+  if(!id){ alert("Give the bespoke catalogue a workspace id first."); return; }
+  const ctrls = pickerControls(doc);
+  pickerState.bespoke = { id, doc, controls: ctrls };
+  $("pk-bespoke-status").textContent = id+" ("+ctrls.length+" controls)";
+}
+
+function pickerControls(doc){
+  if(!doc || !doc.catalog) return [];
+  const out = [];
+  const walk = (c) => { if(c && c.id) out.push({id:c.id, title:c.title||""}); };
+  (doc.catalog.controls||[]).forEach(walk);
+  (doc.catalog.groups||[]).forEach(g => {
+    (g.controls||[]).forEach(walk);
+    (g.groups||[]).forEach(gg => (gg.controls||[]).forEach(walk));
+  });
+  return out;
+}
+
+function renderPickerSources(){
+  const box = $("pk-sources");
+  if(pickerState.sources.length === 0){ box.innerHTML = '<span class="muted">No catalogues added yet — paste one above.</span>'; return; }
+  box.innerHTML = pickerState.sources.map((src,si)=>`
+    <details class="picker-src" open>
+      <summary><b>${escapeHtml(src.id)}</b> <span class="muted">— ${src.controls.length} controls · ${src.picked.size} picked</span>
+        <button class="link" type="button" onclick="removePickerSource(${si})" style="float:right">remove</button></summary>
+      <label>Filter</label><input id="pk-q-${si}" oninput="filterPickerSource(${si})">
+      <div class="pk-ctrl-list" id="pk-ctrls-${si}">${pickerCtrlRows(src, si, "")}</div>
+    </details>`).join("");
+}
+
+function pickerCtrlRows(src, si, q){
+  const ql = q.toLowerCase();
+  return src.controls.filter(c => !ql || c.id.toLowerCase().includes(ql) || (c.title||"").toLowerCase().includes(ql))
+    .map(c => `<label class="pk-ctrl"><input type="checkbox" ${src.picked.has(c.id)?"checked":""} onchange="togglePicker(${si},'${escapeJs(c.id)}')"> <code>${escapeHtml(c.id)}</code> <span class="muted">${escapeHtml(c.title||"")}</span></label>`).join("");
+}
+
+function filterPickerSource(si){
+  $("pk-ctrls-"+si).innerHTML = pickerCtrlRows(pickerState.sources[si], si, $("pk-q-"+si).value);
+}
+
+function togglePicker(si, id){
+  const p = pickerState.sources[si].picked;
+  p.has(id) ? p.delete(id) : p.add(id);
+  $("pk-sel-count").textContent = countPickerPicks()+" picked";
+  renderPickerSources(); // refresh counts
+}
+
+function removePickerSource(si){
+  pickerState.sources.splice(si, 1);
+  renderPickerSources();
+}
+
+function countPickerPicks(){
+  return pickerState.sources.reduce((n,s)=>n+s.picked.size, 0);
+}
+
+function escapeHtml(s){ return (s||"").replace(/[&<>"']/g, m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m])); }
+function escapeJs(s){ return (s||"").replace(/'/g, "\\'").replace(/\\/g, "\\\\"); }
+
+// stepBody reads the picker state into the /profile multi pick-set.
+function pickerBody(){
+  const catalogues = pickerState.sources
+    .filter(s => s.picked.size > 0)
+    .map(s => ({ catalog: s.doc, catalog_id: s.id, control_ids: [...s.picked] }));
+  const body = { title: ($("f-title")?$("f-title").value:""), version: ($("f-version")?$("f-version").value:""), catalogues };
+  if(pickerState.bespoke && pickerState.bespoke.controls.length>0){
+    body.bespoke = { catalog: pickerState.bespoke.doc, catalog_id: pickerState.bespoke.id };
+  }
+  return body;
+}
+
+// CLI echo for the picker step: mirror what the /profile body means.
+function pickerCmdLine(){
+  const imps = pickerState.sources.filter(s=>s.picked.size>0)
+    .map(s => `--import ${s.id}:${[...s.picked].join(",")}`).join(" ");
+  const b = pickerState.bespoke ? ` --bespoke ${pickerState.bespoke.id}` : "";
+  return `oscal-cli profile ${imps}${b} --title "..." --version ...`;
+}
 // instructionsHTML renders the step-library instruction card: what the step
 // does, its inputs, its outputs, and the human documents it can render
 // (W1-W4). Falls back to a bare "see the command above" card when a step has
@@ -525,6 +662,7 @@ async function renderArtefact(stepIdx, renderIdx){
   }catch(e){ out.textContent = "error: "+e.message; }
 }
 function fieldHTML(f){
+  if(f.picker) return ""; // rendered by the picker widget into #picker-root
   if(f.kind==="bool") return `<label><input type="checkbox" id="f-${f.k}" ${f.v?"checked":""}> ${f.l}</label>`;
   if(f.kind==="doc" || f.big) return `<label>${f.l}</label><textarea id="f-${f.k}" placeholder="${f.v}"></textarea>`;
   return `<label>${f.l}</label><input id="f-${f.k}" value="${f.v}">`;
@@ -535,6 +673,7 @@ function parseDoc(v, fallback){
   try { return JSON.parse(t); } catch(e){ return fallback; }
 }
 function stepBody(s){
+  if(s.picker){ return pickerBody(); }
   const b = {};
   s.fields.forEach(f=>{
     const el = $("f-"+f.k);
@@ -608,7 +747,7 @@ async function runStep(i){
         else out.textContent = "HTTP "+res.status+"\n"+new TextDecoder().decode(res.arrayBuffer);
       } else {
         res = await postJSON(s.ep, b);
-        out.textContent = "HTTP "+res.status+"\n"+res.body;
+        out.textContent = (s.picker ? "equivalent command:\n  $ "+pickerCmdLine()+"\n\n" : "") + "HTTP "+res.status+"\n"+res.body;
         if(res.status===200 && !s.out){
           // Stash the produced document for render buttons whose source is
           // "output". Binary artifacts (s.out) stay as downloads only.
