@@ -146,3 +146,50 @@ func TestStepLibraryHasDescriptions(t *testing.T) {
 		}
 	}
 }
+
+// TestRenderMapRoutesResolve: every lib render entry names a verb that has a
+// RENDER_MAP route, uses a well-formed source, and targets a format the
+// wizard's POST layer speaks. This closes the "view as document" loop: a
+// render listed on a step must actually be reachable, or the button is a
+// dead-end (the H2 discipline applied to the render affordance).
+func TestRenderMapRoutesResolve(t *testing.T) {
+	html := readWebUI(t)
+
+	// The RENDER_MAP keys (verbs with a wired ep).
+	renderVerbs := map[string]bool{}
+	rm := regexp.MustCompile(`(?s)const RENDER_MAP = \{(.*?)\n\};`)
+	rmBody := rm.FindStringSubmatch(html)
+	if rmBody == nil {
+		t.Fatal("RENDER_MAP not found in webui")
+	}
+	for _, v := range regexp.MustCompile(`(?m)^\s{2}([A-Za-z]+):\s*\{\s*ep:`).FindAllStringSubmatch(rmBody[1], -1) {
+		renderVerbs[v[1]] = true
+	}
+	t.Logf("RENDER_MAP routes: %d", len(renderVerbs))
+	if len(renderVerbs) < 6 {
+		t.Errorf("suspiciously few RENDER_MAP routes: %d", len(renderVerbs))
+	}
+
+	// Every lib renders[].verb must have a route; source must be well-formed.
+	libBody := regexp.MustCompile(`(?s)const STEP_LIBRARY = \{(.*?)\n\};`).FindStringSubmatch(html)
+	if libBody == nil {
+		t.Fatal("STEP_LIBRARY not found in webui")
+	}
+	for _, m := range regexp.MustCompile(`renders:\[(.*?)\]\s*\}`).FindAllStringSubmatch(libBody[1], -1) {
+		if strings.TrimSpace(m[1]) == "" {
+			continue
+		}
+		for _, r := range regexp.MustCompile(`\{verb:"([^"]+)"[^}]*\}`).FindAllStringSubmatch(m[1], -1) {
+			verb := r[1]
+			if !renderVerbs[verb] {
+				t.Errorf("render verb %q not wired in RENDER_MAP", verb)
+			}
+		}
+		for _, src := range regexp.MustCompile(`source:"([^"]+)"`).FindAllStringSubmatch(m[1], -1) {
+			s := src[1]
+			if s != "body" && s != "output" && !strings.HasPrefix(s, "field:") {
+				t.Errorf("render source %q not well-formed (body|output|field:<k>)", s)
+			}
+		}
+	}
+}

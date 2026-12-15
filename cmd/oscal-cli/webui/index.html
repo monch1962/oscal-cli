@@ -119,15 +119,15 @@ const STEP_LIBRARY = {
   fetch:   { desc:"Refresh the baseline from the live mirror (or take an uploaded catalogue) — the import step that makes the rest of the workflow real.",
              inputs:[{artefact:"classification", format:"string", note:"marking of the baseline to fetch"}],
              outputs:[{artefact:"catalogue", format:"OSCAL catalog JSON"}],
-             renders:[{verb:"summarise", format:"text", label:"Catalogue summary page"}] },
+             renders:[] },
   profile: { desc:"Author an OSCAL profile by picking controls from a catalogue. The anti-dangling gate refuses a pick that absent the catalogue.",
              inputs:[{artefact:"catalogue", format:"OSCAL catalog JSON", note:"source to pick from"},{artefact:"control_ids", format:"list of ids", note:"the picked controls"}],
              outputs:[{artefact:"profile", format:"OSCAL profile JSON"}],
-             renders:[{verb:"summarise", format:"text", label:"Profile as a summary"}] },
+             renders:[{verb:"summarise", format:"text", label:"Source catalogue as a summary", source:"field:catalog"}] },
   resolve: { desc:"Resolve the profile against its imported catalogues into a deterministic assessed control list.",
              inputs:[{artefact:"profile", format:"OSCAL profile JSON"},{artefact:"catalogues", format:"map of href → catalogue"}],
              outputs:[{artefact:"resolved control list", format:"JSON"}],
-             renders:[{verb:"matrix", format:"csv", label:"Traceability matrix"}] },
+             renders:[] },
   map:     { desc:"Evaluate the Rego cross-framework overlay over the controls; format oscal emits a portable OSCAL Mapping document.",
              inputs:[{artefact:"controls", format:"JSON array"},{artefact:"policy", format:"Rego string"}],
              outputs:[{artefact:"mapping", format:"JSON / OSCAL Mapping"}],
@@ -147,11 +147,11 @@ const STEP_LIBRARY = {
   findings:{ desc:"Turn the filled assessor workbook into an OSCAL assessment-results document; --poam also emits the plan of action and milestones.",
              inputs:[{artefact:"catalogue", format:"JSON", note:"control ids resolve against it"},{artefact:"workbook", format:"base64 xlsx"}],
              outputs:[{artefact:"assessment-results", format:"OSCAL assessment-results JSON"}],
-             renders:[{verb:"report", format:"md", label:"Readable report"},{verb:"findings", format:"text", label:"Results as text"}] },
+             renders:[{verb:"report", format:"md", label:"Readable report (uses this step's produced results)", source:"output"},{verb:"findings", format:"text", label:"Results as text"}] },
   findingsPoam:{ desc:"Hand the gaps over: emit the Plan of Action and Milestones for everything the assessment recorded as failing.",
              inputs:[{artefact:"catalogue", format:"JSON"},{artefact:"workbook", format:"base64 xlsx"}],
              outputs:[{artefact:"poam", format:"OSCAL POA&M JSON"}],
-             renders:[{verb:"overdue", format:"text", label:"Overdue summary"}] },
+             renders:[] },
   rollup:  { desc:"Portfolio view: several assessment-results documents side by side, one row per system.",
              inputs:[{artefact:"ars", format:"array of {name, data}"}],
              outputs:[{artefact:"rollup view", format:"text / csv / json"}],
@@ -163,7 +163,7 @@ const STEP_LIBRARY = {
   stale:   { desc:"Check whether the baseline version a plan recorded is still the current one (exits 1 when behind).",
              inputs:[{artefact:"ssp", format:"JSON"},{artefact:"latest", format:"version string"}],
              outputs:[{artefact:"staleness verdict", format:"text / json"}],
-             renders:[] },
+             renders:[{verb:"stale", format:"text", label:"Verdict as text"}] },
   report:  { desc:"Build the branded report from the assessment-results: model (json/text) or rendered md/docx/pdf through a brand pack.",
              inputs:[{artefact:"ar", format:"assessment-results JSON"},{artefact:"brand", format:"pack name"}],
              outputs:[{artefact:"report", format:"md / html / docx / pdf"}],
@@ -191,7 +191,7 @@ const STEP_LIBRARY = {
   remediate:{ desc:"Merge the client's remediation response workbook into the plan of action.",
              inputs:[{artefact:"poam", format:"JSON"},{artefact:"workbook", format:"base64 xlsx"}],
              outputs:[{artefact:"updated poam", format:"JSON"}],
-             renders:[{verb:"overdue", format:"text", label:"Overdue after remediation"}] },
+             renders:[] },
   componentDef:{ desc:"Author an OSCAL component-definition for a provider from a manifest of controls.",
              inputs:[{artefact:"manifest", format:"JSON array of controls"},{artefact:"source", format:"provider / source name"}],
              outputs:[{artefact:"component-definition", format:"OSCAL component-definition JSON"}],
@@ -293,6 +293,10 @@ const VERBS = [
 
 let stepsDone = new Set();
 let currentStep = 0;
+// stepOutput[i] holds the produced JSON body (assessment-results, plan, etc.)
+// of step i after a successful run — the "fresh output" the render buttons use
+// (source:"output" renders) instead of re-deriving from form fields.
+let stepOutput = [];
 
 function showTab(name){
   ["launch","wizard","palette","publish"].forEach(t=>{
@@ -350,9 +354,75 @@ function instructionsHTML(s){
     html += `<h4>Output</h4><ul>` + lib.outputs.map(o=>`<li><b>${o.artefact}</b> (${o.format})</li>`).join("") + `</ul>`;
   }
   if(lib.renders && lib.renders.length){
-    html += `<h4>View as document</h4><ul>` + lib.renders.map(r=>`<li>${r.label} — <code>${r.verb} (${r.format})</code></li>`).join("") + `</ul>`;
+    html += `<h4>View as document</h4><ul>` + lib.renders.map((r,i)=>`<li>${r.label} — <button class="run" onclick="renderArtefact(${currentStep}, ${i})">Render ${r.format}</button></li>`).join("") + `</ul>`;
   }
   return html + `</div>`;
+}
+
+// RENDER_MAP: how each render verb turns the step's inputs/outputs into a
+// served request body. Honest boundary (the anti-balloon rule): only renders
+// whose request can be constructed from what the step actually holds — its
+// form fields (source:"body"), a specific field (source:"field:<k>"), or the
+// produced document stashed at run time (source:"output") — are wired. A
+// render that would need pipeline logic the step never ran stays unlisted.
+const RENDER_MAP = {
+  summarise: { ep:"/summarise", body:(s, r) => ({
+      catalog: (r.source||"body")==="body" ? stepBody(s) : renderSource(s, r),
+      format: r.format }) },
+  map:       { ep:"/map", body:(s, r) => ({
+      controls: renderSource(s, r), policy: (stepBody(s).policy||""), format: r.format }) },
+  matrix:    { ep:"/matrix", body:(s, r) => ({ controls: renderSource(s, r), format: r.format }) },
+  plan:      { ep:"/plan", body:(s, r) => ({ ...stepBody(s), format: r.format }) },
+  ssp:       { ep:"/ssp", body:(s, r) => ({ ...stepBody(s), format: r.format }) },
+  assess:    { ep:"/assess", body:(s, r) => ({ ...stepBody(s), format: r.format }) },
+  findings:  { ep:"/findings", body:(s, r) => ({ ...stepBody(s), format: r.format }) },
+  report:    { ep:"/report", body:(s, r) => {
+      const base = (r.source||"body")==="body" ? stepBody(s)
+        : { ar: renderSource(s, r), brand: (stepBody(s).brand||"standard"), client:(stepBody(s).client||""), marking:(stepBody(s).marking||"") };
+      return { ...base, format: r.format };
+    } },
+  stale:     { ep:"/stale", body:(s, r) => ({ ...stepBody(s), format: r.format }) },
+  rollup:    { ep:"/rollup", body:(s, r) => ({ ...stepBody(s), format: r.format }) },
+  trend:     { ep:"/trend", body:(s, r) => ({ ...stepBody(s), format: r.format }) },
+};
+
+function renderSource(s, r){
+  const src = r.source || "body";
+  if(src.startsWith("field:")){ const k = src.slice(6); return stepBody(s)[k]; }
+  if(src === "output"){ return parseDoc(stepOutput[persona.steps.indexOf(s)] || "", null); }
+  return stepBody(s);
+}
+
+// renderArtefact: the universal "view as document" affordance. Resolves the
+// render spec through RENDER_MAP, POSTs to the mapped route, and shows the
+// human-readable result in the step's output panel (binary renders download).
+async function renderArtefact(stepIdx, renderIdx){
+  const s = persona.steps[stepIdx];
+  const lib = STEP_LIBRARY[s.lib];
+  const r = lib.renders[renderIdx];
+  const map = RENDER_MAP[r.verb];
+  const out = $("wiz-out");
+  out.style.display="block"; out.textContent = "rendering…";
+  try{
+    if(!map){ out.textContent = "✖ No render route wired for verb "+r.verb; return; }
+    if(r.source==="output" && !stepOutput[stepIdx]){
+      out.textContent = "✖ This render uses the step's produced document — run the step first."; return;
+    }
+    if(r.source && r.source.startsWith("field:")){
+      const k = r.source.slice(6);
+      if(!$("f-"+k) || !$("f-"+k).value.trim()){
+        out.textContent = "✖ This render needs the "+k+" field filled first."; return;
+      }
+    }
+    const req = map.body(s, r);
+    res = await postJSON(map.ep, req);
+    if(res.status===200){
+      stepOutput[stepIdx] = res.body;
+      out.textContent = "HTTP "+res.status+" — "+r.verb+" ("+r.format+")\n"+res.body.slice(0,4000);
+    } else {
+      out.textContent = "HTTP "+res.status+"\n"+res.body;
+    }
+  }catch(e){ out.textContent = "error: "+e.message; }
 }
 function fieldHTML(f){
   if(f.kind==="bool") return `<label><input type="checkbox" id="f-${f.k}" ${f.v?"checked":""}> ${f.l}</label>`;
@@ -417,6 +487,11 @@ async function runStep(i){
       } else {
         res = await postJSON(s.ep, b);
         out.textContent = "HTTP "+res.status+"\n"+res.body;
+        if(res.status===200 && !s.out){
+          // Stash the produced document for render buttons whose source is
+          // "output". Binary artifacts (s.out) stay as downloads only.
+          stepOutput[i] = res.body;
+        }
         if(res.status===200 && s.gate==="full"){ const ok = await validateIt(res.body); if(!ok) out.textContent += "\n\n✖ produced document FAILED full schema validation"; else out.textContent += "\n\n✔ produced document passes --full"; }
         else if(res.status===200 && s.gate==="publish"){ out.textContent += "\n\n→ next: open the Publish tab and dry-run this content"; }
       }
