@@ -491,6 +491,13 @@ func cmdApply(args []string) {
 
 	*format = formatAllowed("apply", *format, "text", "json")
 	*version = versionAllowed("apply", *version)
+	if *class != "" {
+		norm, normErr := mirror.NormalizeClassification(*class)
+		if normErr != nil {
+			fatal(normErr)
+		}
+		*class = norm
+	}
 
 	require(*class != "" || *ee != "", fs)
 	var cat oscal.Catalog
@@ -605,6 +612,14 @@ func cmdFetch(args []string) {
 
 	if !*aes && *from != "" {
 		fatal(fmt.Errorf("--from is only valid with --aescsf"))
+	}
+
+	if !*aes && *class != "" {
+		norm, normErr := mirror.NormalizeClassification(*class)
+		if normErr != nil {
+			fatal(normErr)
+		}
+		*class = norm
 	}
 
 	if *aes {

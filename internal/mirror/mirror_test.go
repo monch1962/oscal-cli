@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -199,5 +200,59 @@ func TestFetchHTTPError(t *testing.T) {
 	art, _ := Resolve(Selector{Classification: "PROTECTED"})
 	if _, err := Fetch(srv.URL, art, out); err == nil {
 		t.Fatal("want error for HTTP 500")
+	}
+}
+
+// TestNormalizeClassification: --classification must accept the Australian
+// bands case-insensitively (turning OFFICIAL:SENSITIVE into the canonical
+// OFFICIAL:Sensitive) and reject a typo with a message that names the bands +
+// the value, so a novice learns why instead of silently getting an empty list.
+func TestNormalizeClassification(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+		err  bool
+	}{
+		{"PROTECTED", "PROTECTED", false},
+		{"protected", "PROTECTED", false},
+		{"ProtectEd", "PROTECTED", false},
+		{"OFFICIAL:Sensitive", "OFFICIAL:Sensitive", false},
+		{"OFFICIAL:SENSITIVE", "OFFICIAL:Sensitive", false},
+		{"official:sensitive", "OFFICIAL:Sensitive", false},
+		{"TOP_SECRET", "TOP_SECRET", false},
+		{"NON_CLASSIFIED", "NON_CLASSIFIED", false},
+		{"POTECTED", "", true},   // typo
+		{"", "", false},          // empty = unset, accepted
+	}
+	for _, c := range cases {
+		got, err := NormalizeClassification(c.in)
+		if c.err {
+			if err == nil {
+				t.Errorf("NormalizeClassification(%q) = %q, want error", c.in, got)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("NormalizeClassification(%q): %v", c.in, err)
+			continue
+		}
+		if got != c.want {
+			t.Errorf("NormalizeClassification(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+// TestNormalizeClassificationErrorNamesBands: the rejection message must teach
+// the taxonomy, not just fail — it carries the bands and the offending value.
+func TestNormalizeClassificationErrorNamesBands(t *testing.T) {
+	_, err := NormalizeClassification("PROTECTD")
+	if err == nil {
+		t.Fatal("expected error for typo")
+	}
+	msg := err.Error()
+	for _, want := range []string{"PROTECTED", "OFFICIAL:Sensitive", "PROTECTD"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("error %q missing %q", msg, want)
+		}
 	}
 }
