@@ -1414,3 +1414,36 @@ func TestServeSummarise(t *testing.T) {
 		t.Errorf("controls form: status = %d, body: %s", resp.StatusCode, body)
 	}
 }
+
+// TestServeReportPDFDegrades: a /report pdf request on a machine without a
+// PDF engine (pandoc/libreoffice) must fail as a clean 4xx with a
+// diagnostic, never a 500 — the H4 "render pre-flight" contract: the
+// wizard's Render button gets an actionable error, not a crash.
+func TestServeReportPDFDegrades(t *testing.T) {
+	ar, err := os.ReadFile(filepath.Join("..", "..", "demo", "docs", "meridian.assessment-results.oscal.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/report", map[string]any{
+		"ar":     json.RawMessage(ar),
+		"client": "Example Client",
+		"brand":  "standard",
+		"format": "pdf",
+	})
+	if resp.StatusCode == http.StatusInternalServerError {
+		t.Fatalf("pdf with no engine must not 500: status = %d, body: %s", resp.StatusCode, body)
+	}
+	if resp.StatusCode != http.StatusBadRequest && resp.StatusCode != http.StatusOK {
+		t.Fatalf("unexpected status = %d, body: %s", resp.StatusCode, body)
+	}
+	if resp.StatusCode == http.StatusBadRequest {
+		// The body should say *why* (engine/renderer missing) — actionable.
+		text := string(body)
+		if !strings.Contains(strings.ToLower(text), "engine") && !strings.Contains(strings.ToLower(text), "pandoc") &&
+			!strings.Contains(strings.ToLower(text), "libreoffice") && !strings.Contains(strings.ToLower(text), "soffice") &&
+			!strings.Contains(strings.ToLower(text), "doctor") {
+			t.Errorf("pdf failure should name the missing engine, got: %s", text)
+		}
+	}
+}
