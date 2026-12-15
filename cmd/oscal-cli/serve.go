@@ -228,6 +228,7 @@ func serveMux() *http.ServeMux {
 	mux.HandleFunc("POST /matrix/irap", handleIRAP)
 	mux.HandleFunc("POST /map", handleMap)
 	mux.HandleFunc("POST /profile", handleProfile)
+	mux.HandleFunc("POST /catalog", handleCatalog)
 	mux.HandleFunc("POST /ssp", handleSSP)
 	mux.HandleFunc("POST /findings", handleFindings)
 	mux.HandleFunc("POST /report", handleReport)
@@ -1702,13 +1703,19 @@ type profileBespokeReq struct {
 	Catalog   json.RawMessage `json:"catalog"`
 	CatalogID string          `json:"catalog_id"`
 
+	// Title is the companion catalogue's metadata.title when built from typed
+	// controls (optional; defaults to "Bespoke controls").
+	Title string `json:"title,omitempty"`
+
 	// Controls is the typed-bespoke path: a list of organisation-specific
-	// {id,title} controls the server turns into a real companion catalogue
-	// (instead of pasting one). The webui preference; the CLI's
-	// --bespoke-controls is its shell twin, sharing bespokeCatalogDoc.
+	// {id,title,prose} controls the server turns into a real companion
+	// catalogue (instead of pasting one). The webui preference; the CLI's
+	// --bespoke-controls is its shell twin, sharing catalogFromControls. Prose becomes
+	// each control's statement part.
 	Controls []struct {
 		ID    string `json:"id"`
 		Title string `json:"title"`
+		Prose string `json:"prose,omitempty"`
 	} `json:"controls,omitempty"`
 }
 
@@ -1761,9 +1768,9 @@ func handleProfile(w http.ResponseWriter, r *http.Request) {
 				// server builds the companion catalogue from the typed controls.
 				controls := make([]bespokeControl, 0, len(req.Bespoke.Controls))
 				for _, c := range req.Bespoke.Controls {
-					controls = append(controls, bespokeControl{ID: c.ID, Title: c.Title})
+					controls = append(controls, bespokeControl{ID: c.ID, Title: c.Title, Prose: c.Prose})
 				}
-				doc, err := bespokeCatalogDoc(req.Bespoke.CatalogID, controls)
+				doc, err := catalogFromControls(req.Bespoke.CatalogID, req.Bespoke.Title, controls)
 				if err != nil {
 					apiError(w, http.StatusBadRequest, err)
 					return
@@ -1810,6 +1817,50 @@ func handleProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeResult(w, format, data)
+}
+
+// catalogReq is /catalog's body: the from-scratch authoring request. The
+// wizard's "Build a catalogue" mode (and the CLI's `oscal-cli catalog` verb)
+// both turn a typed control list into a schema-valid catalog via the shared
+// catalogFromControls builder, so prose lands in statement parts identically.
+type catalogReq struct {
+	Title    string `json:"title"`
+	Seed     string `json:"seed,omitempty"`
+	Controls []struct {
+		ID    string `json:"id"`
+		Title string `json:"title"`
+		Prose string `json:"prose,omitempty"`
+	} `json:"controls"`
+}
+
+func handleCatalog(w http.ResponseWriter, r *http.Request) {
+	var req catalogReq
+	if err := decodeJSON(w, r, &req); err != nil {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("decode: %w", err))
+		return
+	}
+	if req.Title == "" {
+		apiError(w, http.StatusBadRequest, errors.New("need title: the catalog's metadata.title"))
+		return
+	}
+	if len(req.Controls) == 0 {
+		apiError(w, http.StatusBadRequest, errors.New("need controls: at least one {id,title,prose} control"))
+		return
+	}
+	controls := make([]bespokeControl, 0, len(req.Controls))
+	for _, c := range req.Controls {
+		if c.ID == "" {
+			apiError(w, http.StatusBadRequest, errors.New("each control needs an id"))
+			return
+		}
+		controls = append(controls, bespokeControl{ID: c.ID, Title: c.Title, Prose: c.Prose})
+	}
+	data, err := catalogFromControls(req.Seed, req.Title, controls)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	writeResult(w, "json", data)
 }
 
 // publishReq is /publish's body. The API token is deliberately NOT a field:

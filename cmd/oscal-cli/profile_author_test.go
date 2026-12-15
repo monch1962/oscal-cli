@@ -241,17 +241,111 @@ func TestProfileAuthorMultiResolvesRoundTrip(t *testing.T) {
 	}
 }
 
+// TestCatalogDocCarriesStatementProse: the from-scratch author's reason for
+// the wizard to exist. When a typed control carries prose, that prose must
+// land in a real OSCAL statement part (name == "statement"), so the emitted
+// catalog is not a stub of ids+titles but carries the actual control text the
+// author wrote. This is the field the wizard's "type controls directly" path
+// has been missing.
+func TestCatalogDocCarriesStatementProse(t *testing.T) {
+	doc, err := catalogFromControls("mycat", "Custom controls", []bespokeControl{
+		{ID: "org-1", Title: "SecOps runbook", Prose: "The organisation maintains a documented security operations runbook."},
+		{ID: "org-2", Title: "Vendor let-slips", Prose: "All vendor arrangements are reviewed annually."},
+	})
+	if err != nil {
+		t.Fatalf("catalogDoc: %v", err)
+	}
+	var out struct {
+		Catalog struct {
+			Metadata struct {
+				Title string `json:"title"`
+			} `json:"metadata"`
+			Controls []struct {
+				ID    string `json:"id"`
+				Title string `json:"title"`
+				Parts []struct {
+					Name  string `json:"name"`
+					Prose string `json:"prose"`
+				} `json:"parts"`
+			} `json:"controls"`
+		} `json:"catalog"`
+	}
+	if err := json.Unmarshal(doc, &out); err != nil {
+		t.Fatalf("not valid json: %v", err)
+	}
+	if out.Catalog.Metadata.Title != "Custom controls" {
+		t.Errorf("catalog title = %q, want the author's title", out.Catalog.Metadata.Title)
+	}
+	if len(out.Catalog.Controls) != 2 {
+		t.Fatalf("controls = %d, want 2", len(out.Catalog.Controls))
+	}
+	for i, want := range []string{
+		"The organisation maintains a documented security operations runbook.",
+		"All vendor arrangements are reviewed annually.",
+	} {
+		c := out.Catalog.Controls[i]
+		if c.Parts[0].Name != "statement" {
+			t.Errorf("control %s part name = %q, want statement", c.ID, c.Parts[0].Name)
+		}
+		if c.Parts[0].Prose != want {
+			t.Errorf("control %s prose = %q, want %q", c.ID, c.Parts[0].Prose, want)
+		}
+	}
+}
+
+// TestCatalogDocSkipsEmptyProse: a control the author typed with only an id
+// and title (no statement) emits no parts at all, so a bare control does not
+// turn into an empty statement part.
+func TestCatalogDocSkipsEmptyProse(t *testing.T) {
+	doc, err := catalogFromControls("c", "", []bespokeControl{{ID: "org-1", Title: "No prose yet"}})
+	if err != nil {
+		t.Fatalf("catalogDoc: %v", err)
+	}
+	if strings.Contains(string(doc), `"parts"`) {
+		t.Error("a control with no prose should not emit a parts array")
+	}
+}
+
+// parseControlsTSV reads the catalog verb's id<TAB>title<TAB>statement lines.
+// A line with id+title but no statement is fine; an empty id is a hard error.
+func TestParseControlsTSV(t *testing.T) {
+	rows, err := parseControlsTSV([]byte("a\tTitle\tProse\nb\tTitle2\n"))
+	if err != nil {
+		t.Fatalf("parseControlsTSV: %v", err)
+	}
+	if len(rows) != 2 || rows[0].ID != "a" || rows[0].Prose != "Prose" || rows[1].Title != "Title2" {
+		t.Errorf("parsed rows = %+v", rows)
+	}
+	// a statement may itself contain tabs (more than three columns); those are
+	// rejoined into one prose string
+	multi, err := parseControlsTSV([]byte("c	Title	first	second	third\n"))
+	if err != nil {
+		t.Fatalf("multi-column prose: %v", err)
+	}
+	if multi[0].Prose != "first	second	third" {
+		t.Errorf("multi-column prose = %q, want %q", multi[0].Prose, "first	second	third")
+	}
+	// empty id is rejected
+	if _, err := parseControlsTSV([]byte("\tTitle\n")); err == nil {
+		t.Error("expected an error for a control with no id")
+	}
+	// blank-only input is rejected
+	if _, err := parseControlsTSV([]byte("  \n\n")); err == nil {
+		t.Error("expected an error for a controls file with no rows")
+	}
+}
+
 // TestBespokeCatalogFromControls: a typed bespoke-control list becomes a real
 // OSCAL catalog document byte-deterministically (same controls always build
 // the same bytes, with a correct v4-format uuid), ready to be a companion
 // catalogue that resolve honours.
 func TestBespokeCatalogFromControls(t *testing.T) {
-	doc, err := bespokeCatalogDoc("bespoke", []bespokeControl{
+	doc, err := catalogFromControls("bespoke", "", []bespokeControl{
 		{ID: "org-1", Title: "SecOps runbook"},
 		{ID: "org-2", Title: "Vendor let-slips"},
 	})
 	if err != nil {
-		t.Fatalf("bespokeCatalogDoc: %v", err)
+		t.Fatalf("catalogDoc: %v", err)
 	}
 	var out struct {
 		Catalog struct {
@@ -281,15 +375,15 @@ func TestBespokeCatalogFromControls(t *testing.T) {
 		t.Errorf("bespoke controls out of order/fields: %+v", out.Catalog.Controls)
 	}
 	// byte-determinism: same seed+controls -> identical bytes
-	again, err := bespokeCatalogDoc("bespoke", []bespokeControl{{ID: "org-1", Title: "SecOps runbook"}, {ID: "org-2", Title: "Vendor let-slips"}})
+	again, err := catalogFromControls("bespoke", "", []bespokeControl{{ID: "org-1", Title: "SecOps runbook"}, {ID: "org-2", Title: "Vendor let-slips"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(again) != string(doc) {
-		t.Error("bespokeCatalogDoc is not byte-deterministic for the same inputs")
+		t.Error("catalogFromControls is not byte-deterministic for the same inputs")
 	}
 	// a different seed yields a different uuid
-	other, _ := bespokeCatalogDoc("other", []bespokeControl{{ID: "org-1", Title: "SecOps runbook"}})
+	other, _ := catalogFromControls("other", "", []bespokeControl{{ID: "org-1", Title: "SecOps runbook"}})
 	if strings.Contains(string(other), out.Catalog.UUID) {
 		t.Error("a different bespoke seed should not reuse the same uuid")
 	}

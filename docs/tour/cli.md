@@ -200,3 +200,14 @@ Inputs are a local path, `-` for stdin, or an `http(s)://` URL — a remote
 catalogue can be handed to the flag directly (`--catalog https://…`) or piped
 in with `curl -s … | oscal-cli … -`, and `fetch` prints where it wrote what it
 downloaded (it is the one verb that caches on purpose).
+
+## catalog — build a catalogue from your own controls
+
+`oscal-cli catalog --file controls.tsv --title "My controls" --out cat.json`
+
+The from-scratch authoring verb: you've identified your controls, this turns
+them into a real, schema-valid OSCAL catalog. The input is a TSV with three
+tab-separated columns per line — `id`, `title`, `statement` (or a JSON array of
+`{id,title,prose}`). `--file -` reads from stdin, so it composes in a pipeline.
+Each control's statement becomes its OSCAL `statement` part, and the emitted
+catalog passes `validate --full` and resolves exactly like an imported one.

@@ -159,6 +159,11 @@ const STEP_LIBRARY = {
              inputs:[{artefact:"classification", format:"string", note:"marking of the baseline to fetch"}],
              outputs:[{artefact:"catalogue", format:"OSCAL catalog JSON"}],
              renders:[] },
+  catalog: { desc:"Build your own OSCAL catalog from a list of controls you have already identified. Each control's statement becomes its prose; a catalog you build this way validates and resolves exactly like an imported one.",
+             inputs:[{artefact:"controls", format:"list of {id,title,statement}"}],
+             outputs:[{artefact:"catalog", format:"OSCAL catalog JSON"}],
+             needs:[{artefact:"your identified controls", from:"you already have these — type or paste them here"}],
+             renders:[{verb:"summarise", format:"text", label:"Catalogue as a summary", source:"output"}] },
   profile: { desc:"Author an OSCAL profile by picking controls from a catalogue. The pick is checked against the catalogue: a control that is not actually in the catalogue is refused.",
              inputs:[{artefact:"catalogue", format:"OSCAL catalog JSON", note:"source to pick from"},{artefact:"control_ids", format:"list of ids", note:"the picked controls"}],
              outputs:[{artefact:"profile", format:"OSCAL profile JSON"}],
@@ -338,6 +343,15 @@ const PERSONAS = [
     { t:"Validate + publish", lib:"publish", ep:"/publish", cmd:"oscal-cli publish --ar <ar> --brand standard --space SEC", gate:"publish",
       fields:[{k:"ar",l:"Assessment results (JSON)",v:"",big:true,kind:"doc"},{k:"brand",l:"Brand pack",v:"standard"},{k:"space",l:"Space key",v:"SEC"},{k:"base",l:"Base URL",v:"https://acme.atlassian.net"}] },
   ]},
+  { name:"Control author", alias:"You have your controls — give me the catalogue", desc:"Start from nothing: type or paste the controls you've identified and turn them into a real OSCAL catalog.", steps:[
+    { t:"Author the catalogue", lib:"catalog", ep:"/catalog", cmd:"oscal-cli catalog --file controls.tsv --title \"My controls\" --out cat.json", gate:"full", picker:"catalog",
+      fields:[
+        {k:"title",l:"Catalogue title",v:"My controls"},
+        {k:"catalog_rows",l:"",v:"",picker:true},
+      ] },
+    { t:"Validate it", lib:"validate", ep:"/validate", cmd:"oscal-cli validate --file cat.json --full", gate:false,
+      fields:[{k:"document",l:"Document to validate (JSON)",v:"",big:true,kind:"doc"},{k:"full",l:"Full schema check",v:true,kind:"bool"}] },
+  ]},
   { name:"Instance assessor", alias:"Deployment reviewer — you assess a single system or cluster", desc:"Assess one deployment: component-definition to record.", steps:[
     { t:"Author the component-definition", lib:"componentDef", ep:"/component-def", cmd:"oscal-cli component-def --manifest <m>", gate:"full",
       fields:[{k:"manifest",l:"Manifest controls (JSON array)",v:"[]",big:true},{k:"source",l:"Source",v:"kubernetes-hardening"}] },
@@ -358,6 +372,7 @@ const VERBS = [
   {ep:"/matrix/irap",v:"POST",cmd:"oscal-cli matrix --irap --catalog <c>",d:"assessor workbook scaffold"},
   {ep:"/map",v:"POST",cmd:"oscal-cli map --controls <c> --policy <p>",d:"evaluate the Rego overlay (format oscal = OSCAL Mapping)"},
   {ep:"/profile",v:"POST",cmd:"oscal-cli profile --catalog <c> --controls …",d:"author an OSCAL profile"},
+  {ep:"/catalog",v:"POST",cmd:"oscal-cli catalog --file controls.tsv --title T",d:"build a catalogue from your typed/pasted controls"},
   {ep:"/ssp",v:"POST",cmd:"oscal-cli ssp --controls <c> --system S",d:"compose the system security plan"},
   {ep:"/findings",v:"POST",cmd:"oscal-cli findings --catalog <c> --input wb.xlsx",d:"workbook to assessment results (--poam = POA&M)"},
   {ep:"/report",v:"POST",cmd:"oscal-cli report --ar <ar> --brand standard",d:"report model or rendered md/docx/pdf"},
@@ -439,7 +454,8 @@ function goStep(i){
       <button class="run" onclick="runStep(${i})">Run</button>
       <pre class="out" id="wiz-out" style="display:none"></pre>
     </div>`;
-  if(s.picker) initPicker(i);
+  if(s.picker === "catalog") initCatalogPicker(i);
+  else if(s.picker) initPicker(i);
 }
 
 // --- interactive profile picker ------------------------------------------
@@ -544,11 +560,110 @@ function buildDirectBespoke(){
   const id = ($("pk-bespoke-id").value||"").trim() || "bespoke.catalog.json";
   // Typed bespoke controls. The controls list (not a document) is sent to
   // /profile's bespoke.controls field — and echoed to the CLI's
-  // --bespoke-controls — so the server (bespokeCatalogDoc) builds the
+  // --bespoke-controls — so the server (catalogFromControls) builds the
   // companion catalogue with the same deterministic uuid every surface uses.
   // No client-side document or uuid construction here: one builder, three faces.
   pickerState.bespoke = { id, controls: pickerState.directControls.map(c=>({id:c.id, title:c.title||c.id})) };
   $("pk-bespoke-status").textContent = id+" ("+pickerState.directControls.length+" controls · typed)";
+}
+
+// --- from-scratch catalog authoring (the "Control author" persona) --------
+// capState holds the controls the user identifies, typed one-by-one or pasted
+// as TSV lines (id<TAB>title<TAB>statement). The step posts {title, controls}
+// to /catalog (CLI twin: `oscal-cli catalog --file controls.tsv`), so the same
+// builder every surface uses emits a schema-valid catalog.
+let capState = { rows: [] };
+
+function initCatalogPicker(i){
+  const root = $("picker-root");
+  root.innerHTML = `
+    <div class="picker-card">
+      <h4>1. Name the catalogue</h4>
+      <p class="muted">The title goes in the catalogue's metadata — it becomes the file's identity.</p>
+      <label>Title</label>
+      <input id="cap-title" value="${escapeHtml(persona.steps[i].fields[0].v||"")}">
+    </div>
+    <div class="picker-card">
+      <h4>2. Your controls</h4>
+      <p class="muted">Each row is one control. The <b>id</b> is a short machine name (e.g. <code>org-1</code>), the <b>title</b> a human name, and the <b>statement</b> the control's prose. Type them one by one, or paste a whole list below.</p>
+      <div style="display:flex;gap:.5em;align-items:flex-end">
+        <div style="flex:1"><label>Control id</label><input id="cap-new-id" placeholder="org-1"></div>
+        <div style="flex:1"><label>Title</label><input id="cap-new-title" placeholder="Restrict access"></div>
+        <div style="flex:3"><label>Statement</label><input id="cap-new-prose" placeholder="Access is restricted to authorised personnel."></div>
+      </div>
+      <span style="display:flex;gap:.5em;align-items:center;margin:.4em 0">
+        <button class="run" type="button" onclick="addCatalogRow()">Add control</button>
+        <span class="muted" id="cap-count">0 controls</span>
+      </span>
+      <div class="pk-ctrl-list" id="cap-rows"></div>
+    </div>
+    <div class="picker-card">
+      <h4>…or paste a list</h4>
+      <p class="muted">Three columns per line, tab-separated: <code>id&nbsp;&nbsp;&nbsp;&nbsp;title&nbsp;&nbsp;&nbsp;&nbsp;statement</code>. One control per line.</p>
+      <textarea id="cap-tsv" style="min-height:100px" placeholder="org-1&#9;Restrict access&#9;Access is restricted to authorised personnel.&#10;org-2&#9;Event logging&#9;Security events are logged."></textarea>
+      <span style="display:flex;gap:.6em;margin:.4em 0">
+        <button class="ghost" type="button" onclick="parseCatalogTSV()">Add pasted controls</button>
+        <button class="ghost" type="button" onclick="clearCatalogRows()">Clear all</button>
+      </span>
+    </div>`;
+  renderCatalogRows();
+}
+
+function addCatalogRow(){
+  const id = ($("cap-new-id").value||"").trim();
+  const title = ($("cap-new-title").value||"").trim();
+  const prose = ($("cap-new-prose").value||"").trim();
+  if(!id){ alert("Give the control an id first."); return; }
+  capState.rows.push({ id, title, prose });
+  $("cap-new-id").value=""; $("cap-new-title").value=""; $("cap-new-prose").value="";
+  $("cap-count").textContent = capState.rows.length+" controls";
+  renderCatalogRows();
+}
+function removeCatalogRow(idx){
+  capState.rows.splice(idx, 1);
+  $("cap-count").textContent = capState.rows.length+" controls";
+  renderCatalogRows();
+}
+function clearCatalogRows(){
+  capState.rows = [];
+  $("cap-count").textContent = "0 controls";
+  renderCatalogRows();
+  $("cap-tsv").value = "";
+}
+function renderCatalogRows(){
+  const box = $("cap-rows");
+  if(capState.rows.length === 0){ box.innerHTML = '<span class="muted">No controls yet — add one above or paste a list.</span>'; return; }
+  box.innerHTML = capState.rows.map((c,i)=>`
+    <label class="pk-ctrl"><code>${escapeHtml(c.id)}</code> <span class="muted">${escapeHtml(c.title||"")}</span>
+      <span class="muted" style="flex:1">${escapeHtml((c.prose||"").slice(0,60))}</span>
+      <button class="link" type="button" onclick="removeCatalogRow(${i})">remove</button></label>`).join("");
+}
+// parseCatalogTSV: three tab-separated columns per line (id, title, statement).
+// A line without tabs is an id-only control. Blank lines are skipped.
+function parseCatalogTSV(){
+  const text = $("cap-tsv").value||"";
+  const lines = text.split("\n").map(l=>l.replace(/\r$/,"")).filter(l=>l.trim()!=="");
+  let added = 0;
+  for(const line of lines){
+    const cols = line.split("\t");
+    const id = (cols[0]||"").trim();
+    if(!id) continue;
+    capState.rows.push({ id, title:(cols[1]||"").trim(), prose:(cols.slice(2).join("\t")||"").trim() });
+    added++;
+  }
+  $("cap-count").textContent = capState.rows.length+" controls";
+  renderCatalogRows();
+  $("cap-tsv").value = "";
+  if(added>0) alert("Added "+added+" control(s).");
+  else alert("Nothing to add — make sure each line begins with a control id.");
+}
+// catalogBody is the /catalog request body for the Control author step.
+function catalogBody(){
+  if(capState.rows.length === 0) alert("Add at least one control first.");
+  return {
+    title: ($("cap-title").value||"").trim() || ($("f-title")?.value||"").trim() || "My controls",
+    controls: capState.rows.map(c=>({ id:c.id, title:c.title||c.id, prose:c.prose||"" })),
+  };
 }
 
 function pickerControls(doc){
@@ -677,6 +792,15 @@ function pickerCmdLine(){
   }
   return `oscal-cli profile ${imps}${b} --title "..." --version ...`;
 }
+// CLI echo for the from-scratch catalog step: the exact `oscal-cli catalog`
+// invocation that reproduces what the wizard just did, from a TSV the user
+// could save. The anti-hide rule: the destination is always shown.
+function catalogCmdLine(){
+  const rows = capState.rows.map(c => [c.id, c.title||"", c.prose||""].join("\t")).join("\n");
+  const title = $("cap-title")?.value?.trim() || "My controls";
+  return `oscal-cli catalog --file - --title "${title}"  # paste:\\n${rows}`;
+}
+
 // instructionsHTML renders the step-library instruction card: what the step
 // does, its inputs, its outputs, and the human documents it can render
 // (W1-W4). Falls back to a bare "see the command above" card when a step has
@@ -780,6 +904,7 @@ function parseDoc(v, fallback){
   try { return JSON.parse(t); } catch(e){ return fallback; }
 }
 function stepBody(s){
+  if(s.picker === "catalog") return catalogBody();
   if(s.picker){ return pickerBody(); }
   const b = {};
   s.fields.forEach(f=>{
@@ -836,6 +961,12 @@ async function runStep(i){
       if(ok){ out.textContent += "\n\n✔ document is conformant"; }
     } else {
       const b = stepBody(s);
+      // The from-scratch catalog step needs at least one control typed or
+      // pasted before it posts; refuse politely rather than send an empty list.
+      if(s.picker==="catalog" && (!capState.rows || capState.rows.length===0)){
+        out.textContent = "✖ Add at least one control to the catalogue before Run (type one above or paste a list).";
+        return;
+      }
       // A step whose required document field is empty would only get a 400
       // back ("document root is not ..."). Refuse politely before the API.
       const missing = (s.fields||[]).filter(f =>
@@ -854,7 +985,9 @@ async function runStep(i){
         else out.textContent = "HTTP "+res.status+"\n"+new TextDecoder().decode(res.arrayBuffer);
       } else {
         res = await postJSON(s.ep, b);
-        out.textContent = (s.picker ? "equivalent command:\n  $ "+pickerCmdLine()+"\n\n" : "") + "HTTP "+res.status+"\n"+res.body;
+        const echo = s.picker==="catalog" ? "equivalent command:\n  $ "+catalogCmdLine()+"\n\n"
+          : (s.picker ? "equivalent command:\n  $ "+pickerCmdLine()+"\n\n" : "");
+        out.textContent = echo + "HTTP "+res.status+"\n"+res.body;
         if(res.status===200 && !s.out){
           // Stash the produced document for render buttons whose source is
           // "output". Binary artifacts (s.out) stay as downloads only.

@@ -43,6 +43,9 @@ var allowedFlags = map[string]map[string]bool{
 	// (catalogues[] of {catalog,catalog_id,control_ids} + optional bespoke) the
 	// serve handler + wizard "multi-source profile" step speak.
 	"profile":      {"catalog": true, "catalog_id": true, "title": true, "version": true, "control_ids": true, "catalogues": true, "bespoke_catalog": true, "bespoke_catalog_id": true, "catalogue_picks": true, "bespoke_pick": true},
+	// catalog is the from-scratch authoring verb: title + the picker's control
+	// rows (catalog_rows; the picker builds {controls:[...]} for the server).
+	"catalog":      {"title": true, "catalog_rows": true},
 	"resolve":      {"profile": true, "catalogues": true, "format": true},
 	"map":          {"controls": true, "policy": true, "format": true},
 	"validate":     {"document": true, "full": true},
@@ -70,7 +73,7 @@ var libEndpoint = map[string]string{
 	"rollup": "/rollup", "trend": "/trend", "stale": "/stale",
 	"report": "/report", "publish": "/publish", "diff": "/diff",
 	"legacy": "/legacy", "ssp": "/ssp", "components": "/components",
-	"remediate": "/remediate", "componentDef": "/component-def",
+	"remediate": "/remediate", "componentDef": "/component-def", "catalog": "/catalog",
 }
 
 var (

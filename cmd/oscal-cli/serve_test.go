@@ -106,7 +106,7 @@ func TestServeWebUI(t *testing.T) {
 	if ct := resp.Header.Get("Content-Type"); !strings.Contains(ct, "text/html") {
 		t.Errorf("content-type = %q, want text/html", ct)
 	}
-	for _, ep := range []string{"/apply", "/diff", "/matrix", "/matrix/irap", "/map", "/ssp", "/findings", "/components", "/component-def", "/assess", "/legacy", "/validate", "/resolve", "/overdue", "/fetch", "/report", "/publish", "/profile", "/plan", "/rollup", "/stale", "/trend", "/remediate"} {
+	for _, ep := range []string{"/apply", "/diff", "/matrix", "/matrix/irap", "/map", "/ssp", "/findings", "/components", "/component-def", "/assess", "/legacy", "/validate", "/resolve", "/overdue", "/fetch", "/report", "/publish", "/profile", "/catalog", "/plan", "/rollup", "/stale", "/trend", "/remediate"} {
 		if !strings.Contains(text, ep) {
 			t.Errorf("web UI missing endpoint %s", ep)
 		}
@@ -603,6 +603,65 @@ func TestServePublishGates(t *testing.T) {
 	}
 	if !strings.Contains(string(bodyU), "dry-run first") {
 		t.Errorf("arming-gate response should say the content was not dry-run first: %s", bodyU)
+	}
+}
+
+// TestServeCatalogFromScratch: POST /catalog turns a {title, controls:[...]}
+// list into a from-scratch OSCAL catalog — the wizard's "Build a catalogue"
+// mode. Prose lands in each control's statement part, and the emitted document
+// must satisfy the same full schema conformance the CLI's catalog verb and
+// resolve require.
+func TestServeCatalogFromScratch(t *testing.T) {
+	srv := newServer(t)
+	resp, body := postJSON(t, srv, "/catalog", map[string]any{
+		"title": "Org controls",
+		"controls": []map[string]any{
+			{"id": "org-1", "title": "Restrict access", "prose": "Access is restricted to authorised personnel."},
+			{"id": "org-2", "title": "Event logging", "prose": "Security events are logged."},
+		},
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("status = %d, body: %s", resp.StatusCode, body)
+	}
+	var out struct {
+		Catalog struct {
+			UUID     string `json:"uuid"`
+			Metadata struct {
+				Title string `json:"title"`
+			} `json:"metadata"`
+			Controls []struct {
+				ID    string `json:"id"`
+				Parts []struct {
+					Name  string `json:"name"`
+					Prose string `json:"prose"`
+				} `json:"parts"`
+			} `json:"controls"`
+		} `json:"catalog"`
+	}
+	if err := json.Unmarshal(body, &out); err != nil {
+		t.Fatalf("unmarshal: %v\n%s", err, body)
+	}
+	if out.Catalog.UUID == "" {
+		t.Error("catalog has no uuid")
+	}
+	if out.Catalog.Metadata.Title != "Org controls" {
+		t.Errorf("title = %q, want Org controls", out.Catalog.Metadata.Title)
+	}
+	if len(out.Catalog.Controls) != 2 || out.Catalog.Controls[0].Parts[0].Name != "statement" || out.Catalog.Controls[0].Parts[0].Prose == "" {
+		t.Errorf("controls missing statement prose: %+v", out.Catalog.Controls)
+	}
+	if st := validate.FullValidate(body); !st.OK {
+		text, _ := validate.ProblemsText(st)
+		t.Errorf("served /catalog failed FullValidate:\n%s", text)
+	}
+
+	// a control with an empty id is a 400
+	resp2, body2 := postJSON(t, srv, "/catalog", map[string]any{
+		"title":    "t",
+		"controls": []map[string]any{{"id": "", "title": "x"}},
+	})
+	if resp2.StatusCode != 400 {
+		t.Fatalf("empty-id control: status = %d, want 400; body: %s", resp2.StatusCode, body2)
 	}
 }
 
