@@ -29,7 +29,8 @@
 //	validate --file FILE [--format text|json] [--full]                               structural conformance check (--full: against the pinned NIST schema)
 //	                                                                    (catalog, SSP, component-definition, assessment-results)
 //	resolve --profile FILE [--format text|json]                         combine several catalogues into one assessed control list
-//	profile --catalog FILE --controls id1,id2 --title T --version V [--out PATH]
+//	catalog --file FILE --title T [--out PATH]   build a catalogue from your typed/pasted controls
+	profile --catalog FILE --controls id1,id2 --title T --version V [--out PATH]
 //	                                                                     author an OSCAL profile (author half of the author/resolve symmetry)
 //	assess   --component-def FILE [--format xlsx|json|text] [--out PATH]  harvest a component-definition's hardening controls into an assessor scaffold workbook (xlsx requires --out)
 //	legacy   --input FILE [--threshold F] [--format text|json|controls] normalize adapter rows
@@ -138,6 +139,8 @@ func main() {
 		cmdPublish(os.Args[2:])
 	case "profile":
 		cmdProfile(os.Args[2:])
+	case "catalog":
+		cmdCatalog(os.Args[2:])
 	case "help", "-h", "--help":
 		usageFor(os.Args[2:])
 	default:
@@ -245,6 +248,7 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
   oscal-cli resolve  --profile FILE [--format text|json]
                        combine several catalogues into one flat assessed control list, following a
                        profile's imports (the OSCAL tailoring step)
+  oscal-cli catalog  --file FILE --title T [--out PATH]                  build a catalogue from your typed/pasted controls
   oscal-cli profile  --catalog FILE --controls id1,id2 --title T --version V [--out PATH]
                        author an OSCAL profile from a catalogue + a control pick list (the
                        author half of the author/resolve symmetry; fails if a picked control

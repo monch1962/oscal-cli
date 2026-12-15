@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -27,35 +28,60 @@ import (
 )
 
 // bespokeControl is one typed organisation-specific control — the raw input
-// of the wizard's "type controls directly" path, shared by the CLI's
-// --bespoke-controls flag, the /profile bespoke_controls field, and the
-// webui, so all three surfaces agree on the shape.
+// of the wizard's "type controls directly" path and its from-scratch sibling,
+// shared by the CLI's --bespoke-controls flag, the /profile and /catalog
+// fields, and the webui, so all surfaces agree on the shape. Prose is the
+// control's actual statement text; when present it becomes the control's
+// statement part, so an authored catalog carries real content, not a stub.
 type bespokeControl struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
+	Prose string `json:"prose,omitempty"`
 }
 
-// bespokeCatalogDoc builds a real, schema-valid OSCAL catalog document from a
-// typed bespoke-control list. The uuid is derived deterministically from the
+// catalogFromControls builds a real, schema-valid OSCAL catalog document from
+// a typed control list. The uuid is derived deterministically from the
 // workspace id (the same seed always yields the same uuid), so the same typed
 // controls round-trip byte-for-byte and the catalogue is a legal, resolvable
-// companion for the profile.
-func bespokeCatalogDoc(seed string, controls []bespokeControl) ([]byte, error) {
+// companion for a profile. This is the builder the wizard's "type controls
+// directly" path, the CLI's --bespoke-controls, the /catalog route, and the
+// from-scratch catalog verb all share, so the statement-prose behaviour can
+// never drift across surfaces. (Named catalogFromControls to distinguish it
+// from serve.go's catalogDoc, which decodes a raw document.)
+func catalogFromControls(seed, title string, controls []bespokeControl) ([]byte, error) {
 	if seed == "" {
 		seed = "bespoke"
 	}
+	if title == "" {
+		title = "Bespoke controls"
+	}
+	// oscalmeta stamps the model version and a deterministic last-modified,
+	// the fields OSCAL requires on metadata and the full validator rejects
+	// when absent. oscalmeta.Metadata and oscal.Metadata carry the same fields;
+	// map the stamped one into the catalogue's type.
+	md := oscalmeta.NewMetadata(title, "1", "")
 	field := oscal.CatalogField{
 		UUID: oscal.DeriveUUID("bespoke", seed),
 		Metadata: oscal.Metadata{
-			Title:   "Bespoke controls",
-			Version: "1",
+			Title:        md.Title,
+			Version:      md.Version,
+			LastModified: md.LastModified,
+			OscalVersion: md.OscalVersion,
+			Props:        md.Props,
 		},
 	}
 	for _, ctl := range controls {
 		if ctl.ID == "" {
 			return nil, fmt.Errorf("bespoke control needs an id")
 		}
-		field.Controls = append(field.Controls, oscal.Control{ID: ctl.ID, Title: ctl.Title})
+		c := oscal.Control{ID: ctl.ID, Title: ctl.Title}
+		// Prose becomes a real statement part (name == "statement"), the OSCAL
+		// home for a control's normative text. An empty statement would be a
+		// stub, so no prose means no parts at all.
+		if strings.TrimSpace(ctl.Prose) != "" {
+			c.Parts = []oscal.Part{{Name: "statement", Prose: ctl.Prose}}
+		}
+		field.Controls = append(field.Controls, c)
 	}
 	doc := struct {
 		Catalog oscal.CatalogField `json:"catalog"`
@@ -417,7 +443,7 @@ func cmdProfile(args []string) {
 			if err != nil {
 				fatal(err)
 			}
-			doc, err := bespokeCatalogDoc("bespoke", controls)
+			doc, err := catalogFromControls("bespoke", "", controls)
 			if err != nil {
 				fatal(err)
 			}
@@ -472,6 +498,88 @@ func (m *multiImportValue) String() string { return strings.Join(*m, ",") }
 func (m *multiImportValue) Set(s string) error {
 	*m = append(*m, s)
 	return nil
+}
+
+// cmdCatalog is the from-scratch authoring verb: a plain TSV or JSON list of
+// controls becomes a schema-valid OSCAL catalog. It is the workflow the wizard
+// serves in a browser — "I have my controls, give me the catalogue" — exposed
+// on the command line so the same action is scriptable and reproducible.
+func cmdCatalog(args []string) {
+	fs := flag.NewFlagSet("catalog", flag.ExitOnError)
+	file := fs.String("file", "", "path to controls: TSV (id<TAB>title<TAB>statement per line) or JSON array")
+	title := fs.String("title", "", "catalog metadata.title")
+	seed := fs.String("seed", "", "deterministic uuid seed (optional)")
+	out := fs.String("out", "", "output path (default stdout)")
+	if err := fs.Parse(args); err != nil {
+		fatal(err)
+	}
+	require(*file != "", fs)
+
+	var err error
+	var data []byte
+	if *file == "-" {
+		// "-" reads the controls from stdin, so the wizard's CLI echo
+		// ("oscal-cli catalog --file -") is actually runnable: paste the TSV in.
+		data, err = io.ReadAll(os.Stdin)
+		if err != nil {
+			fatal(fmt.Errorf("read controls: %w", err))
+		}
+	} else {
+		data, err = os.ReadFile(*file)
+		if err != nil {
+			fatal(fmt.Errorf("read controls: %w", err))
+		}
+	}
+	var controls []bespokeControl
+	if len(bytes.TrimSpace(data)) > 0 && bytes.TrimSpace(data)[0] == '[' {
+		if err := json.Unmarshal(data, &controls); err != nil {
+			fatal(fmt.Errorf("parse controls JSON: %w", err))
+		}
+	} else {
+		controls, err = parseControlsTSV(data)
+		if err != nil {
+			fatal(err)
+		}
+	}
+	doc, err := catalogFromControls(*seed, *title, controls)
+	if err != nil {
+		fatal(err)
+	}
+	writeProfileOut(*out, doc)
+}
+
+// parseControlsTSV reads id<TAB>title<TAB>statement lines. A shorter line is a
+// control with an id and title but no statement (fine); an empty id is a hard
+// error, because a catalog of unnamed controls is not a catalog. Blank lines
+// are skipped so a trailing newline cannot break an otherwise valid file.
+func parseControlsTSV(data []byte) ([]bespokeControl, error) {
+	var out []bespokeControl
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		line = strings.TrimRight(line, "\r")
+		cols := strings.Split(line, "	")
+		id := strings.TrimSpace(cols[0])
+		if id == "" {
+			return nil, fmt.Errorf("controls line has no id: %q", line)
+		}
+		title := ""
+		if len(cols) > 1 {
+			title = strings.TrimSpace(cols[1])
+		}
+		prose := ""
+		if len(cols) > 2 {
+			// a statement may itself contain spaces, but TSV columns are
+			// tab-delimited — so rejoin any extra columns after the title
+			prose = strings.TrimSpace(strings.Join(cols[2:], "	"))
+		}
+		out = append(out, bespokeControl{ID: id, Title: title, Prose: prose})
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("no controls found in %d bytes", len(data))
+	}
+	return out, nil
 }
 
 // parseBespokeControls turns a "ID:Title,ID:Title,…" flag value into the typed

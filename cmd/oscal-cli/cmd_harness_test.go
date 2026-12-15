@@ -1293,6 +1293,60 @@ func TestBadVersionIsAUsageError(t *testing.T) {
 	}
 }
 
+// `oscal-cli catalog` is the from-scratch authoring verb: a plain TSV of
+// id<TAB>title<TAB>statement becomes a schema-valid catalog the user can then
+// resolve/validate. It answers "I have my controls, give me the catalogue".
+func TestCmdCatalogWritesCatalogFromTSV(t *testing.T) {
+	tsv := "org-1\tRestrict access\tAccess to the system is restricted to authorised personnel.\n" +
+		"org-2\tEvent logging\tSecurity events are logged.\n"
+	dir := t.TempDir()
+	in := dir + "/controls.tsv"
+	if err := os.WriteFile(in, []byte(tsv), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := dir + "/cat.json"
+	_, _, code := run(t, []string{"catalog", "--file", in, "--title", "Org controls", "--out", out}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0", code)
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cat struct {
+		Catalog struct {
+			Metadata struct {
+				Title string `json:"title"`
+			} `json:"metadata"`
+			Controls []struct {
+				ID    string `json:"id"`
+				Title string `json:"title"`
+				Parts []struct {
+					Name  string `json:"name"`
+					Prose string `json:"prose"`
+				} `json:"parts"`
+			} `json:"controls"`
+		} `json:"catalog"`
+	}
+	if err := json.Unmarshal(data, &cat); err != nil {
+		t.Fatalf("catalog verb output not valid: %v\n%s", err, data)
+	}
+	if cat.Catalog.Metadata.Title != "Org controls" {
+		t.Errorf("title = %q, want Org controls", cat.Catalog.Metadata.Title)
+	}
+	if len(cat.Catalog.Controls) != 2 {
+		t.Fatalf("controls = %d, want 2", len(cat.Catalog.Controls))
+	}
+	if cat.Catalog.Controls[0].ID != "org-1" || cat.Catalog.Controls[0].Parts[0].Prose == "" {
+		t.Errorf("first control missing id/prose: %+v", cat.Catalog.Controls[0])
+	}
+	// the emitted catalog must itself validate under the full validator
+	_, _, vcode := run(t, []string{"validate", "--file", out, "--full"}, "")
+	if vcode != 0 {
+		t.Errorf("catalog verb output failed validate --full (exit %d)", vcode)
+	}
+}
+
 // `oscal-cli version` answers the question a pipeline asks before it trusts a
 // document: which build produced this?
 func TestVersionVerbReportsTheBuild(t *testing.T) {
