@@ -237,3 +237,15 @@ func TestWizardPlainTitles(t *testing.T) {
 		}
 	}
 }
+
+// TestWizardClassificationHint: the wizard's classification field should carry
+// the same bands hint as --help, so a user isn't guessing the taxonomy.
+func TestWizardClassificationHint(t *testing.T) {
+	html := readWebUI(t)
+	if !strings.Contains(html, "classification bands") {
+		t.Errorf("wizard missing classification bands hint")
+	}
+	if !strings.Contains(html, "TOP_SECRET") {
+		t.Errorf("wizard missing the TOP_SECRET band in the classification hint")
+	}
+}

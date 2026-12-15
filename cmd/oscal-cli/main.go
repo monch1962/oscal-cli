@@ -168,6 +168,10 @@ What do you want to do?
     turn a filled workbook into your audit trail    -> findings
     build the client report from the results        -> report
 
+Classification: --classification selects a baseline, it is not semantically
+    validated. The classification bands this tool knows:
+    OFFICIAL, OFFICIAL:Sensitive, PROTECTED, SECRET, TOP_SECRET (case-insensitive).
+
 Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
   oscal-cli apply  --catalog FILE --classification C [--essential-eight ML] [--format text|json]
   oscal-cli apply  --mirror --classification C [--essential-eight ML] [--version TAG]

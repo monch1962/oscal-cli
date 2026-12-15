@@ -227,7 +227,8 @@ const STEP_LIBRARY = {
 // command line is what the CLI would have run (the anti-hide rule).
 const PERSONAS = [
   { name:"Architect", desc:"Decide what the compliance spine is: baseline, profile, resolve, overlay.", steps:[
-    { t:"Refresh the baseline", lib:"fetch", ep:"/fetch", cmd:"oscal-cli fetch --classification PROTECTED", fields:[{k:"classification",l:"Classification",v:"PROTECTED"}] },
+    { t:"Refresh the baseline", lib:"fetch", ep:"/fetch", cmd:"oscal-cli fetch --classification PROTECTED", hint:"classification bands: OFFICIAL, OFFICIAL:Sensitive, PROTECTED, SECRET, TOP_SECRET",
+      fields:[{k:"classification",l:"Classification",v:"PROTECTED"}] },
     { t:"Author a profile", lib:"profile", ep:"/profile", cmd:"oscal-cli profile --catalog <cat> --controls … --title T --version V", gate:"full",
       fields:[{k:"catalog",l:"Source catalogue (JSON document)",v:"",big:true,kind:"doc"},{k:"catalog_id",l:"Workspace catalogue id",v:"catalog-1"},{k:"title",l:"Title",v:"Supplier baseline"},{k:"version",l:"Version",v:"2026-12"},{k:"control_ids",l:"Control ids (comma separated)",v:"ism-1637,ism-1405"}] },
     { t:"Resolve it", lib:"resolve", ep:"/resolve", cmd:"oscal-cli resolve --profile <p> --format json", gate:"full",
@@ -257,7 +258,8 @@ const PERSONAS = [
       fields:[{k:"ar",l:"Assessment results (JSON)",v:"",big:true,kind:"doc"},{k:"brand",l:"Brand pack",v:"standard"},{k:"space",l:"Space key",v:"SEC"},{k:"base",l:"Base URL",v:"https://acme.atlassian.net"},{k:"title",l:"Page title",v:""}] },
   ]},
   { name:"Baseline owner", desc:"Keep the spine honest: refresh, diff, author, cross-walk, gate.", steps:[
-    { t:"Refresh the baseline", lib:"fetch", ep:"/fetch", cmd:"oscal-cli fetch --classification PROTECTED", fields:[{k:"classification",l:"Classification",v:"PROTECTED"}] },
+    { t:"Refresh the baseline", lib:"fetch", ep:"/fetch", cmd:"oscal-cli fetch --classification PROTECTED", hint:"classification bands: OFFICIAL, OFFICIAL:Sensitive, PROTECTED, SECRET, TOP_SECRET",
+      fields:[{k:"classification",l:"Classification",v:"PROTECTED"}] },
     { t:"Diff the releases", lib:"diff", ep:"/diff", cmd:"oscal-cli diff --old <a> --new <b>", fields:[{k:"old",l:"Old catalog (JSON)",v:"",big:true,kind:"doc"},{k:"new",l:"New catalog (JSON)",v:"",big:true,kind:"doc"}] },
     { t:"Author + resolve", lib:"profile", ep:"/profile", cmd:"oscal-cli profile --catalog <c> --controls …", gate:"full",
       fields:[{k:"catalog",l:"Source catalogue (JSON)",v:"",big:true,kind:"doc"},{k:"catalog_id",l:"Workspace catalogue id",v:"catalog-1"},{k:"title",l:"Title",v:"Baseline"},{k:"version",l:"Version",v:"2026-12"},{k:"control_ids",l:"Control ids",v:"ism-1637"}] },
@@ -372,6 +374,9 @@ function instructionsHTML(s){
   const lib = STEP_LIBRARY[s.lib];
   if(!lib) return `<div class="instr"><p class="muted">No instruction card for this step yet.</p></div>`;
   let html = `<div class="instr"><p>${lib.desc}</p>`;
+  if(s && s.hint){
+    html += `<p class="muted" style="margin:.4em 0">${s.hint}</p>`;
+  }
   if(lib.inputs && lib.inputs.length){
     html += `<h4>Inputs</h4><ul>` + lib.inputs.map(i=>`<li><b>${i.artefact}</b> (${i.format}) — ${i.note||""}</li>`).join("") + `</ul>`;
   }
