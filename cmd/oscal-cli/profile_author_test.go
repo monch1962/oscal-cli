@@ -241,6 +241,76 @@ func TestProfileAuthorMultiResolvesRoundTrip(t *testing.T) {
 	}
 }
 
+// TestBespokeCatalogFromControls: a typed bespoke-control list becomes a real
+// OSCAL catalog document byte-deterministically (same controls always build
+// the same bytes, with a correct v4-format uuid), ready to be a companion
+// catalogue that resolve honours.
+func TestBespokeCatalogFromControls(t *testing.T) {
+	doc, err := bespokeCatalogDoc("bespoke", []bespokeControl{
+		{ID: "org-1", Title: "SecOps runbook"},
+		{ID: "org-2", Title: "Vendor let-slips"},
+	})
+	if err != nil {
+		t.Fatalf("bespokeCatalogDoc: %v", err)
+	}
+	var out struct {
+		Catalog struct {
+			UUID     string `json:"uuid"`
+			Metadata struct {
+				Title string `json:"title"`
+			} `json:"metadata"`
+			Controls []struct {
+				ID    string `json:"id"`
+				Title string `json:"title"`
+			} `json:"controls"`
+		} `json:"catalog"`
+	}
+	if err := json.Unmarshal(doc, &out); err != nil {
+		t.Fatalf("not valid json: %v\n%s", err, doc)
+	}
+	if out.Catalog.UUID == "" || !uuidLike(out.Catalog.UUID) {
+		t.Errorf("bespoke catalog uuid = %q, want a v4-format uuid", out.Catalog.UUID)
+	}
+	if out.Catalog.Metadata.Title == "" {
+		t.Error("bespoke catalog has no metadata.title")
+	}
+	if len(out.Catalog.Controls) != 2 {
+		t.Fatalf("bespoke catalog carries %d controls, want 2", len(out.Catalog.Controls))
+	}
+	if out.Catalog.Controls[0].ID != "org-1" || out.Catalog.Controls[1].Title != "Vendor let-slips" {
+		t.Errorf("bespoke controls out of order/fields: %+v", out.Catalog.Controls)
+	}
+	// byte-determinism: same seed+controls -> identical bytes
+	again, err := bespokeCatalogDoc("bespoke", []bespokeControl{{ID: "org-1", Title: "SecOps runbook"}, {ID: "org-2", Title: "Vendor let-slips"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(again) != string(doc) {
+		t.Error("bespokeCatalogDoc is not byte-deterministic for the same inputs")
+	}
+	// a different seed yields a different uuid
+	other, _ := bespokeCatalogDoc("other", []bespokeControl{{ID: "org-1", Title: "SecOps runbook"}})
+	if strings.Contains(string(other), out.Catalog.UUID) {
+		t.Error("a different bespoke seed should not reuse the same uuid")
+	}
+}
+
+// uuidLike is a lenient UUID shape check (8-4-4-4-12 hex).
+func uuidLike(s string) bool {
+	for i, r := range s {
+		if i == 8 || i == 13 || i == 18 || i == 23 {
+			if r != '-' {
+				return false
+			}
+			continue
+		}
+		if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f') {
+			return false
+		}
+	}
+	return len(s) == 36
+}
+
 func ids(controls []oscal.Control) []string {
 	out := make([]string, 0, len(controls))
 	for _, c := range controls {
