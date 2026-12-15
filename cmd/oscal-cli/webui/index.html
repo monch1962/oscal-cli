@@ -156,6 +156,7 @@ const STEP_LIBRARY = {
   map:     { desc:"Evaluate the Rego cross-framework overlay over the controls; format oscal emits a portable OSCAL Mapping document.",
              inputs:[{artefact:"controls", format:"JSON array"},{artefact:"policy", format:"Rego string"}],
              outputs:[{artefact:"mapping", format:"JSON / OSCAL Mapping"}],
+             needs:[{artefact:"Rego policy", from:"this repo ships one — data/au_mapping.rego; or write your own"}],
              renders:[{verb:"map", format:"csv", label:"Cross-framework csv"}] },
   validate:{ desc:"Structural conformance check; --full additionally validates against the pinned NIST schemas. Non-zero exit on failure.",
              inputs:[{artefact:"document", format:"any OSCAL JSON"}],
@@ -168,10 +169,12 @@ const STEP_LIBRARY = {
   assess:  { desc:"Harvest a component-definition's hardening controls into an assessor workbook.",
              inputs:[{artefact:"component_definition", format:"OSCAL component-definition JSON"}],
              outputs:[{artefact:"assessor workbook", format:"xlsx (download)"}],
+             needs:[{artefact:"component-definition", from:"author it (component-def) or get it from your cloud/infra team"}],
              renders:[{verb:"assess", format:"json", label:"Workbook overview"}] },
   findings:{ desc:"Turn the filled assessor workbook into an OSCAL assessment-results document; --poam also emits the plan of action and milestones.",
              inputs:[{artefact:"catalogue", format:"JSON", note:"control ids resolve against it"},{artefact:"workbook", format:"base64 xlsx"}],
              outputs:[{artefact:"assessment-results", format:"OSCAL assessment-results JSON"}],
+             needs:[{artefact:"filled IRAP workbook", from:"the assessor fills the scaffold from the assess step"}],
              renders:[{verb:"report", format:"md", label:"Readable report (uses this step's produced results)", source:"output"},{verb:"findings", format:"text", label:"Results as text"}] },
   findingsPoam:{ desc:"Hand the gaps over: emit the Plan of Action and Milestones for everything the assessment recorded as failing.",
              inputs:[{artefact:"catalogue", format:"JSON"},{artefact:"workbook", format:"base64 xlsx"}],
@@ -212,14 +215,17 @@ const STEP_LIBRARY = {
   components:{ desc:"Diff the component register against infrastructure-as-code state — a change signal, not a write.",
              inputs:[{artefact:"register", format:"JSON array"},{artefact:"state", format:"JSON array"}],
              outputs:[{artefact:"component diff", format:"text / json"}],
+             needs:[{artefact:"IaC state snapshot", from:"your infrastructure-as-code pipeline (Terraform/CloudFormation plan output)"}],
              renders:[] },
   remediate:{ desc:"Merge the client's remediation response workbook into the plan of action.",
              inputs:[{artefact:"poam", format:"JSON"},{artefact:"workbook", format:"base64 xlsx"}],
              outputs:[{artefact:"updated poam", format:"JSON"}],
+             needs:[{artefact:"client response workbook", from:"the client fills the columns this tool documents (control_id, status, evidence, note)"}],
              renders:[] },
   componentDef:{ desc:"Author an OSCAL component-definition for a provider from a manifest of controls.",
              inputs:[{artefact:"manifest", format:"JSON array of controls"},{artefact:"source", format:"provider / source name"}],
              outputs:[{artefact:"component-definition", format:"OSCAL component-definition JSON"}],
+             needs:[{artefact:"control manifest", from:"your hardening baseline (which controls the provider must satisfy)"}],
              renders:[] },
 };
 
@@ -382,6 +388,9 @@ function instructionsHTML(s){
   }
   if(lib.outputs && lib.outputs.length){
     html += `<h4>Output</h4><ul>` + lib.outputs.map(o=>`<li><b>${o.artefact}</b> (${o.format})</li>`).join("") + `</ul>`;
+  }
+  if(lib.needs && lib.needs.length){
+    html += `<h4>You'll need</h4><ul>` + lib.needs.map(n=>`<li><b>${n.artefact}</b> — ${n.from||""}</li>`).join("") + `</ul>`;
   }
   if(lib.renders && lib.renders.length){
     html += `<h4>View as document</h4><ul>` + lib.renders.map((r,i)=>`<li>${r.label} — <button class="run" onclick="renderArtefact(${currentStep}, ${i})">Render ${r.format}</button></li>`).join("") + `</ul>`;

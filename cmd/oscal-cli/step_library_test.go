@@ -249,3 +249,32 @@ func TestWizardClassificationHint(t *testing.T) {
 		t.Errorf("wizard missing the TOP_SECRET band in the classification hint")
 	}
 }
+
+// TestStepLibraryNeeds: the six-hats finding that several verbs are
+// unreachable without artifacts a non-OSCAL person cannot produce (Rego
+// policy, IRAP/filled workbook, IaC state, component-definition). Each such
+// step must declare a "needs" banner saying what you need and where it comes
+// from, so the wizard explains why a step is unreachable instead of silently
+// offering it. Libs whose outputs are impossible without an external artifact
+// must carry a needs entry with an artefact and a provenance.
+func TestStepLibraryNeeds(t *testing.T) {
+	html := readWebUI(t)
+	// The instruction card must render the banner ("You'll need").
+	if !strings.Contains(html, "You'll need") && !strings.Contains(html, "You will need") {
+		t.Errorf("instructionsHTML not rendering a prerequisite banner")
+	}
+	// These libs list renders/inputs that demand an artifact a newcomer cannot
+	// fabricate; each must declare a needs: [..] entry with artefact + where.
+	needful := []string{"assess", "findings", "remediate", "components", "map", "componentDef"}
+	for _, lib := range needful {
+		re := regexp.MustCompile(`(?s)` + lib + `:\s*\{.*?needs:\[(.*?)\].*?\}`)
+		m := re.FindStringSubmatch(html)
+		if m == nil {
+			t.Errorf("lib %q has no needs: banner (it needs artifacts a novice can't produce)", lib)
+			continue
+		}
+		if !strings.Contains(m[1], "artefact:") || !strings.Contains(m[1], "from:") {
+			t.Errorf("lib %q needs entry must carry artefact + from (provenance), got %q", lib, m[1])
+		}
+	}
+}
