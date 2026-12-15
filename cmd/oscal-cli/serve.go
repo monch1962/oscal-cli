@@ -9,6 +9,7 @@
 package main
 
 import (
+	"context"
 	"crypto/subtle"
 	"embed"
 	"encoding/base64"
@@ -21,6 +22,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -243,6 +245,7 @@ func serveMux() *http.ServeMux {
 	mux.HandleFunc("POST /rollup", handleRollup)
 	mux.HandleFunc("POST /stale", handleStale)
 	mux.HandleFunc("POST /summarise", handleSummarise)
+	mux.HandleFunc("POST /demo", handleDemo)
 	mux.HandleFunc("GET /version", handleVersion)
 	mux.HandleFunc("GET /fetch", handleFetch)
 	mux.HandleFunc("GET /{$}", handleIndex)
@@ -1245,6 +1248,37 @@ func handleSummarise(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeResult(w, format, []byte(render.ShieldAISummary(ctrls)))
+}
+
+// handleDemo runs the guided Meridian tour (demo/scripts/run-demo.sh) and
+// streams its transcript — the six-hats "one-click guided demo" as a route,
+// so a browser user can see the whole chain without a shell. The script is
+// offline by default (it skips the network fetch verb) and resolves relative
+// to the server's working directory (the repo root). It must be bounded: a
+// missing script or a long-running/hung run degrades to a clean 4xx/500 text,
+// never a wedged connection or silently truncated output.
+func handleDemo(w http.ResponseWriter, r *http.Request) {
+	script := "demo/scripts/run-demo.sh"
+	if _, err := os.Stat(script); err != nil {
+		apiError(w, http.StatusNotFound, fmt.Errorf("demo script not resolvable (run the server from the repo root): %v", err))
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "bash", script)
+	cmd.Dir = "." // repo root; the script computes its own REPO_ROOT
+	out, err := cmd.CombinedOutput()
+	if ctx.Err() == context.DeadlineExceeded {
+		apiError(w, http.StatusGatewayTimeout, errors.New("demo timed out (90s bound); the run was aborted"))
+		return
+	}
+	if err != nil {
+		// The script builds the binary on the fly; if it is not present the
+		// script prints a helpful "build first" line and exits non-zero.
+		writeResult(w, "text", append(out, []byte("\n[demo exited: "+err.Error()+"]\n")...))
+		return
+	}
+	writeResult(w, "text", out)
 }
 
 // handleVersion names the build, mirroring `oscal-cli version`.

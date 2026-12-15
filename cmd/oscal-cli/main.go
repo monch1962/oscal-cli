@@ -149,6 +149,25 @@ func main() {
 
 const usageText = `oscal-cli — OSCAL-for-Australia demo toolchain
 
+First, the one thing to know:
+  OSCAL is a NIST data format for exchanging compliance documents. This tool
+  reads, writes and validates those documents for you. You do not need to know
+  the format to read the outputs — every verb prints plain text by default.
+  Think of the pieces as:
+    catalog           = your control library
+    profile           = your chosen baseline
+    system security plan (SSP) = your security story
+    assessment-results        = your audit trail
+    plan of action & milestones (POA&M) = your remediation list
+
+What do you want to do?
+    get a fillable audit workbook for an assessor   -> assess --format xlsx
+    see which baselines your controls map to        -> map
+    produce a human page from a control list        -> summarise
+    know whether a document is well-formed          -> validate
+    turn a filled workbook into your audit trail    -> findings
+    build the client report from the results        -> report
+
 Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
   oscal-cli apply  --catalog FILE --classification C [--essential-eight ML] [--format text|json]
   oscal-cli apply  --mirror --classification C [--essential-eight ML] [--version TAG]

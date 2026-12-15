@@ -1447,3 +1447,36 @@ func TestServeReportPDFDegrades(t *testing.T) {
 		}
 	}
 }
+
+// TestServeDemoRoute: POST /demo runs the guided run-demo.sh tour and streams
+// its transcript. The route must (a) exist (not 404), (b) reject GETs with 405,
+// and (c) either return the demo transcript (200) or a clean, bounded error
+// when the demo script is not resolvable from the working directory — never a
+// hang and never a 500. The six-hats recommendation was a one-click guided
+// demo; this is its server half.
+func TestServeDemoRoute(t *testing.T) {
+	srv := newServer(t)
+	// Wrong method -> 405 (route registered under POST only).
+	resp, _ := http.Get(srv.URL + "/demo")
+	if resp.StatusCode != http.StatusMethodNotAllowed {
+		t.Fatalf("GET /demo = %d, want 405", resp.StatusCode)
+	}
+
+	resp, body := postJSON(t, srv, "/demo", map[string]any{})
+	switch {
+	case resp.StatusCode == http.StatusInternalServerError:
+		t.Fatalf("demo must never 500: status=%d body=%s", resp.StatusCode, body)
+	case resp.StatusCode == http.StatusOK:
+		text := string(body)
+		if !strings.Contains(text, "OSCAL-cli") && !strings.Contains(text, "Meridian") &&
+			!strings.Contains(strings.ToLower(text), "demo") {
+			t.Errorf("demo transcript looked wrong: %.200s", text)
+		}
+	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusBadRequest:
+		if !strings.Contains(strings.ToLower(string(body)), "demo") {
+			t.Errorf("demo-not-resolvable error should say so: %s", body)
+		}
+	default:
+		t.Fatalf("unexpected status = %d, body: %s", resp.StatusCode, body)
+	}
+}
