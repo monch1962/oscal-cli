@@ -1,5 +1,15 @@
 # oscal-cli
 
+**What is this?** OSCAL is a NIST data format for exchanging compliance
+documents. This toolchain reads, writes and validates those documents for you —
+you do not need to know the format to read the outputs (every verb prints plain
+text by default). The pieces in plain English: **catalog** = your control
+library, **profile** = your chosen baseline, **SSP** = your security story,
+**assessment-results** = your audit trail, **POA&M** = your remediation list.
+Prefer a guided walkthrough? Run `bash demo/scripts/run-demo.sh` (build first:
+`go build ./cmd/oscal-cli`) or open the wizard in a browser with
+`oscal-cli serve`.
+
 A thin, demo-grade OSCAL toolchain for the **OSCAL-for-Australia** approach. It
 closes the one-spine loop: ingest an ISM OSCAL catalog, apply a classification /
 Essential Eight baseline, diff two ISM releases, render an author-facing
