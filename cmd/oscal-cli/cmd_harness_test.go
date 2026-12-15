@@ -2306,3 +2306,37 @@ func TestOverdueNamesTheLateRisksAndExitsOne(t *testing.T) {
 		t.Errorf("exit = %d before any deadline: %s", code, out)
 	}
 }
+
+
+// TestClassificationTypoFailsLoudly: Black flagged that a typo in
+// --classification silently yields an empty list. Wired through
+// mirror.NormalizeClassification, apply must now exit non-zero with a
+// message naming the bands and the offending value.
+func TestClassificationTypoFailsLoudly(t *testing.T) {
+	_, se, code := run(t, []string{
+		"apply", "--catalog", fixture("testdata/ism-catalog.json"),
+		"--classification", "PROTECTD",
+	}, "")
+	if code == 0 {
+		t.Fatal("apply with a classification typo must exit non-zero")
+	}
+	for _, want := range []string{"PROTECTED", "OFFICIAL:Sensitive", "PROTECTD"} {
+		if !strings.Contains(se, want) {
+			t.Errorf("typo message missing %q (got %q)", want, se)
+		}
+	}
+}
+
+// TestClassificationCaseInsensitive: a real Australian band typed in any case
+// must be accepted and normalised, not rejected.
+func TestClassificationCaseInsensitive(t *testing.T) {
+	for _, band := range []string{"OFFICIAL:SENSITIVE", "official:sensitive", "Protected"} {
+		so, se, code := run(t, []string{
+			"apply", "--catalog", fixture("testdata/ism-catalog.json"),
+			"--classification", band,
+		}, "")
+		if code != 0 {
+			t.Fatalf("apply --classification %s exit = %d, want 0: %s\n%s", band, code, se, so)
+		}
+	}
+}

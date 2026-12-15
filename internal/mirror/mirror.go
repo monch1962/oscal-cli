@@ -22,6 +22,36 @@ import (
 	"time"
 )
 
+// canonicalClassifications are the Australian markings this tool's mirror
+// resolves to a baseline profile. A --classification value must be one of
+// these (case-insensitively) or the user gets a silent empty list — exactly the
+// failure the six-hats assessor flagged. OFFICIAL (no :Sensitive) has no
+// resolved profile, so it is intentionally absent.
+var canonicalClassifications = []string{
+	"OFFICIAL:Sensitive",
+	"PROTECTED",
+	"SECRET",
+	"TOP_SECRET",
+	"NON_CLASSIFIED",
+}
+
+// NormalizeClassification validates a --classification value and returns its
+// canonical spelling (case-insensitive). An unrecognised band errors with the
+// known list and the offending value so a typo teaches, not just fails; the
+// empty string is accepted (callers treat it as "unset", the Essential Eight
+// path).
+func NormalizeClassification(v string) (string, error) {
+	if v == "" {
+		return "", nil
+	}
+	for _, band := range canonicalClassifications {
+		if strings.EqualFold(v, band) {
+			return band, nil
+		}
+	}
+	return "", fmt.Errorf("unknown classification %q: expected one of %s", v, strings.Join(canonicalClassifications, ", "))
+}
+
 // BaseBranch is the git branch the ISM mirrors live on.
 const BaseBranch = "main"
 

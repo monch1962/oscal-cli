@@ -322,3 +322,48 @@ func TestWizardPersonaAlias(t *testing.T) {
 		t.Errorf("persona card render does not include the alias")
 	}
 }
+
+
+// TestWizardPersonaRouter: the persona names assume the Australian role stack;
+// a newcomer who cannot pick a persona is stuck before the wizard starts. The
+// Start tab must offer a plain-language router: a "Not sure which persona"
+// trigger, a router-box element, and a recommendPersona() function that maps a
+// few plain answers (decide the baseline / assess a system / own it) to a
+// persona name.
+func TestWizardPersonaRouter(t *testing.T) {
+	html := readWebUI(t)
+	if !strings.Contains(html, "Not sure which persona") {
+		t.Errorf("wizard missing the persona-router trigger")
+	}
+	if !strings.Contains(html, "router-box") {
+		t.Errorf("wizard missing the router box for the suggestion")
+	}
+	if !strings.Contains(html, "function recommendPersona") {
+		t.Errorf("wizard missing recommendPersona()")
+	}
+	for _, ans := range []string{"\"decide\"", "\"assess\"", "\"own\""} {
+		if !strings.Contains(html, ans) {
+			t.Errorf("router missing answer mapping %s", ans)
+		}
+	}
+}
+
+
+// TestWizardCardAbbr: the Start-tab glossary is one hop away; the step cards
+// themselves should expand a GLOSSARY acronym inline as an <abbr> on first
+// mention, so hovering the term explains it where it is actually used. Assert
+// the card-overflow references the glossary when framing a term.
+func TestWizardCardAbbr(t *testing.T) {
+	html := readWebUI(t)
+	if !strings.Contains(html, "<abbr") && !strings.Contains(html, "abbr(") {
+		t.Errorf("step cards do not expand acronyms with <abbr>")
+	}
+	// The expansion helper must be driven by the glossary (not a separate,
+	// drifting list): it must reference GLOSSARY.
+	if !strings.Contains(html, "GLOSSARY") {
+		t.Errorf("card acronym expansion is not driven by the GLOSSARY const")
+	}
+	if !strings.Contains(html, "title=") {
+		t.Errorf("card abbr lacks a title (the definition to show on hover)")
+	}
+}

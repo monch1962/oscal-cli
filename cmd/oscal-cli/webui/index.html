@@ -88,6 +88,11 @@
   <h2>Who are you today?</h2>
   <p class="muted">Each persona is a guided wizard over the same engine — pick one to be led through the steps, or open <b>All verbs</b> to run anything directly.</p>
   <div class="cards" id="personas"></div>
+  <div class="panel" style="margin-top:1em">
+    <p><b>Not sure which persona?</b> Answer one thing and we'll point you to a good starting path:</p>
+    <p class="muted">Do you <button class="run" onclick="recommendPersona('decide')">decide what to comply with</button> · <button class="run" onclick="recommendPersona('assess')">assess a system against the baseline</button> · <button class="run" onclick="recommendPersona('own')">own / keep the baseline current</button></p>
+    <p id="router-box" style="font-weight:600"></p>
+  </div>
   <div class="panel" style="margin-top:1.5em">
     <h3>New here? Watch the whole chain run.</h3>
     <p class="muted">Runs the guided Meridian Mutual demo end to end (offline) and streams its transcript here — the same tour as <code>bash demo/scripts/run-demo.sh</code>.</p>
@@ -249,6 +254,19 @@ function glossaryHTML(){
   return `<h4>Glossary of the words you'll meet</h4><ul>` +
     Object.entries(GLOSSARY).map(([t,d])=>`<li><b>${t}</b> — ${d}</li>`).join("") + `</ul>`;
 }
+// abbr wraps every GLOSSARY acronym found in text as an <abbr title="..."> so
+// a hover on a step card explains the term right where it is used. The list is
+// the glossary itself, so the two can never drift. Long keys are matched first
+// so e.g. Essential Eight is not split by a shorter key.
+function abbr(text){
+  const keys = Object.keys(GLOSSARY).sort((a,b)=>b.length-a.length);
+  let out = String(text||"");
+  for(const k of keys){
+    const re = new RegExp("\\b"+k.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"\\b","g");
+    out = out.replace(re, `<abbr title="${GLOSSARY[k]}">${k}</abbr>`);
+  }
+  return out;
+}
 
 // ---- The one engine, six presets. Each step maps to one served verb; the
 // command line is what the CLI would have run (the anti-hide rule).
@@ -366,6 +384,17 @@ function renderPersonas(){
   const box = $("glossary-box");
   if(box && !box.dataset.filled){ box.innerHTML += glossaryHTML(); box.dataset.filled = "1"; }
 }
+function recommendPersona(ans){
+  const map = {
+    "decide": {p:"Architect", why:"you're deciding what to comply with and which baseline"},
+    "assess": {p:"Assessor", why:"you're assessing a system against the baseline"},
+    "own":    {p:"Baseline owner", why:"you own or keep the baseline / framework current"},
+  };
+  const hit = map[ans];
+  const box = $("router-box");
+  if(!hit){ box.textContent = ""; return; }
+  box.innerHTML = `Start with the <b><a href="#" onclick="pick('${hit.p}');return false">${hit.p}</a></b> path — ${hit.why}.`;
+}
 function pick(name){
   persona = PERSONAS.find(p=>p.name===name);
   stepsDone.clear();
@@ -402,7 +431,7 @@ function goStep(i){
 function instructionsHTML(s){
   const lib = STEP_LIBRARY[s.lib];
   if(!lib) return `<div class="instr"><p class="muted">No instruction card for this step yet.</p></div>`;
-  let html = `<div class="instr"><p>${lib.desc}</p>`;
+  let html = `<div class="instr"><p>${abbr(lib.desc)}</p>`;
   if(s && s.hint){
     html += `<p class="muted" style="margin:.4em 0">${s.hint}</p>`;
   }
