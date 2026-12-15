@@ -30,7 +30,7 @@
 //	                                                                    (catalog, SSP, component-definition, assessment-results)
 //	resolve --profile FILE [--format text|json]                         combine several catalogues into one assessed control list
 //	catalog --file FILE --title T [--out PATH]   build a catalogue from your typed/pasted controls
-	profile --catalog FILE --controls id1,id2 --title T --version V [--out PATH]
+//	profile --catalog FILE --controls id1,id2 --title T --version V [--out PATH]
 //	                                                                     author an OSCAL profile (author half of the author/resolve symmetry)
 //	assess   --component-def FILE [--format xlsx|json|text] [--out PATH]  harvest a component-definition's hardening controls into an assessor scaffold workbook (xlsx requires --out)
 //	legacy   --input FILE [--threshold F] [--format text|json|controls] normalize adapter rows
@@ -248,7 +248,9 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
   oscal-cli resolve  --profile FILE [--format text|json]
                        combine several catalogues into one flat assessed control list, following a
                        profile's imports (the OSCAL tailoring step)
-  oscal-cli catalog  --file FILE --title T [--out PATH]                  build a catalogue from your typed/pasted controls
+  oscal-cli catalog  --file FILE [--title T] [--seed NAME] [--out PATH]
+                       build a catalogue from your typed/pasted controls
+                       (--file - reads the controls TSV from stdin)
   oscal-cli profile  --catalog FILE --controls id1,id2 --title T --version V [--out PATH]
                        author an OSCAL profile from a catalogue + a control pick list (the
                        author half of the author/resolve symmetry; fails if a picked control
@@ -265,6 +267,7 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
 Verbs:
   apply          list the ISM controls in a catalog (or the live mirror) in scope for a baseline
   assess         harvest a component-definition's hardening controls into an assessor scaffold workbook
+  catalog        build a catalogue from your typed/pasted controls (id, title, statement per control)
   component-def  author an OSCAL component-definition per provider from a service-type tree
   components     diff a governed component register against an IaC state snapshot (change signal only)
   diff           control-level change set between two ISM catalog releases
