@@ -110,70 +110,158 @@
 const $ = (id) => document.getElementById(id);
 let persona = null;
 
+// ---- The step library: one canonical instruction block per unique workflow
+// step, shared by every persona that uses it (DRY). Persona presets carry a
+// `lib` id and a form; the instruction card (description, inputs, outputs,
+// renders) comes from here. The anti-hide rule stays: every step still shows
+// its exact command.
+const STEP_LIBRARY = {
+  fetch:   { desc:"Refresh the baseline from the live mirror (or take an uploaded catalogue) — the import step that makes the rest of the workflow real.",
+             inputs:[{artefact:"classification", format:"string", note:"marking of the baseline to fetch"}],
+             outputs:[{artefact:"catalogue", format:"OSCAL catalog JSON"}],
+             renders:[{verb:"summarise", format:"text", label:"Catalogue summary page"}] },
+  profile: { desc:"Author an OSCAL profile by picking controls from a catalogue. The anti-dangling gate refuses a pick that absent the catalogue.",
+             inputs:[{artefact:"catalogue", format:"OSCAL catalog JSON", note:"source to pick from"},{artefact:"control_ids", format:"list of ids", note:"the picked controls"}],
+             outputs:[{artefact:"profile", format:"OSCAL profile JSON"}],
+             renders:[{verb:"summarise", format:"text", label:"Profile as a summary"}] },
+  resolve: { desc:"Resolve the profile against its imported catalogues into a deterministic assessed control list.",
+             inputs:[{artefact:"profile", format:"OSCAL profile JSON"},{artefact:"catalogues", format:"map of href → catalogue"}],
+             outputs:[{artefact:"resolved control list", format:"JSON"}],
+             renders:[{verb:"matrix", format:"csv", label:"Traceability matrix"}] },
+  map:     { desc:"Evaluate the Rego cross-framework overlay over the controls; format oscal emits a portable OSCAL Mapping document.",
+             inputs:[{artefact:"controls", format:"JSON array"},{artefact:"policy", format:"Rego string"}],
+             outputs:[{artefact:"mapping", format:"JSON / OSCAL Mapping"}],
+             renders:[{verb:"map", format:"csv", label:"Cross-framework csv"}] },
+  validate:{ desc:"Structural conformance check; --full additionally validates against the pinned NIST schemas. Non-zero exit on failure.",
+             inputs:[{artefact:"document", format:"any OSCAL JSON"}],
+             outputs:[{artefact:"verdict", format:"text / json"}],
+             renders:[] },
+  plan:    { desc:"Issue the assessment plan — the declared scope of the assessment before the workbook goes out.",
+             inputs:[{artefact:"controls", format:"JSON array", note:"controls in scope"},{artefact:"ssp", format:"href"}],
+             outputs:[{artefact:"assessment plan", format:"OSCAL assessment-plan JSON"}],
+             renders:[{verb:"plan", format:"text", label:"Plan as text"}] },
+  assess:  { desc:"Harvest a component-definition's hardening controls into an assessor workbook.",
+             inputs:[{artefact:"component_definition", format:"OSCAL component-definition JSON"}],
+             outputs:[{artefact:"assessor workbook", format:"xlsx (download)"}],
+             renders:[{verb:"assess", format:"json", label:"Workbook overview"}] },
+  findings:{ desc:"Turn the filled assessor workbook into an OSCAL assessment-results document; --poam also emits the plan of action and milestones.",
+             inputs:[{artefact:"catalogue", format:"JSON", note:"control ids resolve against it"},{artefact:"workbook", format:"base64 xlsx"}],
+             outputs:[{artefact:"assessment-results", format:"OSCAL assessment-results JSON"}],
+             renders:[{verb:"report", format:"md", label:"Readable report"},{verb:"findings", format:"text", label:"Results as text"}] },
+  findingsPoam:{ desc:"Hand the gaps over: emit the Plan of Action and Milestones for everything the assessment recorded as failing.",
+             inputs:[{artefact:"catalogue", format:"JSON"},{artefact:"workbook", format:"base64 xlsx"}],
+             outputs:[{artefact:"poam", format:"OSCAL POA&M JSON"}],
+             renders:[{verb:"overdue", format:"text", label:"Overdue summary"}] },
+  rollup:  { desc:"Portfolio view: several assessment-results documents side by side, one row per system.",
+             inputs:[{artefact:"ars", format:"array of {name, data}"}],
+             outputs:[{artefact:"rollup view", format:"text / csv / json"}],
+             renders:[{verb:"rollup", format:"csv", label:"Portfolio csv"}] },
+  trend:   { desc:"Compare two assessment-results documents: what closed and what reopened.",
+             inputs:[{artefact:"old", format:"assessment-results JSON"},{artefact:"new", format:"assessment-results JSON"}],
+             outputs:[{artefact:"trend view", format:"text / json"}],
+             renders:[{verb:"trend", format:"text", label:"Change as text"}] },
+  stale:   { desc:"Check whether the baseline version a plan recorded is still the current one (exits 1 when behind).",
+             inputs:[{artefact:"ssp", format:"JSON"},{artefact:"latest", format:"version string"}],
+             outputs:[{artefact:"staleness verdict", format:"text / json"}],
+             renders:[] },
+  report:  { desc:"Build the branded report from the assessment-results: model (json/text) or rendered md/docx/pdf through a brand pack.",
+             inputs:[{artefact:"ar", format:"assessment-results JSON"},{artefact:"brand", format:"pack name"}],
+             outputs:[{artefact:"report", format:"md / html / docx / pdf"}],
+             renders:[{verb:"report", format:"md", label:"Markdown"},{verb:"report", format:"docx", label:"DOCX"},{verb:"report", format:"pdf", label:"PDF"}] },
+  publish: { desc:"Publish the report as a Confluence page. Gated: dry-run arms the exact content, only that content can be confirmed; the API token comes from the server's CONFLUENCE_TOKEN, never the page.",
+             inputs:[{artefact:"ar", format:"assessment-results JSON"},{artefact:"brand", format:"pack name"},{artefact:"space", format:"Confluence space key"}],
+             outputs:[{artefact:"Confluence page", format:"external write"}],
+             renders:[] },
+  diff:    { desc:"Control-level delta between two catalogues (e.g. two ISM releases).",
+             inputs:[{artefact:"old", format:"catalog JSON"},{artefact:"new", format:"catalog JSON"}],
+             outputs:[{artefact:"delta", format:"text / json"}],
+             renders:[] },
+  legacy:  { desc:"Migrate the old store: normalise adapter rows into accepted vs review-queue by confidence; accepted rows can feed ssp.",
+             inputs:[{artefact:"rows", format:"JSON array of adapter rows"}],
+             outputs:[{artefact:"normalised rows", format:"json / controls"}],
+             renders:[] },
+  ssp:     { desc:"Compose the OSCAL System Security Plan from a control inventory and system id.",
+             inputs:[{artefact:"controls", format:"JSON array"},{artefact:"system", format:"system id"}],
+             outputs:[{artefact:"ssp", format:"OSCAL ssp JSON"}],
+             renders:[{verb:"ssp", format:"text", label:"SSP as text"}] },
+  components:{ desc:"Diff the component register against infrastructure-as-code state — a change signal, not a write.",
+             inputs:[{artefact:"register", format:"JSON array"},{artefact:"state", format:"JSON array"}],
+             outputs:[{artefact:"component diff", format:"text / json"}],
+             renders:[] },
+  remediate:{ desc:"Merge the client's remediation response workbook into the plan of action.",
+             inputs:[{artefact:"poam", format:"JSON"},{artefact:"workbook", format:"base64 xlsx"}],
+             outputs:[{artefact:"updated poam", format:"JSON"}],
+             renders:[{verb:"overdue", format:"text", label:"Overdue after remediation"}] },
+  componentDef:{ desc:"Author an OSCAL component-definition for a provider from a manifest of controls.",
+             inputs:[{artefact:"manifest", format:"JSON array of controls"},{artefact:"source", format:"provider / source name"}],
+             outputs:[{artefact:"component-definition", format:"OSCAL component-definition JSON"}],
+             renders:[] },
+};
+
 // ---- The one engine, six presets. Each step maps to one served verb; the
 // command line is what the CLI would have run (the anti-hide rule).
 const PERSONAS = [
   { name:"Architect", desc:"Decide what the compliance spine is: baseline, profile, resolve, overlay.", steps:[
-    { t:"Refresh the baseline", ep:"/fetch", cmd:"oscal-cli fetch --classification PROTECTED", fields:[{k:"classification",l:"Classification",v:"PROTECTED"}] },
-    { t:"Author a profile", ep:"/profile", cmd:"oscal-cli profile --catalog <cat> --controls … --title T --version V", gate:"full",
+    { t:"Refresh the baseline", lib:"fetch", ep:"/fetch", cmd:"oscal-cli fetch --classification PROTECTED", fields:[{k:"classification",l:"Classification",v:"PROTECTED"}] },
+    { t:"Author a profile", lib:"profile", ep:"/profile", cmd:"oscal-cli profile --catalog <cat> --controls … --title T --version V", gate:"full",
       fields:[{k:"catalog",l:"Source catalogue (JSON document)",v:"",big:true,kind:"doc"},{k:"catalog_id",l:"Workspace catalogue id",v:"catalog-1"},{k:"title",l:"Title",v:"Supplier baseline"},{k:"version",l:"Version",v:"2026-12"},{k:"control_ids",l:"Control ids (comma separated)",v:"ism-1637,ism-1405"}] },
-    { t:"Resolve it", ep:"/resolve", cmd:"oscal-cli resolve --profile <p> --format json", gate:"full",
+    { t:"Resolve it", lib:"resolve", ep:"/resolve", cmd:"oscal-cli resolve --profile <p> --format json", gate:"full",
       fields:[{k:"profile",l:"Profile (JSON document)",v:"",big:true,kind:"doc"},{k:"catalogues",l:"Catalogues map keyed by href (JSON)",v:'{"catalog-1": {}}',big:true}] },
-    { t:"Map overlays", ep:"/map", cmd:"oscal-cli map --controls <c> --policy <p> --format oscal", gate:"full",
+    { t:"Map overlays", lib:"map", ep:"/map", cmd:"oscal-cli map --controls <c> --policy <p> --format oscal", gate:"full",
       fields:[{k:"controls",l:"Controls (JSON array or document)",v:"",big:true,kind:"doc"},{k:"policy",l:"Rego policy (JSON string)",v:"",big:true},{k:"format",l:"Format",v:"oscal"}] },
-    { t:"Validate", ep:"/validate", cmd:"oscal-cli validate --file - --full", gate:false,
+    { t:"Validate", lib:"validate", ep:"/validate", cmd:"oscal-cli validate --file - --full", gate:false,
       fields:[{k:"document",l:"Document to validate (JSON)",v:"",big:true,kind:"doc"},{k:"full",l:"Full schema check",v:true,kind:"bool"}] },
   ]},
   { name:"Assessor", desc:"Record implementation, evidence and findings against the spine.", steps:[
-    { t:"Scope the assessment", ep:"/plan", cmd:"oscal-cli plan --system S --ssp <s> --controls <c>", gate:"full",
+    { t:"Scope the assessment", lib:"plan", ep:"/plan", cmd:"oscal-cli plan --system S --ssp <s> --controls <c>", gate:"full",
       fields:[{k:"controls",l:"Controls in scope (JSON array)",v:"",big:true,kind:"doc"},{k:"system",l:"System id",v:"coresys"},{k:"ssp",l:"SSP href",v:"coresys.ssp.json"},{k:"title",l:"Title",v:"Assessment plan"},{k:"version",l:"Version",v:"1"}] },
-    { t:"Harvest the controls", ep:"/assess", cmd:"oscal-cli assess --component-def <cd> --format xlsx", out:"xlsx",
+    { t:"Harvest the controls", lib:"assess", ep:"/assess", cmd:"oscal-cli assess --component-def <cd> --format xlsx", out:"xlsx",
       fields:[{k:"component_definition",l:"Component definition (JSON)",v:"",big:true,kind:"doc"},{k:"format",l:"Format",v:"xlsx"}] },
-    { t:"Record your judgement", ep:"/findings", cmd:"oscal-cli findings --catalog <c> --system S --input wb.xlsx", gate:"full",
+    { t:"Record your judgement", lib:"findings", ep:"/findings", cmd:"oscal-cli findings --catalog <c> --system S --input wb.xlsx", gate:"full",
       fields:[{k:"catalog",l:"Catalog (JSON)",v:"",big:true,kind:"doc"},{k:"system",l:"System id",v:"coresys"},{k:"workbook",l:"Workbook (base64 .xlsx)",v:"",big:true},{k:"title",l:"Title",v:"Assessment results"},{k:"version",l:"Version",v:"1"}] },
-    { t:"Hand over the gaps", ep:"/findings", cmd:"oscal-cli findings --catalog <c> --poam", gate:"full",
+    { t:"Hand over the gaps", lib:"findingsPoam", ep:"/findings", cmd:"oscal-cli findings --catalog <c> --poam", gate:"full",
       fields:[{k:"catalog",l:"Catalog (JSON)",v:"",big:true,kind:"doc"},{k:"system",l:"System id",v:"coresys"},{k:"workbook",l:"Workbook (base64 .xlsx)",v:"",big:true},{k:"poam",l:"Emit POA&M",v:true,kind:"bool"}] },
   ]},
   { name:"Authorising Officer", desc:"The final call: read the portfolio, see the change, build the report, sign.", steps:[
-    { t:"Read the portfolio", ep:"/rollup", cmd:"oscal-cli rollup --ar <ar1> --ar <ar2>", fields:[{k:"ars",l:"Assessment results (JSON array of {name,data})",v:"[]",big:true}] },
-    { t:"See the change", ep:"/trend", cmd:"oscal-cli trend --old <ar> --new <ar>", fields:[{k:"old",l:"Old assessment results",v:"",big:true,kind:"doc"},{k:"new",l:"New assessment results",v:"",big:true,kind:"doc"}] },
-    { t:"Baseline staleness", ep:"/stale", cmd:"oscal-cli stale --ssp <s> --latest V", fields:[{k:"ssp",l:"SSP (JSON)",v:"",big:true,kind:"doc"},{k:"latest",l:"Latest baseline version",v:"2026-12"}] },
-    { t:"Build the report", ep:"/report", cmd:"oscal-cli report --ar <ar> --brand standard --format docx", out:"docx",
+    { t:"Read the portfolio", lib:"rollup", ep:"/rollup", cmd:"oscal-cli rollup --ar <ar1> --ar <ar2>", fields:[{k:"ars",l:"Assessment results (JSON array of {name,data})",v:"[]",big:true}] },
+    { t:"See the change", lib:"trend", ep:"/trend", cmd:"oscal-cli trend --old <ar> --new <ar>", fields:[{k:"old",l:"Old assessment results",v:"",big:true,kind:"doc"},{k:"new",l:"New assessment results",v:"",big:true,kind:"doc"}] },
+    { t:"Baseline staleness", lib:"stale", ep:"/stale", cmd:"oscal-cli stale --ssp <s> --latest V", fields:[{k:"ssp",l:"SSP (JSON)",v:"",big:true,kind:"doc"},{k:"latest",l:"Latest baseline version",v:"2026-12"}] },
+    { t:"Build the report", lib:"report", ep:"/report", cmd:"oscal-cli report --ar <ar> --brand standard --format docx", out:"docx",
       fields:[{k:"ar",l:"Assessment results (JSON)",v:"",big:true,kind:"doc"},{k:"brand",l:"Brand pack",v:"standard"},{k:"client",l:"Client",v:""},{k:"marking",l:"Marking",v:"PROTECTED"},{k:"format",l:"Format",v:"docx"}] },
-    { t:"Sign / issue", ep:"/publish", cmd:"oscal-cli publish --ar <ar> --brand standard --space SEC --dry-run", gate:"publish",
+    { t:"Sign / issue", lib:"publish", ep:"/publish", cmd:"oscal-cli publish --ar <ar> --brand standard --space SEC --dry-run", gate:"publish",
       fields:[{k:"ar",l:"Assessment results (JSON)",v:"",big:true,kind:"doc"},{k:"brand",l:"Brand pack",v:"standard"},{k:"space",l:"Space key",v:"SEC"},{k:"base",l:"Base URL",v:"https://acme.atlassian.net"},{k:"title",l:"Page title",v:""}] },
   ]},
   { name:"Baseline owner", desc:"Keep the spine honest: refresh, diff, author, cross-walk, gate.", steps:[
-    { t:"Refresh the baseline", ep:"/fetch", cmd:"oscal-cli fetch --classification PROTECTED", fields:[{k:"classification",l:"Classification",v:"PROTECTED"}] },
-    { t:"Diff the releases", ep:"/diff", cmd:"oscal-cli diff --old <a> --new <b>", fields:[{k:"old",l:"Old catalog (JSON)",v:"",big:true,kind:"doc"},{k:"new",l:"New catalog (JSON)",v:"",big:true,kind:"doc"}] },
-    { t:"Author + resolve", ep:"/profile", cmd:"oscal-cli profile --catalog <c> --controls …", gate:"full",
+    { t:"Refresh the baseline", lib:"fetch", ep:"/fetch", cmd:"oscal-cli fetch --classification PROTECTED", fields:[{k:"classification",l:"Classification",v:"PROTECTED"}] },
+    { t:"Diff the releases", lib:"diff", ep:"/diff", cmd:"oscal-cli diff --old <a> --new <b>", fields:[{k:"old",l:"Old catalog (JSON)",v:"",big:true,kind:"doc"},{k:"new",l:"New catalog (JSON)",v:"",big:true,kind:"doc"}] },
+    { t:"Author + resolve", lib:"profile", ep:"/profile", cmd:"oscal-cli profile --catalog <c> --controls …", gate:"full",
       fields:[{k:"catalog",l:"Source catalogue (JSON)",v:"",big:true,kind:"doc"},{k:"catalog_id",l:"Workspace catalogue id",v:"catalog-1"},{k:"title",l:"Title",v:"Baseline"},{k:"version",l:"Version",v:"2026-12"},{k:"control_ids",l:"Control ids",v:"ism-1637"}] },
-    { t:"Keep the cross-walk honest", ep:"/map", cmd:"oscal-cli map --controls <c> --policy <p> --format oscal", gate:"full",
+    { t:"Keep the cross-walk honest", lib:"map", ep:"/map", cmd:"oscal-cli map --controls <c> --policy <p> --format oscal", gate:"full",
       fields:[{k:"controls",l:"Controls (JSON)",v:"",big:true,kind:"doc"},{k:"policy",l:"Rego policy",v:"",big:true},{k:"format",l:"Format",v:"oscal"}] },
-    { t:"Gate it", ep:"/validate", cmd:"oscal-cli validate --file - --full", gate:false,
+    { t:"Gate it", lib:"validate", ep:"/validate", cmd:"oscal-cli validate --file - --full", gate:false,
       fields:[{k:"document",l:"Document (JSON)",v:"",big:true,kind:"doc"},{k:"full",l:"Full schema check",v:true,kind:"bool"}] },
   ]},
   { name:"DevOps engineer", desc:"Operate the toolchain: migrate, compose, diff, remediate, ship.", steps:[
-    { t:"Migrate the legacy store", ep:"/legacy", cmd:"oscal-cli legacy --input <rows>", fields:[{k:"rows",l:"Adapter rows (JSON array)",v:"[]",big:true},{k:"format",l:"Format",v:"json"}] },
-    { t:"Compose the SSP", ep:"/ssp", cmd:"oscal-cli ssp --controls <c> --system S", gate:"full",
+    { t:"Migrate the legacy store", lib:"legacy", ep:"/legacy", cmd:"oscal-cli legacy --input <rows>", fields:[{k:"rows",l:"Adapter rows (JSON array)",v:"[]",big:true},{k:"format",l:"Format",v:"json"}] },
+    { t:"Compose the SSP", lib:"ssp", ep:"/ssp", cmd:"oscal-cli ssp --controls <c> --system S", gate:"full",
       fields:[{k:"controls",l:"Controls (JSON)",v:"",big:true,kind:"doc"},{k:"system",l:"System id",v:"coresys"},{k:"title",l:"Title",v:"System Security Plan"},{k:"version",l:"Version",v:"1"}] },
-    { t:"Diff the component register", ep:"/components", cmd:"oscal-cli components --register <r> --state <s>",
+    { t:"Diff the component register", lib:"components", ep:"/components", cmd:"oscal-cli components --register <r> --state <s>",
       fields:[{k:"register",l:"Register components (JSON array)",v:"[]",big:true},{k:"state",l:"IaC state (JSON array)",v:"[]",big:true}] },
-    { t:"Remediate", ep:"/remediate", cmd:"oscal-cli remediate --poam <p> --input wb.xlsx", gate:"full",
+    { t:"Remediate", lib:"remediate", ep:"/remediate", cmd:"oscal-cli remediate --poam <p> --input wb.xlsx", gate:"full",
       fields:[{k:"poam",l:"POA&M (JSON)",v:"",big:true,kind:"doc"},{k:"workbook",l:"Response workbook (base64)",v:"",big:true}] },
-    { t:"Validate + publish", ep:"/publish", cmd:"oscal-cli publish --ar <ar> --brand standard --space SEC", gate:"publish",
+    { t:"Validate + publish", lib:"publish", ep:"/publish", cmd:"oscal-cli publish --ar <ar> --brand standard --space SEC", gate:"publish",
       fields:[{k:"ar",l:"Assessment results (JSON)",v:"",big:true,kind:"doc"},{k:"brand",l:"Brand pack",v:"standard"},{k:"space",l:"Space key",v:"SEC"},{k:"base",l:"Base URL",v:"https://acme.atlassian.net"}] },
   ]},
   { name:"Instance assessor", desc:"Assess one deployment: component-definition to record.", steps:[
-    { t:"Author the component-definition", ep:"/component-def", cmd:"oscal-cli component-def --manifest <m>", gate:"full",
+    { t:"Author the component-definition", lib:"componentDef", ep:"/component-def", cmd:"oscal-cli component-def --manifest <m>", gate:"full",
       fields:[{k:"manifest",l:"Manifest controls (JSON array)",v:"[]",big:true},{k:"source",l:"Source",v:"kubernetes-hardening"}] },
-    { t:"Harvest the controls", ep:"/assess", cmd:"oscal-cli assess --component-def <cd> --format xlsx", out:"xlsx",
+    { t:"Harvest the controls", lib:"assess", ep:"/assess", cmd:"oscal-cli assess --component-def <cd> --format xlsx", out:"xlsx",
       fields:[{k:"component_definition",l:"Component definition (JSON)",v:"",big:true,kind:"doc"},{k:"format",l:"Format",v:"xlsx"}] },
-    { t:"Scope", ep:"/plan", cmd:"oscal-cli plan --system S --controls <c>", gate:"full",
+    { t:"Scope", lib:"plan", ep:"/plan", cmd:"oscal-cli plan --system S --controls <c>", gate:"full",
       fields:[{k:"controls",l:"Controls (JSON)",v:"",big:true,kind:"doc"},{k:"system",l:"System id",v:"cluster"},{k:"ssp",l:"SSP href",v:"cluster.ssp.json"}] },
-    { t:"Record", ep:"/findings", cmd:"oscal-cli findings --catalog <c> --system S --input wb.xlsx", gate:"full",
+    { t:"Record", lib:"findings", ep:"/findings", cmd:"oscal-cli findings --catalog <c> --system S --input wb.xlsx", gate:"full",
       fields:[{k:"catalog",l:"Catalog (JSON)",v:"",big:true,kind:"doc"},{k:"system",l:"System id",v:"cluster"},{k:"workbook",l:"Workbook (base64)",v:"",big:true}] },
-    { t:"Roll up", ep:"/rollup", cmd:"oscal-cli rollup --ar <ar>", fields:[{k:"ars",l:"Assessment results (JSON)",v:"[]",big:true}] },
+    { t:"Roll up", lib:"rollup", ep:"/rollup", cmd:"oscal-cli rollup --ar <ar>", fields:[{k:"ars",l:"Assessment results (JSON)",v:"[]",big:true}] },
   ]},
 ];
 
@@ -238,12 +326,33 @@ function goStep(i){
   const body = s.fields.map(f=>fieldHTML(f)).join("");
   $("wiz-body").innerHTML = `
     <div class="panel">
+      ${instructionsHTML(s)}
       <h2>${i+1}. ${s.t}</h2>
       <div class="cmd">${s.cmd}</div>
       ${body}
       <button class="run" onclick="runStep(${i})">Run</button>
       <pre class="out" id="wiz-out" style="display:none"></pre>
     </div>`;
+}
+
+// instructionsHTML renders the step-library instruction card: what the step
+// does, its inputs, its outputs, and the human documents it can render
+// (W1-W4). Falls back to a bare "see the command above" card when a step has
+// no library entry, so a missing entry is visible, never silently blank.
+function instructionsHTML(s){
+  const lib = STEP_LIBRARY[s.lib];
+  if(!lib) return `<div class="instr"><p class="muted">No instruction card for this step yet.</p></div>`;
+  let html = `<div class="instr"><p>${lib.desc}</p>`;
+  if(lib.inputs && lib.inputs.length){
+    html += `<h4>Inputs</h4><ul>` + lib.inputs.map(i=>`<li><b>${i.artefact}</b> (${i.format}) — ${i.note||""}</li>`).join("") + `</ul>`;
+  }
+  if(lib.outputs && lib.outputs.length){
+    html += `<h4>Output</h4><ul>` + lib.outputs.map(o=>`<li><b>${o.artefact}</b> (${o.format})</li>`).join("") + `</ul>`;
+  }
+  if(lib.renders && lib.renders.length){
+    html += `<h4>View as document</h4><ul>` + lib.renders.map(r=>`<li>${r.label} — <code>${r.verb} (${r.format})</code></li>`).join("") + `</ul>`;
+  }
+  return html + `</div>`;
 }
 function fieldHTML(f){
   if(f.kind==="bool") return `<label><input type="checkbox" id="f-${f.k}" ${f.v?"checked":""}> ${f.l}</label>`;
