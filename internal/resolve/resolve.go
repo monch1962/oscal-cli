@@ -110,21 +110,61 @@ type MergeCustom struct {
 	Groups []*MergeGroup `json:"groups,omitempty"`
 }
 
-// MergeGroup is one custom group: a title and the control ids to place in it
-// (via an included selection, i.e. include-controls with-ids references).
+// MergeGroup is one custom group: an id, a title, and the control ids to
+// place in it. The id travels through to the emitted catalog group, so a
+// profile can reproduce the registry's named groups byte-for-byte.
+//
+// The selection uses the NIST profile-schema shape —
+// group.insert-controls[].include-controls[].with-ids — so a custom-group
+// profile validates against the pinned NIST schema. The bare `with-ids` field
+// is retained as a legacy fallback (oscal-cli's earlier extension, still used
+// by its unit tests) when insert-controls is absent.
 type MergeGroup struct {
-	Title   string   `json:"title"`
-	WithIds []string `json:"with-ids,omitempty"`
+	ID             string           `json:"id,omitempty"`
+	Title          string           `json:"title"`
+	WithIds        []string         `json:"with-ids,omitempty"`
+	InsertControls []InsertControls `json:"insert-controls,omitempty"`
+}
+
+// InsertControls names the controls this context inserts into a custom group
+// (the NIST select-control-by-id form). Only the with-ids branch is consumed;
+// include-all orders are accepted but not re-ordered here.
+type InsertControls struct {
+	IncludeControls []struct {
+		WithIds []string `json:"with-ids,omitempty"`
+	} `json:"include-controls,omitempty"`
+}
+
+// SelectedIDs returns the control ids this group places, drawn from the
+// NIST insert-controls selection when present, else the legacy with-ids list.
+func (g *MergeGroup) SelectedIDs() []string {
+	var ids []string
+	for _, ic := range g.InsertControls {
+		for _, sel := range ic.IncludeControls {
+			ids = append(ids, sel.WithIds...)
+		}
+	}
+	if len(ids) > 0 {
+		return ids
+	}
+	return g.WithIds
 }
 
 // groupProp is the synthetic prop the engine tags each resolved control with
 // so downstream tooling can render grouping.
 const groupProp = "x-group"
 
-// Metadata is the minimal title/version block used when rendering.
+// Metadata is the profile identity block carried into the resolved catalog so
+// an authored profile can stamp its own title, date, and registry props on the
+// emitted document (rather than the generic default). LastModified and Props
+// are optional; when absent the emitter falls back to its generic defaults.
 type Metadata struct {
-	Title   string `json:"title"`
-	Version string `json:"version"`
+	Title        string       `json:"title"`
+	Version      string       `json:"version"`
+	LastModified string       `json:"last-modified,omitempty"`
+	OscalVersion string       `json:"oscal-version,omitempty"`
+	Published    string       `json:"published,omitempty"`
+	Props        []oscal.Prop `json:"props,omitempty"`
 }
 
 // Import references one source catalogue (or another profile) and the
@@ -449,7 +489,7 @@ func mergeCustom(custom *MergeCustom, imported [][]oscal.Control) []oscal.Contro
 	// build id -> group title from the declared groups
 	groupByID := map[string]string{}
 	for _, g := range custom.Groups {
-		for _, id := range g.WithIds {
+		for _, id := range g.SelectedIDs() {
 			groupByID[id] = g.Title
 		}
 	}

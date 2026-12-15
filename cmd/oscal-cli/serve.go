@@ -1608,7 +1608,7 @@ func handleResolve(w http.ResponseWriter, r *http.Request) {
 		writeResult(w, format, []byte(b.String()))
 		return
 	}
-	out, err := resolvedCatalogJSON(string(req.Profile), controls)
+	out, err := resolvedCatalogJSON(string(req.Profile), profile.Profile.Metadata, profile.Profile.Merge, controls)
 	if err != nil {
 		apiError(w, http.StatusInternalServerError, err)
 		return
