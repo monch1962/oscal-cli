@@ -65,6 +65,25 @@
 <main>
 
 <section id="tab-launch">
+  <div class="primer" style="margin-bottom:1em;padding:.75em 1em;background:var(--bg-2,#f4f4f5);border:1px solid #d4d4d8;border-radius:6px">
+    <h2 style="margin-top:0">OSCAL in 30 seconds</h2>
+    <p><b>OSCAL is a NIST data format for exchanging compliance documents.</b>
+       This tool reads, writes and validates those documents for you — you
+       don't need to know the format to read the outputs. The pieces in plain
+       English:</p>
+    <ul style="margin:.25em 0">
+      <li><b>catalog</b> = your control library</li>
+      <li><b>profile</b> = your chosen baseline</li>
+      <li><b>SSP</b> = your security story</li>
+      <li><b>assessment-results</b> = your audit trail</li>
+      <li><b>POA&amp;M</b> = your remediation list</li>
+    </ul>
+    <p class="muted" style="margin-bottom:0">Each persona below is a guided
+       wizard over that same engine. Run <code>bash
+       demo/scripts/run-demo.sh</code> (after <code>go build
+       ./cmd/oscal-cli</code>) for a fully-guided Meridian walkthrough, or
+       open <b>All verbs</b> to run anything directly.</p>
+  </div>
   <h2>Who are you today?</h2>
   <p class="muted">Each persona is a guided wizard over the same engine — pick one to be led through the steps, or open <b>All verbs</b> to run anything directly.</p>
   <div class="cards" id="personas"></div>

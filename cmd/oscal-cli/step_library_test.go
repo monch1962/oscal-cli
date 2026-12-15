@@ -193,3 +193,28 @@ func TestRenderMapRoutesResolve(t *testing.T) {
 		}
 	}
 }
+
+// TestWizardLandingPrimer: the Start tab must carry the same one-breath
+// OSCAL primer as --help — a newcomer opening the wizard should meet "OSCAL
+// is a NIST data format..." and the vocab map before being asked who they are.
+func TestWizardLandingPrimer(t *testing.T) {
+	html := readWebUI(t)
+	for _, phrase := range []string{
+		"OSCAL is a NIST data format",
+		"control library",
+		"audit trail",
+		"remediation list",
+	} {
+		if !strings.Contains(html, phrase) {
+			t.Errorf("wizard landing missing primer phrase %q", phrase)
+		}
+	}
+	// The primer must be inside the Start (launch) tab section, before the personas.
+	launch := regexp.MustCompile(`(?s)<section id="tab-launch">(.*?)</section>`).FindString(html)
+	if !strings.Contains(launch, "OSCAL is a NIST data format") {
+		t.Errorf("primer not in the Start tab section")
+	}
+	if !strings.Contains(launch, "Who are you today?") {
+		t.Errorf("Start tab still needs the persona question")
+	}
+}
