@@ -87,6 +87,12 @@
   <h2>Who are you today?</h2>
   <p class="muted">Each persona is a guided wizard over the same engine — pick one to be led through the steps, or open <b>All verbs</b> to run anything directly.</p>
   <div class="cards" id="personas"></div>
+  <div class="panel" style="margin-top:1.5em">
+    <h3>New here? Watch the whole chain run.</h3>
+    <p class="muted">Runs the guided Meridian Mutual demo end to end (offline) and streams its transcript here — the same tour as <code>bash demo/scripts/run-demo.sh</code>.</p>
+    <button class="run" onclick="runDemo()">Run the guided demo</button>
+    <pre class="out" id="demo-out" style="display:none"></pre>
+  </div>
 </section>
 
 <section id="tab-wizard" style="display:none">
@@ -539,6 +545,23 @@ async function postJSON(path, body){
   const text = await r.text();
   return {status:r.status, body:text};
 }
+// runDemo: the one-click guided tour. Streams demo/scripts/run-demo.sh's
+// transcript (via POST /demo, which is offline by default) into the Start tab
+// panel — the "watch the whole chain" onboarding path for a non-OSCAL user.
+async function runDemo(){
+  const out = $("demo-out");
+  out.style.display = "block";
+  out.textContent = "Running the guided demo — this takes a minute (it builds and runs every verb against the Meridian fixtures)…";
+  try{
+    const res = await postJSON("/demo", {});
+    if(res.status===200){
+      out.textContent = res.body;
+    } else {
+      out.textContent = "HTTP "+res.status+"\n"+res.body;
+    }
+  }catch(e){ out.textContent = "error: "+e.message; }
+}
+
 async function postBinary(path, body){
   const r = await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
   const buf = await r.arrayBuffer();
