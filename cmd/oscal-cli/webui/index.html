@@ -88,6 +88,11 @@
   <h2>Who are you today?</h2>
   <p class="muted">Each persona is a guided wizard over the same engine — pick one to be led through the steps, or open <b>All verbs</b> to run anything directly.</p>
   <div class="cards" id="personas"></div>
+  <div class="panel" style="margin-top:1em">
+    <p><b>Not sure which persona?</b> Answer one thing and we'll point you to a good starting path:</p>
+    <p class="muted">Do you <button class="run" onclick="recommendPersona('decide')">decide what to comply with</button> · <button class="run" onclick="recommendPersona('assess')">assess a system against the baseline</button> · <button class="run" onclick="recommendPersona('own')">own / keep the baseline current</button></p>
+    <p id="router-box" style="font-weight:600"></p>
+  </div>
   <div class="panel" style="margin-top:1.5em">
     <h3>New here? Watch the whole chain run.</h3>
     <p class="muted">Runs the guided Meridian Mutual demo end to end (offline) and streams its transcript here — the same tour as <code>bash demo/scripts/run-demo.sh</code>.</p>
@@ -365,6 +370,17 @@ function renderPersonas(){
   $("personas").innerHTML = PERSONAS.map(p=>`<div class="card" onclick="pick('${p.name}')"><h3>${p.name}<span class="muted" style="font-size:.8em;display:block">${p.alias||""}</span></h3><p>${p.desc}</p></div>`).join("");
   const box = $("glossary-box");
   if(box && !box.dataset.filled){ box.innerHTML += glossaryHTML(); box.dataset.filled = "1"; }
+}
+function recommendPersona(ans){
+  const map = {
+    "decide": {p:"Architect", why:"you're deciding what to comply with and which baseline"},
+    "assess": {p:"Assessor", why:"you're assessing a system against the baseline"},
+    "own":    {p:"Baseline owner", why:"you own or keep the baseline / framework current"},
+  };
+  const hit = map[ans];
+  const box = $("router-box");
+  if(!hit){ box.textContent = ""; return; }
+  box.innerHTML = `Start with the <b><a href="#" onclick="pick('${hit.p}');return false">${hit.p}</a></b> path — ${hit.why}.`;
 }
 function pick(name){
   persona = PERSONAS.find(p=>p.name===name);
