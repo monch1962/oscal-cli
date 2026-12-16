@@ -20,9 +20,10 @@ matter and a sample of what comes out. This is the long form of the
 ./bin/oscal-cli apply --mirror --classification PROTECTED
 ./bin/oscal-cli apply --mirror --essential-eight ML1
 
-# LIVE: derive the energy-sector AESCSF catalogue from AEMO's workbook.
-# Digest-pinned (data/aescsf/source.lock), cached by digest; not committed.
-./bin/oscal-cli fetch --aescsf
+# LIVE: derive the energy-sector AESCSF catalogues from AEMO's workbooks.
+# Digest-pinned (data/aescsf/source.lock / core.lock), cached by digest; not committed.
+./bin/oscal-cli fetch --aescsf        # v2 Lite (148 practices)
+./bin/oscal-cli fetch --aescsf-core   # full V2 Framework Core (354 practices, MIL + SP per practice)
 
 # ── Track the quarterly change ───────────────────────────────────────────
 # Quarterly ISM delta (track releases without re-keying PDFs)
@@ -102,12 +103,12 @@ curl -sL https://raw.githubusercontent.com/monch1962/oscal-control-layer-registr
 # self-assessment). --catalog is the V2 Framework Core catalogue; --target is
 # the profile your criticality selects (the tool never derives it). Unasserted
 # practices are recorded not-attained.
-./bin/oscal-cli self-assess --catalog build/aescsf-core/current/aescsf-v2-core.catalog.oscal.json \
+./bin/oscal-cli self-assess --catalog build/aescsf-core/current/aescsf-v2-core-catalog.oscal.json \
   --target sp-2 --system distribution-wa --statuses my-scores.json --rollup
 # ...or issue the scope as an assessment-plan, or write the assessment-results doc
-./bin/oscal-cli self-assess --catalog build/aescsf-core/current/aescsf-v2-core.catalog.oscal.json \
+./bin/oscal-cli self-assess --catalog build/aescsf-core/current/aescsf-v2-core-catalog.oscal.json \
   --target sp-2 --system distribution-wa --plan plan.json --ssp ./distribution-wa.ssp.oscal.json
-./bin/oscal-cli self-assess --catalog build/aescsf-core/current/aescsf-v2-core.catalog.oscal.json \
+./bin/oscal-cli self-assess --catalog build/aescsf-core/current/aescsf-v2-core-catalog.oscal.json \
   --target sp-2 --system distribution-wa --out ar.json --format json
 
 # ── Keep it current ──────────────────────────────────────────────────────

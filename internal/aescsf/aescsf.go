@@ -20,6 +20,7 @@ import (
 	"github.com/xuri/excelize/v2"
 
 	"github.com/monch1962/oscal-cli/internal/oscal"
+	"github.com/monch1962/oscal-cli/internal/oscalmeta"
 )
 
 const (
@@ -89,20 +90,25 @@ type catalogBody struct {
 }
 
 type metadata struct {
-	Title   string       `json:"title"`
-	Version string       `json:"version"`
-	Props   []oscal.Prop `json:"props,omitempty"`
+	Title        string       `json:"title"`
+	LastModified string       `json:"last-modified"`
+	Version      string       `json:"version"`
+	OscalVersion string       `json:"oscal-version"`
+	Props        []oscal.Prop `json:"props,omitempty"`
 }
 
 type group struct {
-	UUID     string       `json:"uuid"`
+	ID       string       `json:"id,omitempty"`
 	Title    string       `json:"title"`
 	Props    []oscal.Prop `json:"props,omitempty"`
 	Controls []control    `json:"controls"`
 }
 
+// control is an OSCAL catalog control. Note: the catalog model keys a control
+// by its `id` (e.g. ism-1637, aescsf-access-1a); only the top-level catalog
+// carries a uuid. Emitting a uuid here makes the document fail the pinned NIST
+// catalog schema (additionalProperties: false), so there is no uuid field.
 type control struct {
-	UUID  string       `json:"uuid"`
 	ID    string       `json:"id"`
 	Title string       `json:"title"`
 	Props []oscal.Prop `json:"props"`
@@ -237,7 +243,6 @@ func newCatalog(doms []domainItems, digest string) (*Catalog, error) {
 				title += "…"
 			}
 			ctrls = append(ctrls, control{
-				UUID:  uuid.NewSHA1(uuidNamespace, []byte(id)).String(),
 				ID:    id,
 				Title: title,
 				Props: []oscal.Prop{
@@ -252,7 +257,7 @@ func newCatalog(doms []domainItems, digest string) (*Catalog, error) {
 			})
 		}
 		groups = append(groups, group{
-			UUID:     uuid.NewSHA1(uuidNamespace, []byte("group-"+d.Domain.Slug)).String(),
+			ID:       d.Domain.Slug,
 			Title:    d.Title,
 			Props:    []oscal.Prop{{Name: "aescsf:domain", Value: d.Domain.Name}},
 			Controls: ctrls,
@@ -275,9 +280,11 @@ func newCatalog(doms []domainItems, digest string) (*Catalog, error) {
 	return &Catalog{doc: catalogDoc{Catalog: catalogBody{
 		UUID: uuid.NewSHA1(uuidNamespace, []byte("catalog")).String(),
 		Metadata: metadata{
-			Title:   "AESCSF v2 Lite — Australian Energy Sector Cyber Security Framework (AEMO)",
-			Version: CatalogVersion,
-			Props:   metaProps,
+			Title:        "AESCSF v2 Lite — Australian Energy Sector Cyber Security Framework (AEMO)",
+			LastModified: oscalmeta.SentinelLastModified,
+			Version:      CatalogVersion,
+			OscalVersion: oscalmeta.OscalVersion,
+			Props:        metaProps,
 		},
 		Groups: groups,
 	}}}, nil

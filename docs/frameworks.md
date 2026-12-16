@@ -42,7 +42,7 @@ belongs to the assessor and the authorising officer, on evidence.
 | `au-ai-guidance` | NAIC Guidance for AI Adoption / DTA AI policy | DISR / DTA | B | `au:ai-practice` present | Oct 2025 / Sep 2024 |
 | `teqsa` | TEQSA HESF cyber requirements | TEQSA | B | `au:sector: education` | HESF |
 | `soci-sons` | SOCI Systems of National Significance (ECSO) | CISC | B | `au:sons` present | 2024 |
-| `aescsf` | AESCSF (energy sector) | AEMO | A+B | `au:sector: energy`, or `au:aescsf` present | v2 Lite 2023, derived by `fetch --aescsf` |
+| `aescsf` | AESCSF (energy sector) | AEMO | A+B | `au:sector: energy`, or `au:aescsf` present | v2 Lite 2023 (`fetch --aescsf`) and V2 Framework Core 2023 (`fetch --aescsf-core`) |
 
 ## Prop vocabulary
 
@@ -68,26 +68,35 @@ belongs to the assessor and the authorising officer, on evidence.
 
 ## AESCSF catalog
 
-The AESCSF catalogue is **derived at fetch time, not committed**. AEMO's source
-is an XLSX self-assessment workbook; `fetch --aescsf` downloads it (conditionally,
-by ETag), verifies the digest against `data/aescsf/source.lock`, extracts the
-practices, and caches the OSCAL catalog by digest under `build/aescsf/`:
+The AESCSF catalogues are **derived at fetch time, not committed**. AEMO's sources
+are XLSX self-assessment workbooks; `fetch --aescsf` (v2 Lite) and
+`fetch --aescsf-core` (full V2 Framework Core, 354 practices) download them
+(conditionally, by ETag), verify the digest against `data/aescsf/source.lock` /
+`core.lock`, extract the practices, and cache the OSCAL catalog by digest under
+`build/aescsf/` / `build/aescsf-core/`:
 
 ```bash
 ./bin/oscal-cli fetch --aescsf
-./bin/oscal-cli validate --file build/aescsf/current/aescsf-v2-lite-catalog.oscal.json
-./bin/oscal-cli matrix --irap --catalog build/aescsf/current/aescsf-v2-lite-catalog.oscal.json --format csv
+./bin/oscal-cli fetch --aescsf-core
+./bin/oscal-cli validate --file build/aescsf-core/current/aescsf-v2-core-catalog.oscal.json --full
+./bin/oscal-cli self-assess --catalog build/aescsf-core/current/aescsf-v2-core-catalog.oscal.json \
+  --target sp-2 --system meridian --rollup
 ```
 
-The committed artefacts are the extractor (`internal/aescsf/`), the digest lock
-(`data/aescsf/source.lock`), and a 5-practice fixture (`testdata/aescsf-fixture.json`)
-so tests and offline walkthroughs need no network. The full catalogue is not
-redistributed: AESCSF is AEMO's and is outside this repository's MIT licence.
+The committed artefacts are the extractors (`internal/aescsf/`), the digest locks
+(`data/aescsf/source.lock` / `core.lock`), and 5-practice fixtures
+(`testdata/aescsf-fixture.json`, `testdata/aescsf-core-fixture.json`) so tests and
+offline walkthroughs need no network. The full catalogues are not redistributed:
+AESCSF is AEMO's and is outside this repository's MIT licence.
 
-Security Profile selection (SP-1/2/3) is decided by the E-CAT/G-CAT/L-CAT
-criticality assessment and is **not applied** in the catalog; every control
-carries `aescsf:security-profile: not-applied`. See `data/aescsf/README.md` for
-provenance, change control and the licence boundary.
+**Security Profile selection** (SP-1/2/3) is decided by the E-CAT/G-CAT/L-CAT
+criticality assessment and is **your** input to `self-assess --target`, never
+derived by the tool. The full-Core catalogue carries each practice's published
+`aescsf:sp-membership` (sp-1/2/3, cumulative — the workbook's own Security
+Profile column) and `aescsf:mil` as framework data, while `aescsf:security-profile`
+stays `not-applied`. Membership is "which tiers AEMO places this practice in",
+not "what tier your organisation is". See `data/aescsf/README.md` for provenance,
+change control and the licence boundary.
 
 ## Not covered, and why
 

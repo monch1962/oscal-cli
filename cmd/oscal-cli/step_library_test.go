@@ -42,7 +42,7 @@ var allowedFlags = map[string]map[string]bool{
 	// profile accepts the single-catalogue fields AND the multi-source pick-set
 	// (catalogues[] of {catalog,catalog_id,control_ids} + optional bespoke) the
 	// serve handler + wizard "multi-source profile" step speak.
-	"profile":      {"catalog": true, "catalog_id": true, "title": true, "version": true, "control_ids": true, "catalogues": true, "bespoke_catalog": true, "bespoke_catalog_id": true, "catalogue_picks": true, "bespoke_pick": true},
+	"profile": {"catalog": true, "catalog_id": true, "title": true, "version": true, "control_ids": true, "catalogues": true, "bespoke_catalog": true, "bespoke_catalog_id": true, "catalogue_picks": true, "bespoke_pick": true},
 	// catalog is the from-scratch authoring verb: title + the picker's control
 	// rows (catalog_rows; the picker builds {controls:[...]} for the server).
 	"catalog":      {"title": true, "catalog_rows": true},

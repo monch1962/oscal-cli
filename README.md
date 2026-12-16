@@ -109,7 +109,7 @@ as fresh. The long form, with every flag and a sample of each output, is
 | `matrix` | Traceability matrix across frameworks; `--irap` emits the assessor workbook |
 | `summarise` | A framework catalogue (e.g. SHIELD-AI) as a human-readable summary: controls grouped by pillar, with statements, objectives, maturity rubrics and ISM anchors |
 | `map` | Evaluate a Rego cross-framework overlay; `--format oscal` emits it as a native OSCAL Mapping document |
-| `fetch` | Download a resolved baseline from the ASD mirror, or derive the AESCSF catalogue from AEMO's workbook (`--aescsf`) |
+| `fetch` | Download a resolved baseline from the ASD mirror, or derive the AESCSF catalogue from AEMO's workbook (`--aescsf` Lite, `--aescsf-core` full V2 Framework Core) |
 | `ssp` | An OSCAL System Security Plan from a control inventory, with inheritance |
 | `plan` | An assessment plan for the controls in scope, importing that SSP |
 | `assess` | The IRAP workbook (`xlsx`) an assessor fills |
