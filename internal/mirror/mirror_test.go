@@ -221,8 +221,8 @@ func TestNormalizeClassification(t *testing.T) {
 		{"official:sensitive", "OFFICIAL:Sensitive", false},
 		{"TOP_SECRET", "TOP_SECRET", false},
 		{"NON_CLASSIFIED", "NON_CLASSIFIED", false},
-		{"POTECTED", "", true},   // typo
-		{"", "", false},          // empty = unset, accepted
+		{"POTECTED", "", true}, // typo
+		{"", "", false},        // empty = unset, accepted
 	}
 	for _, c := range cases {
 		got, err := NormalizeClassification(c.in)

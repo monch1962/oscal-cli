@@ -9,6 +9,63 @@ import (
 	"testing"
 )
 
+// TestTreeEmissionsAreSelfDescribing pins the three emit framings: the JSON
+// array and JSONL forms must be readable back by DecodeDocuments (the tool has
+// to consume its own output), and the array must stay one parseable document.
+func TestTreeEmissionsAreSelfDescribing(t *testing.T) {
+	doc, err := Build(Manifest{
+		{Name: "aws-kms", Type: "service", Controls: []string{"ism-1405"}, Source: testSource},
+	})
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	td := TreeDoc{Provider: "aws-ig", Document: doc}
+
+	arr, err := TreeDocsJSON([]TreeDoc{td, td})
+	if err != nil {
+		t.Fatalf("TreeDocsJSON: %v", err)
+	}
+	// One JSON document, not concatenated objects.
+	var parsed []map[string]any
+	if err := json.Unmarshal(arr, &parsed); err != nil {
+		t.Fatalf("TreeDocsJSON must decode as one array: %v", err)
+	}
+	if len(parsed) != 2 {
+		t.Fatalf("array entries = %d, want 2", len(parsed))
+	}
+	if p := parsed[0]["provider"]; p != "aws-ig" {
+		t.Errorf("provider = %v, want aws-ig", p)
+	}
+
+	line, err := TreeDocJSONL(td)
+	if err != nil {
+		t.Fatalf("TreeDocJSONL: %v", err)
+	}
+	if !json.Valid(line) {
+		t.Fatal("TreeDocJSONL output is not valid JSON")
+	}
+	// A JSONL line is a single object with a component-definition root.
+	var rec map[string]json.RawMessage
+	if err := json.Unmarshal(line, &rec); err != nil {
+		t.Fatalf("TreeDocJSONL line: %v", err)
+	}
+	if _, ok := rec["component-definition"]; !ok {
+		t.Error("TreeDocJSONL record missing component-definition root")
+	}
+
+	docBytes, err := DocumentJSON(doc)
+	if err != nil {
+		t.Fatalf("DocumentJSON: %v", err)
+	}
+	round, err := DecodeDocuments(docBytes)
+	if err != nil {
+		t.Fatalf("DocumentJSON must decode back: %v", err)
+	}
+	if len(round) != 1 {
+		t.Fatalf("round-tripped docs = %d, want 1", len(round))
+	}
+}
+
 func TestBuildProducesComponentsAndCapabilities(t *testing.T) {
 	m := Manifest{
 		{Name: "aws-kms", Type: "service", Capability: "key-management",

@@ -6,6 +6,33 @@ import (
 	"testing"
 )
 
+func TestCellColIndex(t *testing.T) {
+	// Bijective base-26: A=0 ... Z=25, AA=26, AB=27. The reference's row digits
+	// and any suffix after the columns are ignored; a reference with no column
+	// letters (some writers omit r on shared/inline cells) reports not-found so
+	// the caller falls back to the slice index.
+	cases := []struct {
+		ref   string
+		col   int
+		found bool
+	}{
+		{"A1", 0, true},
+		{"B2", 1, true},
+		{"Z1", 25, true},
+		{"AA3", 26, true},
+		{"AB4", 27, true},
+		{"AAA1", 702, true},
+		{"", 0, false},
+		{"1", 0, false}, // row-only reference, no column letters
+	}
+	for _, tc := range cases {
+		col, found := cellColIndex(tc.ref)
+		if col != tc.col || found != tc.found {
+			t.Errorf("cellColIndex(%q) = (%d, %v), want (%d, %v)", tc.ref, col, found, tc.col, tc.found)
+		}
+	}
+}
+
 func TestCellString(t *testing.T) {
 	cases := []struct {
 		name   string

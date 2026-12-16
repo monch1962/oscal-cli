@@ -215,8 +215,10 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
   oscal-cli fetch   --classification C [--essential-eight ML] [--version TAG]
                       [--out DIR] [--base URL]
   oscal-cli fetch   --aescsf [--out DIR] [--update] [--from XLSX]
-  oscal-cli fetch   --aescsf-core [--out DIR] [--update] [--from XLSX]   # full V2 Framework Core (354 practices, MIL + SP per practice)
-                      derive the AESCSF catalog from AEMO's published workbook
+  oscal-cli fetch   --aescsf-core [--out DIR] [--update] [--from XLSX]
+                      derive the two AESCSF catalogues from AEMO's published workbooks:
+                      --aescsf (v2 Lite toolkit, 148 practices) or --aescsf-core
+                      (full V2 Framework Core, 354 practices, MIL + SP per practice)
   oscal-cli rollup   --ar FILE [--ar FILE ...] [--format text|csv|json]
                       one row per system: scope, satisfied, not-satisfied, undetermined
   oscal-cli report   --ar FILE [--poam FILE] [--client NAME] [--marking M]

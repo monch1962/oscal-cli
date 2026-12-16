@@ -123,7 +123,6 @@ func parseSelfFindings(data []byte) ([]SelfFinding, error) {
 	if doc.AR.Results == nil {
 		return nil, fmt.Errorf("self-assess rollup: not an assessment-results document")
 	}
-	nsAESCSF := ""
 	out := []SelfFinding{}
 	for _, r := range doc.AR.Results {
 		for _, f := range r.Findings {
@@ -148,24 +147,9 @@ func parseSelfFindings(data []byte) ([]SelfFinding, error) {
 			out = append(out, sf)
 		}
 	}
-	_ = nsAESCSF
 	if len(out) == 0 {
 		return nil, fmt.Errorf("self-assess rollup: no self-assessment findings found")
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ControlID < out[j].ControlID })
 	return out, nil
-}
-
-// rollupResult arranges Rollup for a text table (deterministic order).
-func rollupRows(r Rollup) []string {
-	keys := make([]string, 0, len(r.DomainMil))
-	for d := range r.DomainMil {
-		keys = append(keys, d)
-	}
-	sort.Strings(keys)
-	out := make([]string, 0, len(keys)+2)
-	for _, d := range keys {
-		out = append(out, d+" "+r.DomainMil[d])
-	}
-	return out
 }
