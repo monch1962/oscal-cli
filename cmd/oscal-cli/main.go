@@ -32,6 +32,8 @@
 //	catalog --file FILE --title T [--out PATH]   build a catalogue from your typed/pasted controls
 //	profile --catalog FILE --controls id1,id2 --title T --version V [--out PATH]
 //	                                                                     author an OSCAL profile (author half of the author/resolve symmetry)
+//	self-assess --catalog FILE --target sp-1|sp-2|sp-3 --system NAME [--statuses FILE] [--plan PATH --ssp HREF | --rollup | --out PATH]
+//	                                                                     score your own controls against an AESCSF Security Profile
 //	assess   --component-def FILE [--format xlsx|json|text] [--out PATH]  harvest a component-definition's hardening controls into an assessor scaffold workbook (xlsx requires --out)
 //	legacy   --input FILE [--threshold F] [--format text|json|controls] normalize adapter rows
 //	legacy   --connector xlsx|pdf --input FILE [--threshold F]          extract rows from a workbook/PDF, then normalize
@@ -111,6 +113,8 @@ func main() {
 		cmdMap(os.Args[2:])
 	case "validate":
 		cmdValidate(os.Args[2:])
+	case "self-assess":
+		cmdSelfAssess(os.Args[2:])
 	case "assess":
 		cmdAssess(os.Args[2:])
 	case "legacy":
@@ -255,6 +259,12 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
                        author an OSCAL profile from a catalogue + a control pick list (the
                        author half of the author/resolve symmetry; fails if a picked control
                        is not in the catalogue)
+  oscal-cli self-assess --catalog FILE --target sp-1|sp-2|sp-3 --system NAME
+                       [--statuses FILE] [--title T] [--version V] [--format json|text]
+                       [--plan PATH --ssp HREF | --rollup | --out PATH]
+                       score your own controls against an AESCSF Security Profile;
+                       --plan issues the scope, --out writes an assessment-results
+                       document, --rollup prints the weak-link MIL + SP attainment
   oscal-cli assess   --component-def FILE [--format xlsx|json|text] [--out PATH]
                        harvest a component-definition's hardening controls into an assessor scaffold workbook (xlsx requires --out)
   oscal-cli legacy   --input FILE [--threshold F] [--format text|json|controls]
@@ -295,6 +305,8 @@ Verbs:
   resolve        combine several catalogues into one flat assessed control list, following a
                  profile's imports (the OSCAL tailoring step)
   rollup         summarise several assessment-results documents, one row per system
+  self-assess    score your own controls against an AESCSF Security Profile (sp-1/2/3) and
+                 emit assessment-results or an assessment-plan; --rollup prints the weak-link MIL
   serve          expose every verb over HTTP (loopback by default; a token is required beyond loopback)
   ssp            emit an OSCAL System Security Plan from a control inventory
   stale          compare a plan's recorded baseline with the version now current
@@ -1092,6 +1104,271 @@ func cmdFindings(args []string) {
 		return
 	}
 	fmt.Print(res.Text)
+}
+
+// selfTarget is the Security Profile a self-assessment is scored against. The
+// cumulative semantics mirror AEMO: SP-2 = SP-1 + SP-2 practices, SP-3 = all.
+func selfTargetMembership(target string) map[string]bool {
+	all := map[string]bool{"sp-1": true, "sp-2": true, "sp-3": true}
+	switch target {
+	case "sp-1":
+		return map[string]bool{"sp-1": true}
+	case "sp-2":
+		return map[string]bool{"sp-1": true, "sp-2": true}
+	default: // sp-3
+		return all
+	}
+}
+
+// selfStatuses parses the --statuses value: a JSON object mapping practice id
+// to one of the self-assessment statuses. An empty value means no assertions
+// (everything stays not-attained). A status outside the vocabulary is an error,
+// so the tool never records a score it cannot defend. The result is nil when
+// absent, so callers can test for presence independently of a loaded file.
+func selfStatuses(raw string) (map[string]string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return map[string]string{}, nil
+	}
+	data, err := resolveInput(raw)
+	if err != nil {
+		return nil, err
+	}
+	var m map[string]string
+	if err := json.Unmarshal(data, &m); err != nil {
+		return nil, fmt.Errorf("statuses: want a JSON object of practice id -> status (attained|partial|not-attained): %w", err)
+	}
+	for id, status := range m {
+		switch status {
+		case "attained", "partial", "not-attained":
+		default:
+			return nil, fmt.Errorf("statuses: practice %q has invalid status %q (want attained|partial|not-attained)", id, status)
+		}
+	}
+	return m, nil
+}
+
+// cmdSelfAssess runs a Security Profile-scoped AESCSF self-assessment: it
+// selects the practices in a target profile from an AESCSF V2 Framework Core
+// catalogue, and either issues the scope as an assessment-plan (the assessor
+// onboarding artefact) or emits an OSCAL assessment-results document carrying
+// the self-scored vocabulary. It never derives the Security Profile itself —
+// --target is the input, determined by the distributor's criticality.
+func cmdSelfAssess(args []string) {
+	fs := flag.NewFlagSet("self-assess", flag.ExitOnError)
+	catalog := fs.String("catalog", "", "path to an AESCSF V2 Framework Core OSCAL catalog (required)")
+	target := fs.String("target", "", "Security Profile to assess against: sp-1 | sp-2 | sp-3 (required)")
+	system := fs.String("system", "", "system being assessed (required; the stable identity key)")
+	ssp := fs.String("ssp", "", "path or URI of the system security plan (required for --plan)")
+	title := fs.String("title", "", "assessment-results / assessment-plan title (default: per document)")
+	version := fs.String("version", "", "document version (default 1)")
+	format := fs.String("format", "json", "output format: json | text")
+	planPath := fs.String("plan", "", "emit an assessment-plan scoped to the target profile instead of assessment-results; requires --ssp")
+	out := fs.String("out", "", "write the assessment-results document to this path (default stdout)")
+	statuses := fs.String("statuses", "", "JSON map of practice id -> status (attained|partial|not-attained); unmentioned practices are recorded not-attained")
+	rollupOut := fs.Bool("rollup", false, "read the emitted assessment-results and print the weak-link rollup (per-domain and overall MIL + SP attained)")
+	fs.Parse(args)
+
+	*format = formatAllowed("self-assess", *format, "json", "text")
+	require(*catalog != "" && *system != "", fs)
+	switch *target {
+	case "sp-1", "sp-2", "sp-3":
+	default:
+		fmt.Fprintf(os.Stderr, "--target must be sp-1, sp-2 or sp-3 (got %q); your criticality sets the target, the tool does not.\n", *target)
+		os.Exit(2)
+	}
+	if *planPath != "" && *ssp == "" {
+		require(false, fs) // a plan needs the SSP it assesses
+	}
+
+	cat, err := readCatalog(*catalog)
+	if err != nil {
+		fatal(err)
+	}
+	membership := selfTargetMembership(*target)
+	ids := make([]string, 0)
+	byID := map[string]oscal.Control{}
+	for _, g := range cat.Catalog.Groups {
+		for _, c := range g.Controls {
+			if !membership[c.Prop("aescsf:sp-membership")] {
+				continue
+			}
+			ids = append(ids, c.ID)
+			byID[c.ID] = c
+		}
+	}
+	for _, c := range cat.Catalog.Controls {
+		if !membership[c.Prop("aescsf:sp-membership")] {
+			continue
+		}
+		if _, seen := byID[c.ID]; seen {
+			continue
+		}
+		ids = append(ids, c.ID)
+		byID[c.ID] = c
+	}
+	sort.Strings(ids)
+
+	if *planPath != "" {
+		stamp := resolveStamp("", *format == "json")
+		data, err := ap.Build(ap.Options{
+			SystemID:     *system,
+			SSPHref:      *ssp,
+			ControlIDs:   ids,
+			Title:        *title,
+			Version:      *version,
+			LastModified: stamp,
+		})
+		if err != nil {
+			fatal(err)
+		}
+		writeProfileOut(*planPath, data)
+		fmt.Printf("assessment plan for %s: %d practice(s) in scope for %s, importing %s\n", *system, len(ids), *target, *ssp)
+		return
+	}
+
+	// Self-scored statuses: a JSON map of practice id -> status, asserted by the
+	// distributor. A status outside the vocabulary, or for a practice not in the
+	// target scope, is a hard error — the tool never records a score the user did
+	// not assert, and never lets a status for an out-of-scope practice slip in.
+	statusOf, err := selfStatuses(*statuses)
+	if err != nil {
+		fatal(err)
+	}
+	for id := range statusOf {
+		if _, inScope := byID[id]; !inScope {
+			fatal(fmt.Errorf("statuses: practice %q is not in the %s target scope", id, *target))
+		}
+	}
+
+	// Self-assessment findings: every practice in scope is a determination. The
+	// self-scored vocabulary is asserted as props by the AR layer; the recorded
+	// status defaults to not-attained unless asserted. The catalogue's own props
+	// (mil, priority-practice) are carried onto the finding so the evidence chain
+	// stays attached to the framework's published tags.
+	findings := make([]ar.Finding, 0, len(ids))
+	controlUUIDs := map[string]string{}
+	for _, id := range ids {
+		c := byID[id]
+		controlUUIDs[id] = oscal.DeriveUUID("control", c.ID)
+		// The practice's own statement is the evidence a self-assessment claim
+		// points at: the framework text the organisation scored itself against.
+		// It also satisfies OSCAL's back-matter requirement (≥1 resource) as a
+		// truthful reference, not an invented artefact hash.
+		evidence := ""
+		for _, part := range c.Parts {
+			if part.Name == "statement" {
+				evidence = strings.TrimSpace(part.Prose)
+				break
+			}
+		}
+		status := "not-attained" // no assertion means no claim
+		if s, ok := statusOf[id]; ok {
+			status = s
+		}
+		findings = append(findings, ar.Finding{
+			ControlID:        id,
+			SelfStatus:       status,
+			SelfMil:          c.Prop("aescsf:mil"),
+			SelfDomain:       c.Prop("aescsf:domain"),
+			PriorityPractice: c.Prop("aescsf:priority-practice") == "true",
+			Evidence:         evidence,
+		})
+	}
+
+	stamp := resolveStamp("", *format == "json")
+	data, err := ar.Assemble(ar.Options{
+		SystemUUID:   *system,
+		Title:        *title,
+		Version:      *version,
+		LastModified: stamp,
+		ImportAP:     "urn:oscal-cli:assessment-plan:" + *target,
+		ControlUUIDs: controlUUIDs,
+		ControlIDs:   ids,
+		Findings:     findings,
+	})
+	if err != nil {
+		fatal(err)
+	}
+	if v := validate.FullValidate(data); !v.OK {
+		for _, p := range v.Problems {
+			fmt.Fprintf(os.Stderr, "%s\n", p)
+		}
+		fatal(fmt.Errorf("self-assess: emitted assessment-results is not conformant OSCAL"))
+	}
+	if *out != "" {
+		writeProfileOut(*out, data) // the AR document
+	}
+	// --rollup reads the emitted document back and prints the weak-link verdict.
+	if *rollupOut {
+		r, err := aescsf.ReadRollup(data)
+		if err != nil {
+			fatal(err)
+		}
+		if *format == "json" {
+			b, err := json.MarshalIndent(r, "", "  ")
+			if err != nil {
+				fatal(err)
+			}
+			fmt.Println(string(b))
+			return
+		}
+		fmt.Printf("self-assessment for %s against %s: %d practice(s) in scope\n", *system, *target, len(ids))
+		for _, row := range rollupText(r) {
+			fmt.Println(row)
+		}
+		return
+	}
+	// Default: stream the JSON document when no file was requested, or print the
+	// human summary together with a written file.
+	if *out == "" {
+		if *format == "json" {
+			fmt.Println(string(data))
+		} else {
+			fmt.Println(string(printedSummary(*system, *target, len(ids))))
+		}
+	}
+	if *out != "" && *format != "json" {
+		fmt.Println(string(printedSummary(*system, *target, len(ids))))
+	}
+}
+
+// printedSummary is the human verdict for the default (non-rollup) self-assess
+// run: it reports the scope and notes that unasserted practices are recorded
+// not-attained.
+func printedSummary(system, target string, n int) []byte {
+	return []byte(fmt.Sprintf(
+		"self-assessment for %s against %s: %d practice(s) in scope\n  self-assess --rollup to see the weak-link MIL rollup and SP attainment",
+		system, target, n))
+}
+
+// rollupText renders a self-assessment rollup as deterministic lines: per-domain
+// lowest attained-gap MIL and the overall MIL, then the SP verdict.
+func rollupText(r aescsf.Rollup) []string {
+	out := []string{}
+	if len(r.DomainMil) == 0 {
+		out = append(out, "  all practices attained; overall MIL "+r.OverallMil)
+	} else {
+		for _, d := range sortedKeys(r.DomainMil) {
+			out = append(out, "  "+d+": lowest gap at "+r.DomainMil[d])
+		}
+		out = append(out, "  overall MIL "+r.OverallMil+" (weakest domain)")
+	}
+	if r.SPAttained {
+		out = append(out, "  Security Profile attained: yes")
+	} else {
+		out = append(out, "  Security Profile attained: no (every practice in scope must be attained)")
+	}
+	return out
+}
+
+func sortedKeys(m map[string]string) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 // loadWorkbook reads the filled workbook and returns its bytes (for the input

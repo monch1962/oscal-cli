@@ -1,0 +1,223 @@
+{
+  "catalog": {
+    "uuid": "73a2c144-2b1e-4f9a-8c05-d6e7a8b9c0d1",
+    "metadata": {
+      "title": "AESCSF v2 Framework Core \u2014 fixture (6 practices, not the full set)",
+      "version": "0.0.1-fixture",
+      "props": [
+        {
+          "name": "aescsf:source-url",
+          "value": "https://www.aemo.com.au/initiatives/major-programs/cyber-security/aescsf-framework-and-resources"
+        },
+        {
+          "name": "aescsf:fixture",
+          "value": "true"
+        },
+        {
+          "name": "aescsf:note",
+          "value": "Hand-written subset modelling the full V2 Framework Core catalogue shape (domain > practice, each practice carrying mil and sp-membership). The full catalogue is derived at fetch time from AEMO's published V2 Core workbook and is deliberately not committed."
+        }
+      ]
+    },
+    "groups": [
+      {
+        "uuid": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "title": "Risk Management",
+        "props": [
+          {
+            "name": "aescsf:domain",
+            "value": "RISK"
+          }
+        ],
+        "controls": [
+          {
+            "uuid": "2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d",
+            "id": "aescsf-risk-0f3a1b2c",
+            "title": "Cyber security risks are identified and recorded in a risk register",
+            "props": [
+              {
+                "name": "aescsf:mil",
+                "value": "mil-1"
+              },
+              {
+                "name": "aescsf:domain",
+                "value": "RISK"
+              },
+              {
+                "name": "aescsf:sp-membership",
+                "value": "sp-1"
+              },
+              {
+                "name": "aescsf:priority-practice",
+                "value": "true"
+              }
+            ],
+            "parts": [
+              {
+                "name": "statement",
+                "prose": "Cyber security risks are identified and recorded in a risk register."
+              }
+            ]
+          },
+          {
+            "uuid": "3a4b5c6d-7e8f-4a9b-8c0d-1e2f3a4b5c6d",
+            "id": "aescsf-risk-4f6b2c7d",
+            "title": "A documented methodology guides how cyber security risk is managed",
+            "props": [
+              {
+                "name": "aescsf:mil",
+                "value": "mil-2"
+              },
+              {
+                "name": "aescsf:domain",
+                "value": "RISK"
+              },
+              {
+                "name": "aescsf:sp-membership",
+                "value": "sp-1"
+              },
+              {
+                "name": "aescsf:priority-practice",
+                "value": "false"
+              }
+            ],
+            "parts": [
+              {
+                "name": "statement",
+                "prose": "A documented methodology or approach guides how cyber security risk is managed."
+              }
+            ]
+          },
+          {
+            "uuid": "4a5b6c7d-8e9f-4aab-9c0d-1e2f3a4b5c6d",
+            "id": "aescsf-risk-7d8e3f9a",
+            "title": "Risk management decisions are reviewed periodically against policy",
+            "props": [
+              {
+                "name": "aescsf:mil",
+                "value": "mil-3"
+              },
+              {
+                "name": "aescsf:domain",
+                "value": "RISK"
+              },
+              {
+                "name": "aescsf:sp-membership",
+                "value": "sp-2"
+              },
+              {
+                "name": "aescsf:priority-practice",
+                "value": "false"
+              }
+            ],
+            "parts": [
+              {
+                "name": "statement",
+                "prose": "Risk management activities are periodically reviewed to ensure they conform to policy."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "uuid": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d",
+        "title": "Identity and Access Management",
+        "props": [
+          {
+            "name": "aescsf:domain",
+            "value": "ACCESS"
+          }
+        ],
+        "controls": [
+          {
+            "uuid": "6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9d",
+            "id": "aescsf-access-1a2b3c4d",
+            "title": "Identities are set up to control access to assets",
+            "props": [
+              {
+                "name": "aescsf:mil",
+                "value": "mil-1"
+              },
+              {
+                "name": "aescsf:domain",
+                "value": "ACCESS"
+              },
+              {
+                "name": "aescsf:sp-membership",
+                "value": "sp-1"
+              },
+              {
+                "name": "aescsf:priority-practice",
+                "value": "true"
+              }
+            ],
+            "parts": [
+              {
+                "name": "statement",
+                "prose": "Identities (like a username) are set up to control access to assets."
+              }
+            ]
+          },
+          {
+            "uuid": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+            "id": "aescsf-access-8e9f0a1b",
+            "title": "Identities are deprovisioned when no longer required",
+            "props": [
+              {
+                "name": "aescsf:mil",
+                "value": "mil-2"
+              },
+              {
+                "name": "aescsf:domain",
+                "value": "ACCESS"
+              },
+              {
+                "name": "aescsf:sp-membership",
+                "value": "sp-2"
+              },
+              {
+                "name": "aescsf:priority-practice",
+                "value": "false"
+              }
+            ],
+            "parts": [
+              {
+                "name": "statement",
+                "prose": "Identities are deprovisioned when they are no longer required."
+              }
+            ]
+          },
+          {
+            "uuid": "8a9b0c1d-2e3f-4a4b-8c5d-6e7f8a9b0c1d",
+            "id": "aescsf-access-5f6e7d8c",
+            "title": "Privileged access is reviewed and governed by policy",
+            "props": [
+              {
+                "name": "aescsf:mil",
+                "value": "mil-3"
+              },
+              {
+                "name": "aescsf:domain",
+                "value": "ACCESS"
+              },
+              {
+                "name": "aescsf:sp-membership",
+                "value": "sp-3"
+              },
+              {
+                "name": "aescsf:priority-practice",
+                "value": "false"
+              }
+            ],
+            "parts": [
+              {
+                "name": "statement",
+                "prose": "Privileged access is reviewed periodically and governed by policy."
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
