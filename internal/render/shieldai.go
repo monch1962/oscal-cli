@@ -34,9 +34,9 @@ func ShieldAISummary(controls []oscal.Control) string {
 				switch part.Name {
 				case "statement", "objective", "assessment":
 					label := map[string]string{
-						"statement":   "Statement",
-						"objective":   "Objective",
-						"assessment":  "Assessment",
+						"statement":  "Statement",
+						"objective":  "Objective",
+						"assessment": "Assessment",
 					}[part.Name]
 					fmt.Fprintf(&b, "\n**%s:** %s\n", label, part.Prose)
 				case "maturity-L1", "maturity-L2", "maturity-L3", "maturity-L4":

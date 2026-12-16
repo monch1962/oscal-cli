@@ -74,17 +74,46 @@ type Result struct {
 	Updated   bool // the lock was rewritten
 }
 
-// Run fetches (or reads) the AESCSF workbook, verifies it against the lock,
-// derives the OSCAL catalog and caches it by digest.
+// runConfig names the per-catalogue knobs that differ between the Lite and
+// full-Core fetch paths. Both workbooks are validated, digest-pinned, extracted
+// and cached through the identical lifecycle in runCatalog.
+type runConfig struct {
+	sourceURL    string
+	lockPath     string
+	cacheDir     string
+	catalogFile  string
+	extractorVer string
+	label        string // e.g. "AESCSF" / "AESCSF V2 Core", for messages
+	extract      func(data []byte, digest string) (*Catalog, error)
+}
+
+// Run fetches (or reads) the AESCSF v2 Lite workbook, verifies it against the
+// lock, derives the OSCAL catalog and caches it by digest.
 func Run(o Options) (Result, error) {
+	return runCatalog(o, runConfig{
+		sourceURL:    SourceURL,
+		lockPath:     filepath.Join("data", "aescsf", "source.lock"),
+		cacheDir:     filepath.Join("build", "aescsf"),
+		catalogFile:  "aescsf-v2-lite-catalog.oscal.json",
+		extractorVer: ExtractorVersion,
+		label:        "AESCSF",
+		extract:      Extract,
+	})
+}
+
+// runCatalog implements the shared fetch lifecycle: default the knob defaults,
+// GET (or read) the workbook, verify digest + extractor version against the
+// lock, extract, cache by digest under a stable current/ path, and rewrite the
+// lock only when the source, counts or recipe changed.
+func runCatalog(o Options, cfg runConfig) (Result, error) {
 	if o.URL == "" {
-		o.URL = SourceURL
+		o.URL = cfg.sourceURL
 	}
 	if o.CacheDir == "" {
-		o.CacheDir = filepath.Join("build", "aescsf")
+		o.CacheDir = cfg.cacheDir
 	}
 	if o.LockPath == "" {
-		o.LockPath = filepath.Join("data", "aescsf", "source.lock")
+		o.LockPath = cfg.lockPath
 	}
 	if o.Client == nil {
 		o.Client = &http.Client{Timeout: 90 * time.Second}
@@ -99,7 +128,7 @@ func Run(o Options) (Result, error) {
 	}
 	lockExists := lockErr == nil
 
-	currentPath := filepath.Join(o.CacheDir, "current", "aescsf-v2-lite-catalog.oscal.json")
+	currentPath := filepath.Join(o.CacheDir, "current", cfg.catalogFile)
 
 	var data []byte
 	var etag, lastMod string
@@ -121,10 +150,10 @@ func Run(o Options) (Result, error) {
 		if status == http.StatusNotModified {
 			// Upstream says nothing changed. Use the digest-keyed cache if it is
 			// present; otherwise fall back to an unconditional GET.
-			if b, err := os.ReadFile(catalogPath(o.CacheDir, lock.SHA256)); err == nil {
+			if b, err := os.ReadFile(catalogPath(o.CacheDir, lock.SHA256, cfg.catalogFile)); err == nil {
 				_ = writeFile(currentPath, b)
 				return Result{
-					Path: currentPath, CachePath: catalogPath(o.CacheDir, lock.SHA256),
+					Path: currentPath, CachePath: catalogPath(o.CacheDir, lock.SHA256, cfg.catalogFile),
 					Digest: lock.SHA256, Domains: lock.DomainCount,
 					Practices: lock.PracticeCount, Cached: true,
 				}, nil
@@ -135,7 +164,7 @@ func Run(o Options) (Result, error) {
 			}
 		}
 		if status != http.StatusOK {
-			return Result{}, fmt.Errorf("fetch AESCSF: HTTP %d from %s", status, o.URL)
+			return Result{}, fmt.Errorf("fetch %s: HTTP %d from %s", cfg.label, status, o.URL)
 		}
 		data = body
 		etag = hdr.Get("ETag")
@@ -145,14 +174,14 @@ func Run(o Options) (Result, error) {
 	digest := sha256Hex(data)
 	if lockExists && lock.SHA256 != "" && digest != lock.SHA256 && !o.Update {
 		return Result{}, fmt.Errorf(
-			"AESCSF source changed: locked sha256 %s, upstream sha256 %s. Review the change, then re-run with --update to accept it",
-			short(lock.SHA256), short(digest))
+			"%s source changed: locked sha256 %s, upstream sha256 %s. Review the change, then re-run with --update to accept it",
+			cfg.label, short(lock.SHA256), short(digest))
 	}
 
-	cachePath := catalogPath(o.CacheDir, digest)
+	cachePath := catalogPath(o.CacheDir, digest, cfg.catalogFile)
 
 	// Fast path: same source, same extractor, catalogue already cached.
-	if lockExists && lock.SHA256 == digest && lock.ExtractorVersion == ExtractorVersion {
+	if lockExists && lock.SHA256 == digest && lock.ExtractorVersion == cfg.extractorVer {
 		if b, err := os.ReadFile(cachePath); err == nil {
 			_ = writeFile(currentPath, b)
 			return Result{
@@ -162,7 +191,7 @@ func Run(o Options) (Result, error) {
 		}
 	}
 
-	cat, err := Extract(data, digest)
+	cat, err := cfg.extract(data, digest)
 	if err != nil {
 		return Result{}, err
 	}
@@ -192,12 +221,12 @@ func Run(o Options) (Result, error) {
 	// A repeat fetch of an unchanged source leaves the committed file alone.
 	needsLock := !lockExists || o.Update || lock.SHA256 != digest ||
 		lock.DomainCount != res.Domains || lock.PracticeCount != res.Practices ||
-		lock.ExtractorVersion != ExtractorVersion
+		lock.ExtractorVersion != cfg.extractorVer
 	if needsLock && o.FromPath == "" {
 		newLock := Lock{
 			URL: o.URL, ETag: etag, LastModified: lastMod, SHA256: digest,
 			DomainCount: res.Domains, PracticeCount: res.Practices,
-			ExtractorVersion: ExtractorVersion,
+			ExtractorVersion: cfg.extractorVer,
 			FetchedAt:        o.Now().UTC().Format(time.RFC3339),
 		}
 		if err := newLock.Save(o.LockPath); err != nil {
@@ -231,8 +260,8 @@ func httpGet(c *http.Client, url, ifNoneMatch string) ([]byte, int, http.Header,
 	return body, resp.StatusCode, resp.Header, nil
 }
 
-func catalogPath(cacheDir, digest string) string {
-	return filepath.Join(cacheDir, short(digest), "aescsf-v2-lite-catalog.oscal.json")
+func catalogPath(cacheDir, digest, file string) string {
+	return filepath.Join(cacheDir, short(digest), file)
 }
 
 func writeFile(path string, b []byte) error {

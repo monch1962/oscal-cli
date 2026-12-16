@@ -47,15 +47,15 @@ func TestShieldAISummaryRendersPillarsAndProse(t *testing.T) {
 	md := render.ShieldAISummary(controls)
 
 	for _, want := range []string{
-		"## MS — Model Security",          // pillar group, document order first
+		"## MS — Model Security", // pillar group, document order first
 		"### shield-ai-ms-01 — Model Weight Protection",
-		"Protect model weights from exfiltration.",  // statement prose
-		"Weights remain confidential",               // objective prose
-		"Is training data protected?",               // assessment question
-		"L1: Baseline controls in place.",           // maturity rubric
+		"Protect model weights from exfiltration.", // statement prose
+		"Weights remain confidential",              // objective prose
+		"Is training data protected?",              // assessment question
+		"L1: Baseline controls in place.",          // maturity rubric
 		"L4: Continuous attestation.",
-		"ism-principle-pro-08", "ism-1059",          // ISM anchors
-		"## GRM — Governance and Risk Management",   // second pillar
+		"ism-principle-pro-08", "ism-1059", // ISM anchors
+		"## GRM — Governance and Risk Management", // second pillar
 		"### shield-ai-grm-01 — AI Governance Body",
 	} {
 		if !strings.Contains(md, want) {

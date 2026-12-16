@@ -19,11 +19,8 @@ package aescsf
 import (
 	"bytes"
 	"fmt"
-	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/xuri/excelize/v2"
@@ -296,137 +293,16 @@ func partsFor(p corePractice) []oscal.Part {
 
 // RunCore fetches (or reads) the full V2 Framework Core workbook, verifies it
 // against its own committed lock, derives the OSCAL catalog and caches it by
-// digest — the exact lifecycle aescsf.go's Run performs for the Lite catalogue,
-// pointing at build/aescsf-core/current/<CoreCatalogFilename>.
+// digest, pointing at build/aescsf-core/current/<CoreCatalogFilename> — the
+// same lifecycle as Run, parameterised for the Core recipe.
 func RunCore(o Options) (Result, error) {
-	if o.URL == "" {
-		o.URL = CoreSourceURL
-	}
-	if o.CacheDir == "" {
-		o.CacheDir = filepath.Join("build", "aescsf-core")
-	}
-	if o.LockPath == "" {
-		o.LockPath = filepath.Join("data", "aescsf", "core.lock")
-	}
-	if o.Client == nil {
-		o.Client = &http.Client{Timeout: 90 * time.Second}
-	}
-	if o.Now == nil {
-		o.Now = time.Now
-	}
-
-	lock, lockErr := LoadLock(o.LockPath)
-	if lockErr != nil && !os.IsNotExist(lockErr) {
-		return Result{}, lockErr
-	}
-	lockExists := lockErr == nil
-
-	currentPath := filepath.Join(o.CacheDir, "current", CoreCatalogFilename)
-
-	var data []byte
-	var etag, lastMod string
-	if o.FromPath != "" {
-		b, err := os.ReadFile(o.FromPath)
-		if err != nil {
-			return Result{}, fmt.Errorf("read %s: %w", o.FromPath, err)
-		}
-		data = b
-	} else {
-		ifNoneMatch := ""
-		if lockExists && !o.Update {
-			ifNoneMatch = lock.ETag
-		}
-		body, status, hdr, err := httpGet(o.Client, o.URL, ifNoneMatch)
-		if err != nil {
-			return Result{}, err
-		}
-		if status == http.StatusNotModified {
-			if b, err := os.ReadFile(catalogPathCore(o.CacheDir, lock.SHA256)); err == nil {
-				_ = writeFile(currentPath, b)
-				return Result{
-					Path: currentPath, CachePath: catalogPathCore(o.CacheDir, lock.SHA256),
-					Digest: lock.SHA256, Domains: lock.DomainCount,
-					Practices: lock.PracticeCount, Cached: true,
-				}, nil
-			}
-			body, status, hdr, err = httpGet(o.Client, o.URL, "")
-			if err != nil {
-				return Result{}, err
-			}
-		}
-		if status != http.StatusOK {
-			return Result{}, fmt.Errorf("fetch AESCSF V2 Core: HTTP %d from %s", status, o.URL)
-		}
-		data = body
-		etag = hdr.Get("ETag")
-		lastMod = hdr.Get("Last-Modified")
-	}
-
-	digest := sha256Hex(data)
-	if lockExists && lock.SHA256 != "" && digest != lock.SHA256 && !o.Update {
-		return Result{}, fmt.Errorf(
-			"AESCSF V2 Core source changed: locked sha256 %s, upstream sha256 %s. Review, then re-run with --update",
-			short(lock.SHA256), short(digest))
-	}
-
-	cachePath := catalogPathCore(o.CacheDir, digest)
-
-	// Fast path: same source, same extractor, already cached.
-	if lockExists && lock.SHA256 == digest && lock.ExtractorVersion == CoreExtractorVersion {
-		if b, err := os.ReadFile(cachePath); err == nil {
-			_ = writeFile(currentPath, b)
-			return Result{
-				Path: currentPath, CachePath: cachePath, Digest: digest,
-				Domains: lock.DomainCount, Practices: lock.PracticeCount, Cached: true,
-			}, nil
-		}
-	}
-
-	cat, err := ExtractCore(data, digest)
-	if err != nil {
-		return Result{}, err
-	}
-	catBytes, err := cat.JSON()
-	if err != nil {
-		return Result{}, err
-	}
-
-	if err := writeFile(filepath.Join(filepath.Dir(cachePath), "source.xlsx"), data); err != nil {
-		return Result{}, err
-	}
-	if err := writeFile(cachePath, catBytes); err != nil {
-		return Result{}, err
-	}
-	if err := writeFile(currentPath, catBytes); err != nil {
-		return Result{}, err
-	}
-
-	res := Result{
-		Path: currentPath, CachePath: cachePath, Digest: digest,
-		Domains: cat.Domains(), Practices: cat.Practices(),
-	}
-
-	needsLock := !lockExists || o.Update || lock.SHA256 != digest ||
-		lock.DomainCount != res.Domains || lock.PracticeCount != res.Practices ||
-		lock.ExtractorVersion != CoreExtractorVersion
-	if needsLock && o.FromPath == "" {
-		newLock := Lock{
-			URL: o.URL, ETag: etag, LastModified: lastMod, SHA256: digest,
-			DomainCount: res.Domains, PracticeCount: res.Practices,
-			ExtractorVersion: CoreExtractorVersion,
-			FetchedAt:        o.Now().UTC().Format(time.RFC3339),
-		}
-		if err := newLock.Save(o.LockPath); err != nil {
-			return Result{}, err
-		}
-		res.Updated = true
-	}
-	return res, nil
-}
-
-func catalogPathCore(cacheDir, digest string) string {
-	if digest == "" {
-		digest = "unknown"
-	}
-	return filepath.Join(cacheDir, short(digest), CoreCatalogFilename)
+	return runCatalog(o, runConfig{
+		sourceURL:    CoreSourceURL,
+		lockPath:     filepath.Join("data", "aescsf", "core.lock"),
+		cacheDir:     filepath.Join("build", "aescsf-core"),
+		catalogFile:  CoreCatalogFilename,
+		extractorVer: CoreExtractorVersion,
+		label:        "AESCSF V2 Core",
+		extract:      ExtractCore,
+	})
 }

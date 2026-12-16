@@ -55,6 +55,42 @@ func TestComputeRollupPartialIsNotAttained(t *testing.T) {
 
 const testNS = "https://github.com/monch1962/oscal-cli/ns/aescsf"
 
+func TestComputeRollupUnknownMilIsTopGap(t *testing.T) {
+	// A not-attained practice whose recorded MIL is not a known ladder value
+	// (e.g. empty, from a malformed catalogue) must not drag the rollup to an
+	// artificial mil-1: milRank's default treats it as if it sat at the top of
+	// the ladder (mil-3), so only truly-known lower gaps dominate.
+	r := ComputeRollup([]SelfFinding{
+		{ControlID: "a", Domain: "RISK", Mil: "", Status: "not-attained"},
+	})
+	if r.SPAttained {
+		t.Errorf("want SP not attained for a not-attained practice")
+	}
+	if r.DomainMil["RISK"] != "mil-3" {
+		t.Errorf("RISK = %s, want mil-3 (unknown mil treated as top-of-ladder)", r.DomainMil["RISK"])
+	}
+	if r.OverallMil != "mil-3" {
+		t.Errorf("overall = %s, want mil-3", r.OverallMil)
+	}
+}
+
+func TestComputeRollupNoDomainStillFailsSP(t *testing.T) {
+	// A not-attained practice with no domain attribution still fails the SP
+	// claim (allAttained is false) even though it cannot contribute a domain gap.
+	r := ComputeRollup([]SelfFinding{
+		{ControlID: "a", Mil: "mil-1", Status: "not-attained"},
+	})
+	if r.SPAttained {
+		t.Errorf("want SP not attained even when the practice names no domain")
+	}
+	if len(r.DomainMil) != 0 {
+		t.Errorf("domain-mil = %v, want empty (no discoverable domain)", r.DomainMil)
+	}
+	if r.OverallMil != "mil-3" {
+		t.Errorf("overall = %s, want mil-3 (no domain to measure)", r.OverallMil)
+	}
+}
+
 func TestReadRollupFromDocument(t *testing.T) {
 	// A minimal self-assessment document with the namespaced aescsf props must
 	// be read back into the same weak-link rollup.
