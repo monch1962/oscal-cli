@@ -35,8 +35,10 @@ import (
 const (
 	// CoreSourceURL is AEMO's published AESCSF V2 Framework Core workbook (2023).
 	CoreSourceURL = "https://www.aemo.com.au/-/media/files/initiatives/cyber-security/aescsf/2023/the-aescsf-v2-core.xlsx?rev=4375ddea4d394bee8b5c9bb7eb7fcbde&sc_lang=en"
-	// CoreExtractorVersion is bumped when the row-selection logic changes.
-	CoreExtractorVersion = "1"
+	// CoreExtractorVersion is bumped when row-selection OR emission logic
+	// changes (v2: group/control keyed by id not uuid; deterministic metadata;
+	// reference props collapsed to single-spaced prose).
+	CoreExtractorVersion = "2"
 	// CoreCatalogVersion is the AESCSF publication this extractor targets.
 	CoreCatalogVersion = "2.0-2023"
 	// CoreCatalogFilename is the stable basename under build/aescsf-core/current/.

@@ -15,6 +15,29 @@ The derived catalogues and source workbooks are written under `build/aescsf/`
 (Lite) and `build/aescsf-core/` (full Core) — both gitignored, keyed by the
 source digest.
 
+## Two catalogues, two roles
+
+The two catalogues are **not** two views of the same practices; they model
+different AEMO artefacts, and only the Core feeds the analysis verbs.
+
+- **`fetch --aescsf` (v2 Lite, 148)** is AEMO's *offline self-assessment toolkit*.
+  Its controls are question+response units: the **rubric**, i.e. the maturity-band
+  ladder an organisation picks from ("Identified (at minimum as a once-off
+  activity)" → "…Treated in a prioritised manner…"). It models *how mature are
+  you?*. It carries no `aescsf:mil` and no `aescsf:sp-membership`, so
+  `self-assess --target sp-N`, `plan --target`, and `matrix --irap` produce no
+  scoped result against it — those verbs run on the Core.
+- **`fetch --aescsf-core` (V2 Framework Core, 354)** is AEMO's *authoritative
+  practice catalogue*. Each control is a practice with its objective, published
+  `aescsf:mil`, cumulative `aescsf:sp-membership`, and cross-framework references.
+  It models *what to achieve*. This is the analysis catalogue: `self-assess`,
+  `plan`, `assess`, `rollup`, `trend` and `matrix --irap` all scope on it.
+
+So the Lite's value is the banded **rubric** it alone carries; the Core's value is
+the **definitional** catalogue the tooling runs on. Neither supersedes the other.
+If you derive only one, derive the Core — the whole security-profile assessment
+flow depends on it.
+
 ## Why it is not committed
 
 1. **Licence.** AESCSF is AEMO's framework, distributed under AEMO's copyright
@@ -97,10 +120,12 @@ SP-3 = 354). Every control still carries `aescsf:security-profile: not-applied`:
 membership is "the practice belongs to these tiers in AEMO's framework", never
 "your organisation is at this tier".
 
-**Maturity banding.** The Lite toolkit's optional bands are not modelled; the
-Lite catalogue is the practice set as published. The full-Core catalogue carries
-each practice's published MIL as `aescsf:mil` (also framework data); the
-self-assessment records a self-claimed status, not an adjudication of it.
+**Maturity banding.** The Lite catalogue *is* the banded rubric — each control maps
+a question to its maturity-band ladder, so the "bands" are exactly what Lite
+models. The full-Core catalogue instead carries each practice's published MIL as
+`aescsf:mil` (framework data). The self-assessment records a self-claimed status,
+not an adjudication of it: `self-assess` records what the assessor recorded and
+never asserts a practice is implemented.
 
 ## Licence boundary
 
