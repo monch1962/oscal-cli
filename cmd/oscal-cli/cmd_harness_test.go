@@ -2068,7 +2068,7 @@ func TestHelpForVerbWithTwoBlocks(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit = %d, want 0", code)
 	}
-	for _, want := range []string{"--classification", "--aescsf", "--update", "--from"} {
+	for _, want := range []string{"--classification", "--aescsf", "--aescsf-core", "--update", "--from"} {
 		if !strings.Contains(se, want) {
 			t.Errorf("help fetch missing %q:\n%s", want, se)
 		}

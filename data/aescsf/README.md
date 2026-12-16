@@ -1,16 +1,19 @@
-# AESCSF v2 Lite — derived, not stored
+# AESCSF — derived, not stored
 
-This directory holds the **recipe and the pin** for the AESCSF catalogue, not the
-catalogue itself.
+This directory holds the **recipes and pins** for the AESCSF catalogues, not the
+catalogues themselves.
 
-- `source.lock` — the committed record of which upstream workbook the catalogue
-  was derived from: URL, ETag, Last-Modified, sha256, domain and practice
-  counts, extractor version, fetch time.
-- The extractor lives in `internal/aescsf/` and the fetch path is
-  `oscal-cli fetch --aescsf`.
+- `source.lock` — the committed record of the upstream **v2 Lite** workbook the
+  catalogue was derived from: URL, ETag, Last-Modified, sha256, domain and
+  practice counts, extractor version, fetch time.
+- `core.lock` — the same record for the full **V2 Framework Core** workbook
+  (354 practices).
+- The extractors live in `internal/aescsf/`; the fetch paths are
+  `oscal-cli fetch --aescsf` (Lite) and `oscal-cli fetch --aescsf-core` (full Core).
 
-The derived catalogue and the source workbook are written under `build/aescsf/`
-(gitignored), keyed by the source digest.
+The derived catalogues and source workbooks are written under `build/aescsf/`
+(Lite) and `build/aescsf-core/` (full Core) — both gitignored, keyed by the
+source digest.
 
 ## Why it is not committed
 
@@ -27,38 +30,49 @@ The derived catalogue and the source workbook are written under `build/aescsf/`
 ## Fetch
 
 ```bash
-# derive (conditional GET; verifies the digest; caches by digest)
+# derive the v2 Lite catalogue (conditional GET; verifies the digest; caches)
 ./bin/oscal-cli fetch --aescsf
+
+# derive the full V2 Framework Core catalogue (354 practices)
+./bin/oscal-cli fetch --aescsf-core
 
 # accept a changed upstream workbook deliberately
 ./bin/oscal-cli fetch --aescsf --update
+./bin/oscal-cli fetch --aescsf-core --update
 
 # air-gapped: extract from a local workbook, committed lock untouched
-./bin/oscal-cli fetch --aescsf --from /path/to/AESCSF-Lite-Offline-Toolkit-V2.xlsx
+./bin/oscal-cli fetch --aescsf      --from /path/to/AESCSF-Lite-Offline-Toolkit-V2.xlsx
+./bin/oscal-cli fetch --aescsf-core --from /path/to/the-aescsf-v2-core.xlsx
 ```
 
-Output lands at `build/aescsf/<digest12>/` with the source workbook beside it,
-plus `build/aescsf/current/` for a stable path:
+Output lands at `build/aescsf/<digest12>/` (Lite) and `build/aescsf-core/<digest12>/`
+(full Core), each with the source workbook beside it, plus a `current/` symlink
+for a stable path:
 
 ```bash
 ./bin/oscal-cli validate --file build/aescsf/current/aescsf-v2-lite-catalog.oscal.json
-./bin/oscal-cli matrix --irap --catalog build/aescsf/current/aescsf-v2-lite-catalog.oscal.json --format csv
+./bin/oscal-cli validate --file build/aescsf-core/current/aescsf-v2-core-catalog.oscal.json --full
+./bin/oscal-cli self-assess --catalog build/aescsf-core/current/aescsf-v2-core-catalog.oscal.json \
+  --target sp-2 --system meridian --rollup
 ```
 
 ## Provenance and change control
 
-- Source: AEMO, *AESCSF Version 2 — Lite Framework* (2023) and the *Offline Lite
-  Self-Assessment Toolkit* (2023).
+- Sources: AEMO, *AESCSF Version 2 — Lite Framework* (2023) / *Offline Lite
+  Self-Assessment Toolkit* (2023), and *The AESCSF v2 Core* (2023, published
+  13 Oct 2023). Both under the AESCSF Framework and Resources page:
   <https://www.aemo.com.au/initiatives/major-programs/cyber-security/aescsf-framework-and-resources>
-- The extractor refuses to emit a catalogue unless it finds all 11 domain sheets
-  and a practice count inside a sanity band (100–220). A layout change fails
-  closed instead of producing a partial catalogue.
-- A digest change in `source.lock` is the drift signal that AEMO changed the
-  framework. Fetch refuses to silently adopt it; `--update` rewrites the lock and
-  the diff is reviewed like any other change.
-- Practice ids are derived from the practice text
-  (`aescsf-<domain>-<sha1(practice)[:8]>`), so an insertion upstream does not
-  renumber every practice after it.
+- The Lite extractor refuses to emit a catalogue unless it finds all 11 domain
+  sheets and a practice count inside a sanity band (100–220). The full-Core
+  extractor requires the single flat sheet, every practice to carry a real MIL
+  and Security Profile, and a count inside its band (350–360). A layout change
+  fails closed instead of producing a partial catalogue.
+- A digest change in `source.lock` / `core.lock` is the drift signal that AEMO
+  changed the framework. Fetch refuses to silently adopt it; `--update` rewrites
+  the lock and the diff is reviewed like any other change.
+- Lite practice ids are derived from the practice text
+  (`aescsf-<domain>-<sha1(practice)[:8]>`). Full-Core ids reuse AEMO's own stable
+  ids (`aescsf-access-1a`), so both survive insertion upstream without renumbering.
 
 ## Offline use
 
@@ -69,15 +83,24 @@ a fixture and must not be presented as the AESCSF catalogue.
 ## What is NOT applied
 
 **Security Profile selection.** AESCSF places an organisation in SP-1, SP-2 or
-SP-3 using the E-CAT / G-CAT / L-CAT criticality assessment, which remains in the
-source toolkit. The catalogue carries the full Lite practice set, not a
-profile-filtered subset; every control carries
-`aescsf:security-profile: not-applied`. Do not present it as "SP-1" — SP-1 is a
-criticality-selected 123-practice grouping, not a property of the published
-practice list.
+SP-3 using the E-CAT / G-CAT / L-CAT criticality assessment, which is *your*
+organisational decision and stays outside the tool. `self-assess --target` is the
+input; the tool never derives an SP from a system's controls.
+
+The full-Core catalogue carries `aescsf:sp-membership` (sp-1|sp-2|sp-3) and
+`aescsf:mil` (mil-1|mil-2|mil-3) **as framework data AEMO publishes** — Option A
+in the implementation plan: each practice's membership is read from the
+workbook's Security Profile column, so there is no hand-maintained map to drift.
+`self-assess --target sp-2` filters on cumulative membership (SP-2 = SP-1 + SP-2
+practices), reproducing AEMO's published counts exactly (SP-1 = 123, SP-2 = 275,
+SP-3 = 354). Every control still carries `aescsf:security-profile: not-applied`:
+membership is "the practice belongs to these tiers in AEMO's framework", never
+"your organisation is at this tier".
 
 **Maturity banding.** The Lite toolkit's optional bands are not modelled; the
-catalogue is the practice set as published.
+Lite catalogue is the practice set as published. The full-Core catalogue carries
+each practice's published MIL as `aescsf:mil` (also framework data); the
+self-assessment records a self-claimed status, not an adjudication of it.
 
 ## Licence boundary
 

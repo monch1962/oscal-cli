@@ -215,6 +215,7 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
   oscal-cli fetch   --classification C [--essential-eight ML] [--version TAG]
                       [--out DIR] [--base URL]
   oscal-cli fetch   --aescsf [--out DIR] [--update] [--from XLSX]
+  oscal-cli fetch   --aescsf-core [--out DIR] [--update] [--from XLSX]   # full V2 Framework Core (354 practices, MIL + SP per practice)
                       derive the AESCSF catalog from AEMO's published workbook
   oscal-cli rollup   --ar FILE [--ar FILE ...] [--format text|csv|json]
                       one row per system: scope, satisfied, not-satisfied, undetermined
@@ -282,7 +283,9 @@ Verbs:
   components     diff a governed component register against an IaC state snapshot (change signal only)
   diff           control-level change set between two ISM catalog releases
   fetch          download a resolved ISM catalog from the ASD GitHub mirror,
-                 or derive the AESCSF catalog from AEMO's published workbook (--aescsf)
+                 or derive the AESCSF catalog from AEMO's published workbook (--aescsf),
+                 or the full V2 Framework Core (354 practices, per-practice MIL and
+                 Security Profile) with --aescsf-core
   findings       ingest a populated IRAP scaffold workbook and emit an OSCAL assessment-results document
   help           print this reference, or one verb's flags (help VERB)
   legacy         normalize adapter rows -> accepted/review-queue by confidence;
@@ -624,12 +627,13 @@ func cmdFetch(args []string) {
 	class := fs.String("classification", "", "target classification (e.g. PROTECTED)")
 	ee := fs.String("essential-eight", "", "target Essential Eight level (e.g. ML2)")
 	aes := fs.Bool("aescsf", false, "derive the AESCSF v2 Lite catalog from AEMO's published workbook")
+	aesCore := fs.Bool("aescsf-core", false, "derive the full AESCSF V2 Framework Core catalog (354 practices, MIL + Security Profile per practice) from AEMO's workbook")
 	update := fs.Bool("update", false, "accept a changed AESCSF upstream digest and rewrite the lock")
-	from := fs.String("from", "", "with --aescsf: extract from a local XLSX instead of downloading")
+	from := fs.String("from", "", "with --aescsf/--aescsf-core: extract from a local XLSX instead of downloading")
 	fs.Parse(args)
 
-	if !*aes && *from != "" {
-		fatal(fmt.Errorf("--from is only valid with --aescsf"))
+	if !*aes && !*aesCore && *from != "" {
+		fatal(fmt.Errorf("--from is only valid with --aescsf/--aescsf-core"))
 	}
 
 	if !*aes && *class != "" {
@@ -640,19 +644,30 @@ func cmdFetch(args []string) {
 		*class = norm
 	}
 
-	if *aes {
+	if *aes || *aesCore {
 		if *class != "" || *ee != "" || *version != "" {
-			fatal(fmt.Errorf("--aescsf takes no --classification/--essential-eight/--version"))
+			fatal(fmt.Errorf("--aescsf/--aescsf-core take no --classification/--essential-eight/--version"))
+		}
+		if *aes && *aesCore {
+			fatal(fmt.Errorf("--aescsf and --aescsf-core are mutually exclusive"))
 		}
 		cache := *out
+		kind, runCore := "AESCSF", false
 		if cache == "" {
 			cache = filepath.Join("build", "aescsf")
+			if *aesCore {
+				cache = filepath.Join("build", "aescsf-core")
+				kind, runCore = "AESCSF Core", true
+			}
 		}
-		res, err := aescsf.Run(aescsf.Options{
-			CacheDir: cache,
-			Update:   *update,
-			FromPath: *from,
-		})
+		opts := aescsf.Options{CacheDir: cache, Update: *update, FromPath: *from}
+		var res aescsf.Result
+		var err error
+		if runCore {
+			res, err = aescsf.RunCore(opts)
+		} else {
+			res, err = aescsf.Run(opts)
+		}
 		if err != nil {
 			fatal(err)
 		}
@@ -660,10 +675,10 @@ func cmdFetch(args []string) {
 		if res.Cached {
 			state = "cached"
 		}
-		fmt.Printf("AESCSF %s: %d domains, %d practices, sha256 %s -> %s\n",
-			state, res.Domains, res.Practices, shortDigest(res.Digest), res.Path)
+		fmt.Printf("%s %s: %d domains, %d practices, sha256 %s -> %s\n",
+			kind, state, res.Domains, res.Practices, shortDigest(res.Digest), res.Path)
 		if res.Updated {
-			fmt.Println("updated data/aescsf/source.lock")
+			fmt.Println("updated data/aescsf/" + lockName(runCore))
 		}
 		return
 	}
@@ -676,6 +691,14 @@ func cmdFetch(args []string) {
 	if err := cmdFetchImpl(*base, *out, *class, *ee, *version); err != nil {
 		fatal(err)
 	}
+}
+
+// lockName returns the committed lock filename for the Lite or full-Core path.
+func lockName(core bool) string {
+	if core {
+		return "core.lock"
+	}
+	return "source.lock"
 }
 
 // shortDigest abbreviates a hex digest for human-facing output.
@@ -1254,11 +1277,14 @@ func cmdSelfAssess(args []string) {
 		// The practice's own statement is the evidence a self-assessment claim
 		// points at: the framework text the organisation scored itself against.
 		// It also satisfies OSCAL's back-matter requirement (≥1 resource) as a
-		// truthful reference, not an invented artefact hash.
+		// truthful reference, not an invented artefact hash. The full-Core
+		// statement joins practice + context, which can be multi-line; collapse
+		// to single-spaced prose because the back-matter resource title the
+		// schema constrains forbids embedded newlines.
 		evidence := ""
 		for _, part := range c.Parts {
 			if part.Name == "statement" {
-				evidence = strings.TrimSpace(part.Prose)
+				evidence = strings.Join(strings.Fields(part.Prose), " ")
 				break
 			}
 		}
