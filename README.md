@@ -26,6 +26,7 @@ The spine, in the order a compliance year uses it:
 
 `apply`(baseline) → `map` (cross-walk) → `ssp`(plan) → `plan` (what to assess)
 → `assess` (workbook) → `findings` (results, `--poam` for the POA&M) →
+`self-assess` (score your own controls against an AESCSF Security Profile) →
 `rollup` (portfolio) → `stale` (has the baseline moved?). `diff`, `legacy`,
 `components`, `component-def`, `fetch`, `validate`, `serve` and `version` sit
 around that core. Each verb is small, is deterministic (same input, same
@@ -112,6 +113,7 @@ as fresh. The long form, with every flag and a sample of each output, is
 | `ssp` | An OSCAL System Security Plan from a control inventory, with inheritance |
 | `plan` | An assessment plan for the controls in scope, importing that SSP |
 | `assess` | The IRAP workbook (`xlsx`) an assessor fills |
+| `self-assess` | Score your own controls against an AESCSF Security Profile (sp-1/2/3): assessment-results or assessment-plan, plus the weak-link MIL rollup |
 | `findings` | Assessment results from a filled workbook; `--poam` adds the POA&M |
 | `rollup` | Several assessment-results documents side by side |
 | `resolve` | The NIST profile-resolution engine: import several catalogues (or nested profiles), select by id/glob, and apply merge + alter + set-parameter directives into one deterministic assessed control list |

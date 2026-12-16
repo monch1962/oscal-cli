@@ -97,6 +97,30 @@ func TestForeignPropsAreNotRewritten(t *testing.T) {
 
 // TestPlainPropsPassThrough covers the props every document carries (source,
 // source-id, implementation, evidence): no ns, no rewrite.
+func TestAESCSFPropsMarshalIntoNamespace(t *testing.T) {
+	p := Prop{Name: "aescsf:sp-membership", Value: "sp-2"}
+	b, err := json.Marshal(p)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	wantName := `"name":"sp-membership"`
+	wantNS := `"ns":"` + NSBase + `aescsf`
+	if !strings.Contains(string(b), wantName) {
+		t.Errorf("marshal %s: want %s in %s", p.Name, wantName, b)
+	}
+	if !strings.Contains(string(b), wantNS) {
+		t.Errorf("marshal %s: want %s in %s", p.Name, wantNS, b)
+	}
+	// round-trip back to the internal prefixed form
+	var back Prop
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if back.Name != "aescsf:sp-membership" {
+		t.Errorf("round-trip: got %q, want aescsf:sp-membership", back.Name)
+	}
+}
+
 func TestPlainPropsPassThrough(t *testing.T) {
 	b, err := json.Marshal(Prop{Name: "source-id", Value: "1.2.10"})
 	if err != nil {

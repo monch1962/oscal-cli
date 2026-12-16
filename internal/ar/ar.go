@@ -54,6 +54,21 @@ type Finding struct {
 	AssessorStatus  string `json:"-"`
 	AssessorFinding string `json:"-"`
 
+	// Self-assessment fields: the AESCSF vocabulary for a practice the
+	// organisation scored itself (as opposed to the auditor-path fields above).
+	// Empty SelfStatus means this is the auditor path and none of the aescsf
+	// props are emitted. SelfStatus ∈ {attained, partial,
+	// not-attained}; SelfMil ∈ {mil-1, mil-2, mil-3}; SelfConfidence ∈
+	// {low, medium, high}. SelfReviewerOverride is an optional independent
+	// reviewer's status superseding the self score. PriorityPractice marks the
+	// ACSC's sequenced-first practices.
+	SelfStatus           string `json:"-"`
+	SelfMil              string `json:"-"`
+	SelfDomain           string `json:"-"`
+	SelfConfidence       string `json:"-"`
+	SelfReviewerOverride string `json:"-"`
+	PriorityPractice     bool   `json:"-"`
+
 	// Remediation and risk, optional in the workbook. Emitted as props on the
 	// finding so the assessment-results document is the client's register:
 	// whoever opens it can see who owns the fix, by when, and how bad it is.
@@ -270,6 +285,13 @@ func Assemble(o Options) ([]byte, error) {
 			return nil, fmt.Errorf("ar: finding references unknown control %q", f.ControlID)
 		}
 		state, note, ok := objectiveState(f.AssessorStatus)
+		if f.SelfStatus != "" {
+			// Self-assessment path: every in-scope practice is a determination
+			// (attained/partial/not-attained all map onto OSCAL states), so there
+			// is no "not assessed" skip here.
+			state, note = selfState(f.SelfStatus)
+			ok = true
+		}
 		if !ok {
 			// No determination was recorded: OSCAL has no "not assessed" state,
 			// so the control is counted and disclosed rather than turned into a
@@ -293,6 +315,30 @@ func Assemble(o Options) ([]byte, error) {
 		} {
 			if p.value != "" {
 				props = append(props, oscal.Prop{Name: p.name, Value: p.value})
+			}
+		}
+		// Self-assessment vocabulary. If an independent reviewer superseded a
+		// self score, the recorded state and the reviewer prop both reflect that,
+		// so the claim and the override travel together.
+		if f.SelfStatus != "" {
+			recorded := f.SelfStatus
+			if f.SelfReviewerOverride != "" {
+				state, note = selfState(f.SelfReviewerOverride)
+				recorded = f.SelfReviewerOverride
+			}
+			for _, p := range []struct{ name, value string }{
+				{"aescsf:status", recorded},
+				{"aescsf:mil", f.SelfMil},
+				{"aescsf:domain", f.SelfDomain},
+				{"aescsf:evidence-confidence", f.SelfConfidence},
+				{"aescsf:reviewer-override", f.SelfReviewerOverride},
+			} {
+				if p.value != "" {
+					props = append(props, oscal.Prop{Name: p.name, Value: p.value})
+				}
+			}
+			if f.PriorityPractice {
+				props = append(props, oscal.Prop{Name: "aescsf:priority-practice", Value: "true"})
 			}
 		}
 		var links []Link
@@ -387,6 +433,24 @@ func objectiveState(status string) (string, string, bool) {
 		return "not-satisfied", "Assessor recorded Partially Satisfied.", true
 	default:
 		return "", "", false
+	}
+}
+
+// selfState maps the self-assessment vocabulary onto OSCAL's two objective
+// states. Unlike objectiveState (auditor path) it always returns a determination:
+// a partial or not-attained practice is still a finding, with a remark carrying
+// the self-assessed word so the nuance is never lost. The caller uses
+// f.SelfReviewerOverride as the recorded status when present.
+func selfState(status string) (string, string) {
+	switch status {
+	case "attained":
+		return "satisfied", ""
+	case "partial":
+		return "not-satisfied", "Self-assessed as partially attained."
+	case "not-attained":
+		return "not-satisfied", "Self-assessed as not attained."
+	default:
+		return "satisfied", "" // reachable only if CLI bounds the vocabulary
 	}
 }
 

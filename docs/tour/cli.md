@@ -98,6 +98,18 @@ curl -sL https://raw.githubusercontent.com/monch1962/oscal-control-layer-registr
 # Several systems' results side by side, one row per system
 ./bin/oscal-cli rollup --ar demo/docs/meridian.assessment-results.oscal.json
 
+# Score your own controls against an AESCSF Security Profile (the energy-sector
+# self-assessment). --catalog is the V2 Framework Core catalogue; --target is
+# the profile your criticality selects (the tool never derives it). Unasserted
+# practices are recorded not-attained.
+./bin/oscal-cli self-assess --catalog build/aescsf-core/current/aescsf-v2-core.catalog.oscal.json \
+  --target sp-2 --system distribution-wa --statuses my-scores.json --rollup
+# ...or issue the scope as an assessment-plan, or write the assessment-results doc
+./bin/oscal-cli self-assess --catalog build/aescsf-core/current/aescsf-v2-core.catalog.oscal.json \
+  --target sp-2 --system distribution-wa --plan plan.json --ssp ./distribution-wa.ssp.oscal.json
+./bin/oscal-cli self-assess --catalog build/aescsf-core/current/aescsf-v2-core.catalog.oscal.json \
+  --target sp-2 --system distribution-wa --out ar.json --format json
+
 # ── Keep it current ──────────────────────────────────────────────────────
 # Is the plan's recorded baseline version still the latest? (exits 1 when behind)
 ./bin/oscal-cli ssp --controls data/work/meridian-mutual-controls.json \
