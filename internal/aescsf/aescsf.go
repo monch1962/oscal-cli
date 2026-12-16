@@ -26,9 +26,11 @@ import (
 const (
 	// SourceURL is AEMO's published AESCSF v2 Lite offline toolkit (2023).
 	SourceURL = "https://www.aemo.com.au/-/media/files/initiatives/cyber-security/aescsf/2023/aescsf-lite-offline-toolkit-v2.xlsx?la=en"
-	// ExtractorVersion is bumped when the row-selection logic changes, so a
-	// cached catalogue can be identified as having been built by an older recipe.
-	ExtractorVersion = "1"
+	// ExtractorVersion is bumped when row-selection OR emission logic changes,
+	// so a changed extractor invalidates the digest-keyed cache (v2: group and
+	// control keyed by id not uuid; metadata carries oscal-version and a
+	// deterministic last-modified).
+	ExtractorVersion = "2"
 	// CatalogVersion is the AESCSF publication version this extractor targets.
 	CatalogVersion = "2.0-lite-2023"
 	// MinPractices and MaxPractices are a sanity band. A count outside it means

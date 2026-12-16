@@ -26,13 +26,25 @@ props, custodian, version, and the frameworks deliberately not covered (TSSR's
 obligations ceased; the Scams Prevention Framework codes are not final).
 
 AESCSF is the one catalogue that is neither ASD's nor committed. AEMO publishes
-it as an XLSX, so `fetch --aescsf` verifies the source digest against
-`data/aescsf/source.lock`, extracts the practices, and caches the OSCAL catalogue
-under `build/` — licence and drift, not convenience (see `data/aescsf/README.md`).
+it as two workbooks, both XLSX, so `fetch` verifies the source digest against
+`data/aescsf/source.lock` / `core.lock`, extracts the practices, and caches the
+OSCAL catalogues under `build/` — licence and drift, not convenience (see
+`data/aescsf/README.md`):
+
+- **`fetch --aescsf`** — the v2 **Lite** self-assessment toolkit (148 practices).
+  Each entry is a question with its maturity-band ladder; it is the assessment
+  *instrument*, not the analysis catalogue (the analysis verbs scope on the Core's
+  `sp-membership`, which Lite does not carry).
+- **`fetch --aescsf-core`** — the full **V2 Framework Core** (354 practices, 11
+  domains). Each control carries `aescsf:mil` and `aescsf:sp-membership`, so it is
+  the catalogue `self-assess --target`, `plan`, `assess` and `matrix --irap` run on.
 
 ```bash
-./bin/oscal-cli fetch --aescsf
-./bin/oscal-cli matrix --irap --catalog build/aescsf/current/aescsf-v2-lite-catalog.oscal.json --format csv
+./bin/oscal-cli fetch --aescsf-core
+./bin/oscal-cli validate --file build/aescsf-core/current/aescsf-v2-core-catalog.oscal.json --full
+./bin/oscal-cli self-assess --catalog build/aescsf-core/current/aescsf-v2-core-catalog.oscal.json \
+  --target sp-2 --system meridian --rollup
+./bin/oscal-cli matrix --irap --catalog build/aescsf-core/current/aescsf-v2-core-catalog.oscal.json --format csv
 ```
 
 A mapping means a control *contributes to* an obligation, never that it

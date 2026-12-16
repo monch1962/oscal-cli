@@ -83,6 +83,13 @@ are XLSX self-assessment workbooks; `fetch --aescsf` (v2 Lite) and
   --target sp-2 --system meridian --rollup
 ```
 
+The two catalogues are not redundant: **Lite** (148) is AEMO's offline
+self-assessment *rubric* — each control a question with its maturity-band ladder
+(no `sp-membership`/`mil`, and no analysis verb scopes on it); **Core** (354) is
+the authoritative *practice catalogue* that `self-assess --target`, `plan`,
+`assess`, `rollup`, `trend` and `matrix --irap` all run on. If you derive only
+one, derive the Core — the whole security-profile flow depends on it.
+
 The committed artefacts are the extractors (`internal/aescsf/`), the digest locks
 (`data/aescsf/source.lock` / `core.lock`), and 5-practice fixtures
 (`testdata/aescsf-fixture.json`, `testdata/aescsf-core-fixture.json`) so tests and
