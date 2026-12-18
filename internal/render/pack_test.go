@@ -112,6 +112,65 @@ func TestPackXLSXWritesScaffold(t *testing.T) {
 	}
 }
 
+// Direct unit coverage for the pack render helpers — the subprocess harness
+// exercises them too, but Go coverage only sees in-process calls.
+
+func TestPackTextIncludesCitationAndHonestyLine(t *testing.T) {
+	rows := PackRows([]oscal.Control{
+		{ID: "SOCI-30AC", Title: "Must have a CIRMP",
+			Parts: []oscal.Part{{Name: "statement", Prose: "must have one"},
+				{Name: "citation", Prose: "s.30AC"}}},
+		{ID: "access-ap1", Title: "Anti-pattern",
+			Props: []oscal.Prop{{Name: "aescsf-contributes-to", Value: "access-1h"}}},
+	})
+	out := PackText(rows)
+	for _, want := range []string{"SOCI SOCI-30AC", "citation: s.30AC", "AESCSF access-ap1",
+		"crosswalk: access-1h", "does not assert implementation or certification"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("PackText missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestPackCSVQuotesPerRFC4180(t *testing.T) {
+	rows := []PackRow{
+		{ControlID: "plain-1", Source: "CIRMP", Title: "no specials",
+			Statement: "clean text"},
+		{ControlID: "q-1", Source: "SOCI", Title: "has,comma",
+			Statement: "quote \" inside", Citation: "s.1"},
+	}
+	csv := PackCSV(rows)
+	lines := strings.Split(strings.TrimRight(csv, "\n"), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("want header + 2 rows, got %d:\n%s", len(lines), csv)
+	}
+	if !strings.HasPrefix(lines[0], "control_id,source,group,title,statement,citation,crosswalk,") {
+		t.Errorf("unexpected header: %q", lines[0])
+	}
+	// The comma-containing fields must be double-quoted, embedded quotes escaped.
+	if !strings.Contains(lines[2], `"has,comma"`) {
+		t.Errorf("comma field not quoted: %q", lines[2])
+	}
+	if !strings.Contains(lines[2], `"quote "" inside"`) {
+		t.Errorf("embedded quote not escaped: %q", lines[2])
+	}
+}
+
+func TestCSVCellEscaping(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"plain", "plain"},
+		{"has,comma", `"has,comma"`},
+		{`has "quote"`, `"has ""quote"""`},
+		{"line\nbreak", `"line` + "\n" + `break"`},
+		{"", ""},
+	}
+	for _, c := range cases {
+		if got := csvCell(c.in); got != c.want {
+			t.Errorf("csvCell(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
 func TestPackJSONHasBlankCellsAndNote(t *testing.T) {
 	rows := PackRows([]oscal.Control{{ID: "CIRMP-S8", Title: "t"}})
 	data, err := PackJSON(rows)
