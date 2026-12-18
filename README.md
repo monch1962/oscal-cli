@@ -27,10 +27,12 @@ The spine, in the order a compliance year uses it:
 `apply`(baseline) → `map` (cross-walk) → `ssp`(plan) → `plan` (what to assess)
 → `assess` (workbook) → `findings` (results, `--poam` for the POA&M) →
 `self-assess` (score your own controls against an AESCSF Security Profile) →
-`rollup` (portfolio) → `stale` (has the baseline moved?). `diff`, `legacy`,
-`components`, `component-def`, `fetch`, `validate`, `serve` and `version` sit
-around that core. Each verb is small, is deterministic (same input, same
-bytes), and describes or records rather than certifies.
+`rollup` (portfolio) → `stale` (has the baseline moved?). `pack` (a
+reviewer-editable evidence-pack scaffold from a resolved composite catalog),
+`summarise` (the whole catalogue read as pillars, not a spreadsheet), `diff`,
+`legacy`, `components`, `component-def`, `fetch`, `validate`, `serve` and
+`version` sit around that core. Each verb is small, is deterministic (same
+input, same bytes), and describes or records rather than certifies.
 
 ## Start here
 
