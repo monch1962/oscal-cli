@@ -12,6 +12,7 @@
 //	matrix  --controls FILE [--format text|json|csv]                    render traceability matrix
 //	matrix  --irap --catalog FILE | --controls FILE [--format text|json|csv|xlsx] [--out PATH]
 //	                                                                     emit an IRAP control-matrix scaffold (xlsx is a protected workbook; --out required)
+//	pack    --catalog FILE [--format text|json|csv|xlsx] [--out PATH]    emit a reviewer-editable evidence-pack scaffold from a resolved composite catalog (xlsx --out required)
 //	map     --controls FILE --policy FILE [--format text|json|csv|oscal]  evaluate Rego overlay policy (oscal: emit an OSCAL Mapping document)
 //	ssp     --controls FILE --system NAME [--title T] [--version V] [--profile HREF] [--components name=uuid,...]
 //	                                                                     emit an OSCAL System Security Plan from a control inventory
@@ -99,6 +100,8 @@ func main() {
 		cmdDiff(os.Args[2:])
 	case "matrix":
 		cmdMatrix(os.Args[2:])
+	case "pack":
+		cmdPack(os.Args[2:])
 	case "summarise":
 		cmdSummarise(os.Args[2:])
 	case "ssp":
@@ -187,6 +190,10 @@ Usage: any FILE/URL arg is a local path, an http(s) URL, or "-" for stdin.
   oscal-cli matrix --controls FILE [--format text|json|csv]
   oscal-cli matrix --irap --catalog FILE [--format text|json|csv|xlsx] [--out PATH]
   oscal-cli matrix --irap --controls FILE [--format text|json|csv|xlsx] [--out PATH]
+  oscal-cli pack    --catalog FILE [--format text|json|csv|xlsx] [--out PATH]
+                       emit a reviewer-editable evidence-pack scaffold from a
+                       resolved composite catalog (e.g. CIRMP+AESCSF+SOCI);
+                       xlsx --out required, factual columns locked
   oscal-cli summarise --catalog FILE | --controls FILE [--format text|json]
                        render a framework catalog as a human-readable summary:
                        controls grouped by pillar with statements, objectives,
@@ -297,6 +304,8 @@ Verbs:
   map            evaluate a Rego overlay policy and render the matrix with mapped frameworks
   matrix         render a markdown traceability matrix for in-scope controls,
                  or an IRAP control-matrix scaffold with --irap
+  pack           emit a reviewer-editable evidence-pack scaffold from a resolved
+                 composite catalog (factual cells locked; assessor columns blank)
   summarise      render a framework catalog (e.g. SHIELD-AI) as a human-readable
                  summary: controls grouped by pillar, with their statements,
                  objectives, maturity rubrics and ISM anchors
@@ -323,9 +332,9 @@ Verbs:
 Formats:
   text     human-readable (the default for most verbs)
   json     machine-readable; pipe into GRC tooling, CI and dashboards
-  csv      RFC-4180 rows (matrix and map only)
+  csv      RFC-4180 rows (matrix, map and pack)
   jsonl    one JSON record per line (component-def --dir without --provider)
-  xlsx     protected IRAP scaffold workbook (matrix --irap only; requires --out)
+  xlsx     protected scaffold workbook (matrix --irap and pack; requires --out)
 `
 
 // usage prints the full reference. It goes to stderr by this toolchain's
@@ -883,6 +892,64 @@ func emitIRAPMatrix(catalog, controlsPath, format, out string) {
 		fmt.Fprintf(os.Stderr, "wrote IRAP scaffold workbook to %s\n", out)
 	default:
 		fmt.Print(render.IRAPText(controls))
+	}
+}
+
+// cmdPack emits the reviewer-editable evidence-pack scaffold from a resolved
+// composite catalog (raw OSCAL JSON with groups, e.g. the CIRMP+AESCSF+SOCI
+// energy-supplier composites). Factual cells are locked; the assessor records
+// implementation / evidence / finding / notes. It describes the assessed
+// control list; it never asserts implementation.
+func cmdPack(args []string) {
+	fs := flag.NewFlagSet("pack", flag.ExitOnError)
+	catalog := fs.String("catalog", "", "path to a resolved-profile catalog (raw OSCAL JSON with groups)")
+	out := fs.String("out", "", "output file path (required for --format xlsx)")
+	format := fs.String("format", "text", "output format: text | json | csv | xlsx")
+	fs.Parse(args)
+
+	*format = formatAllowed("pack", *format, "text", "json", "csv", "xlsx")
+
+	require(*catalog != "", fs)
+	cat, err := readCatalog(*catalog)
+	if err != nil {
+		fatal(err)
+	}
+
+	// Prefer the group structure so the assessor sees the profile's grouping;
+	// fall back to the flat control list when the catalog has no groups.
+	var rows []render.PackRow
+	if len(cat.Catalog.Groups) > 0 {
+		rows = render.PackRowsFromGroups(cat.Catalog.Groups)
+	} else {
+		rows = render.PackRows(cat.Catalog.Controls)
+	}
+	emitPack(rows, *format, *out)
+}
+
+func emitPack(rows []render.PackRow, format, out string) {
+	switch format {
+	case "json":
+		data, err := render.PackJSON(rows)
+		if err != nil {
+			fatal(err)
+		}
+		fmt.Println(string(data))
+	case "csv":
+		fmt.Print(render.PackCSV(rows))
+	case "xlsx":
+		if out == "" {
+			fatal(fmt.Errorf("--format xlsx requires --out PATH for the workbook"))
+		}
+		data, err := render.PackXLSX(rows)
+		if err != nil {
+			fatal(fmt.Errorf("render xlsx: %w", err))
+		}
+		if err := os.WriteFile(out, data, 0o644); err != nil {
+			fatal(fmt.Errorf("write %s: %w", out, err))
+		}
+		fmt.Fprintf(os.Stderr, "wrote evidence-pack workbook to %s\n", out)
+	default:
+		fmt.Print(render.PackText(rows))
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 // child groups or controls (the actual ISM uses deep nesting; controls may sit
 // at any depth, or directly on the group).
 type Group struct {
+	ID       string          `json:"id,omitempty"`
 	Title    string          `json:"title"`
 	Props    []oscal.Prop    `json:"props"`
 	Groups   []Group         `json:"groups"`
