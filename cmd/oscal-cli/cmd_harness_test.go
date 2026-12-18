@@ -2556,3 +2556,76 @@ func TestClassificationCaseInsensitive(t *testing.T) {
 		}
 	}
 }
+
+// --- pack verb: reviewer-editable evidence-pack scaffold ---
+
+func TestPackTextShowsSourceAndCrosswalk(t *testing.T) {
+	so, se, code := run(t, []string{"pack", "--catalog", fixture("testdata/pack-energy-composite.json")}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0: %s\n%s", code, se, so)
+	}
+	for _, want := range []string{
+		"CIRMP CIRMP-S8", "SOCI SOCI-30AC", "AESCSF access-1h",
+		"crosswalk: architecture-1g, architecture-3h, architecture-3k, risk-4c",
+		"Cyber and information security (enhanced)",
+		"does not assert implementation or certification",
+	} {
+		if !strings.Contains(so, want) {
+			t.Errorf("pack text missing %q:\n%s", want, so)
+		}
+	}
+	const sourceCol = "s.30AC"
+	if !strings.Contains(so, sourceCol) {
+		t.Errorf("pack text should carry the citation prose %q", sourceCol)
+	}
+}
+
+func TestPackJSONHasBlankAssessorCells(t *testing.T) {
+	so, se, code := run(t, []string{"pack", "--catalog", fixture("testdata/pack-energy-composite.json"), "--format", "json"}, "")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0: %s\n%s", code, se, so)
+	}
+	var doc struct {
+		Rows []struct {
+			ControlID       string   `json:"control_id"`
+			Source          string   `json:"source"`
+			Implementation  string   `json:"implementation"`
+			AssessorFinding string   `json:"assessor_finding"`
+			AuditorNotes    string   `json:"auditor_notes"`
+			Crosswalk       []string `json:"crosswalk"`
+		} `json:"rows"`
+	}
+	if err := json.Unmarshal([]byte(so), &doc); err != nil {
+		t.Fatalf("pack json parse: %v\n%s", err, so)
+	}
+	if len(doc.Rows) != 5 {
+		t.Fatalf("pack rows = %d, want 5: %s", len(doc.Rows), so)
+	}
+	for i, r := range doc.Rows {
+		if r.Implementation != "" || r.AssessorFinding != "" || r.AuditorNotes != "" {
+			t.Errorf("row %d (%s): assessor cells must start blank: %+v", i, r.ControlID, r)
+		}
+	}
+	crosswalkRows := 0
+	for _, r := range doc.Rows {
+		if len(r.Crosswalk) > 0 {
+			crosswalkRows++
+			if r.Source != "CIRMP" {
+				t.Errorf("crosswalk found on %s (source %s), want it on CIRMP only", r.ControlID, r.Source)
+			}
+		}
+	}
+	if crosswalkRows != 1 {
+		t.Errorf("crosswalk rows = %d, want exactly 1 (CIRMP-S8)", crosswalkRows)
+	}
+}
+
+func TestPackXLSXRequiresOut(t *testing.T) {
+	_, se, code := run(t, []string{"pack", "--catalog", fixture("testdata/pack-energy-composite.json"), "--format", "xlsx"}, "")
+	if code == 0 {
+		t.Fatalf("xlsx without --out must fail, got exit 0")
+	}
+	if !strings.Contains(se, "--out") {
+		t.Errorf("xlsx failure should demand --out: %s", se)
+	}
+}

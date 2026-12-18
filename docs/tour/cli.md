@@ -79,6 +79,13 @@ curl -sL https://raw.githubusercontent.com/monch1962/oscal-control-layer-registr
   --version 1.1 --profile "#ISM_PROTECTED" --baseline-version v2026.09.4 \
   --last-modified 2026-12-04T09:00:00Z     # omit it for the deterministic sentinel
 
+# Reviewer-editable evidence pack from a resolved composite catalog (e.g. a
+# CIRMP+AESCSF energy-supplier assessed control list): factual cells locked,
+# assessor columns blank — the workbook an assessor completes and returns.
+./bin/oscal-cli pack --catalog ../oscal-control-layer-registry/profiles/resolved/energy-sp-1.resolved-catalog.oscal.json
+./bin/oscal-cli pack --catalog ../oscal-control-layer-registry/profiles/resolved/energy-sp-1.resolved-catalog.oscal.json \
+  --format xlsx --out energy-supplier-evidence-pack.xlsx   # protected workbook; --out required
+
 # ── Scope the assessment, then hand it out ───────────────────────────────
 # Issue the assessment scope (an OSCAL assessment-plan) before the workbook goes out
 ./bin/oscal-cli plan --controls data/work/meridian-mutual-controls.json \

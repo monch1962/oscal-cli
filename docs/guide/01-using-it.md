@@ -9,7 +9,7 @@ error, never a silent fallback.
 
 | Verb | Default | Also |
 |---|---|---|
-| `apply` `diff` `matrix` `map` `summarise` `components` `legacy` `validate` `stale` `rollup` | `text` | `json`; `matrix`/`map` add `csv`; `matrix --irap` adds `xlsx` |
+| `apply` `diff` `matrix` `map` `summarise` `pack` `components` `legacy` `validate` `stale` `rollup` | `text` | `json`; `matrix`/`map`/`pack` add `csv`; `matrix --irap`/`pack` add `xlsx` |
 | `ssp` `plan` `findings` `component-def` | `json` | `text` (a human summary); `component-def --dir` adds `jsonl` |
 | `assess` | `xlsx` | `text`, `json` |
 | `report` | `json` | `text`; `md`, `html`, `docx`, `pdf` need `--brand` (pdf also an engine) |

@@ -1,0 +1,70 @@
+{
+  "catalog": {
+    "uuid": "5f9c2f0e-8d4a-4f6b-9c1e-2a3b4c5d6e7f",
+    "metadata": {
+      "title": "Resolved energy-sp-1 (fixture) — flat control set as OSCAL Catalog",
+      "version": "2026-12",
+      "oscal-version": "1.2.3"
+    },
+    "groups": [
+      {
+        "id": "cyber-and-information-security-enhanced",
+        "title": "Cyber and information security (enhanced)",
+        "controls": [
+          {
+            "id": "CIRMP-S8",
+            "title": "Cyber and information security hazards",
+            "parts": [
+              { "name": "statement", "prose": "The responsible entity must establish and maintain a CIRMP that addresses cyber and information security hazards, so far as reasonably practicable." },
+              { "name": "citation", "prose": "Rules, s.8" }
+            ],
+            "props": [
+              { "name": "aescsf-contributes-to", "value": "architecture-1g, architecture-3h, architecture-3k, risk-4c" }
+            ]
+          },
+          {
+            "id": "CIRMP-S6",
+            "title": "Material risk (definition)",
+            "parts": [
+              { "name": "statement", "prose": "A material risk is a risk relevant to the responsible entity's critical infrastructure asset that could result in a relevant impact." }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "soci-scoped",
+        "title": "SOCI statutory obligations (scoped)",
+        "controls": [
+          {
+            "id": "SOCI-30AC",
+            "title": "Must have a CIRMP",
+            "parts": [
+              { "name": "statement", "prose": "A responsible entity must have a current CIRMP that complies with the CIRMP Rules." },
+              { "name": "citation", "prose": "s.30AC" }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "access",
+        "title": "ACCESS",
+        "controls": [
+          {
+            "id": "access-1h",
+            "title": "Phishing-resistant MFA",
+            "parts": [
+              { "name": "statement", "prose": "Multi-factor authentication is used for access to the assets." }
+            ]
+          },
+          {
+            "id": "access-ap1",
+            "title": "Identities created before genuine need confirmed",
+            "parts": [
+              { "name": "statement", "prose": "Identities are created before confirming a genuine need for access." }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
