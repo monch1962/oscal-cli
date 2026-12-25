@@ -143,9 +143,16 @@ sha256 (nothing written, no token needed); a confirm (`dry_run: false`) of
 content that was not dry-run first, or without a `CONFLUENCE_TOKEN` in the
 serve process's environment, is a 403 before any network call. The credential
 never travels in the request body — it comes from the server's environment, so
-a token cannot land in browser history or autocomplete. `POST /map` with
-`format: oscal` emits the OSCAL Mapping model, interchangeable with the CLI's
-`--format oscal`.
+a token cannot land in browser history or autocomplete. The publish *target* is
+server configuration too: `CONFLUENCE_BASE` names the Confluence site, a
+`base` in the body is only a claim checked against it (a mismatch is a 403),
+and the target must be `https` (plain `http` to loopback only, for a local
+stand-in). The publish record is written under the server's cache directory —
+the body has no say in the path. `brand` is a pack *name* under
+`report/brand/` (`standard`, `meridian`, …), never a filesystem path: an HTTP
+caller does not get to point the server at a JSON file of their choosing.
+`POST /map` with `format: oscal` emits the OSCAL Mapping model, interchangeable
+with the CLI's `--format oscal`.
 
 `POST /summarise` renders a catalogue (or a flat control array) as the same
 human framework summary the CLI's `summarise` verb prints — one of `catalog` /

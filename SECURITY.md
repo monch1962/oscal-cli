@@ -24,12 +24,40 @@ an interface for a trusted pipeline on a trusted network.
 
 Loopback is not the same as unreachable: any page the user visits can issue a
 cross-origin `GET` without a preflight, and a hostile DNS name can rebind to
-`127.0.0.1`. The server therefore refuses any request carrying an `Origin`
-header (no browser client is expected), and — while bound to loopback — any
-request whose `Host` is not a loopback name or address. Reads are bounded by a
-header timeout and a whole-request timeout, an idle keep-alive is closed after a
-minute, and at most 8 requests run at once; beyond that it answers `503` with
-`Retry-After` instead of queueing another 64 MB body.
+`127.0.0.1`. The server therefore refuses any request whose `Origin` is not a
+loopback origin (the web UI this server serves is the only browser client
+expected), and — while bound to loopback — any request whose `Host` is not a
+loopback name or address. Reads are bounded by a header timeout and a
+whole-request timeout, a response must drain within two minutes, an idle
+keep-alive is closed after a minute, and at most 8 requests run at once; beyond
+that it answers `503` with `Retry-After` instead of queueing another 64 MB body.
+
+Three request fields are deliberately **not** request fields, because each
+aimed a server-held secret or a write at a place the caller chose:
+
+- **The Confluence base URL** is `CONFLUENCE_BASE` in the server's environment.
+  A `base` in the publish body used to be the target of the network call, and
+  every call carries the API token in a Basic-auth header — so one request
+  could post the publish credential to any host. A body `base` is now only a
+  claim: a confirm without `CONFLUENCE_BASE` is a 403, a body value that does
+  not match the configured base is a 403, and the configured base must be
+  `https` (plain `http` only to loopback, for a local stand-in).
+- **The publish record path** is derived under the server's cache directory.
+  A `state` field used to be read and written as a path, so a caller could make
+  the server write attacker-influenced JSON anywhere and read the same path back
+  as a record.
+- **The dry-run arming table** is bounded (256 entries, 15-minute expiry), so
+  rehearsals cannot grow the process without limit; when it is full a new
+  dry-run is a `429` rather than an eviction of one the operator may still
+  confirm.
+
+`POST /demo` runs a repository script through `bash`. It is the one place the
+server spawns a shell, so the child is given a filtered environment: variable
+names that look like credentials (`*TOKEN*`, `*SECRET*`, `*PASSWORD*`,
+`*API_KEY*`, `SSH_AUTH_SOCK`, …) are removed before the script starts. The
+script's output is returned to the caller, so inheriting `CONFLUENCE_TOKEN`
+would have printed it to whoever asked.
+
 
 ## What we take seriously here
 
@@ -55,10 +83,12 @@ minute, and at most 8 requests run at once; beyond that it answers `503` with
 ## What is out of scope
 
 This project does not seek to be (and explicitly is not) a GRC platform, a
-hardened network component, or an assessment-automation product. Issues that
-presume a production/server threat model (TLS posture, authn of a listening
-service, SSRF from a fetch endpoint) are not applicable here at the moment and
-may not be treated as such.
+hardened network component, or an assessment-automation product. It is not a
+multi-tenant service and has no user accounts, audit log or per-client identity;
+a hosted deployment with hostile clients is out of scope. The single-process
+`serve` verb does hold credentials and make outbound calls, so requests that
+make it leak a credential, write outside its own cache, or stay reachable past
+its bounds *are* in scope — see `## The serve verb` above.
 
 ## Reporting
 

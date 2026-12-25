@@ -24,6 +24,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -95,6 +96,12 @@ var serveReadTimeout = 30 * time.Second
 // clients cannot hold file descriptors open indefinitely.
 var serveIdleTimeout = 60 * time.Second
 
+// serveWriteTimeout bounds how long a response may take to drain. Without it a
+// client that sends a request and never reads the answer holds one of the
+// serveMaxConcurrent slots for as long as it likes: ReadTimeout covers only
+// reading the request.
+var serveWriteTimeout = 120 * time.Second
+
 // newServeServer builds the HTTP server for addr: the mux behind the request
 // gate, with the header timeout that keeps a silent client from holding a
 // connection.
@@ -104,6 +111,7 @@ func newServeServer(addr, token string) *http.Server {
 		Handler:           serveGate(loopbackAddr(addr), token, limitConcurrent(serveMaxConcurrent, serveMux())),
 		ReadHeaderTimeout: serveReadHeaderTimeout,
 		ReadTimeout:       serveReadTimeout,
+		WriteTimeout:      serveWriteTimeout,
 		IdleTimeout:       serveIdleTimeout,
 	}
 }
@@ -1268,6 +1276,10 @@ func handleDemo(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "bash", script)
 	cmd.Dir = "." // repo root; the script computes its own REPO_ROOT
+	// The script's output is streamed back to the caller, so the child must not
+	// inherit the server's credentials: cmd.Env nil would pass CONFLUENCE_TOKEN
+	// (and every other secret the server was started with) to `bash`.
+	cmd.Env = demoEnv(os.Environ())
 	out, err := cmd.CombinedOutput()
 	if ctx.Err() == context.DeadlineExceeded {
 		apiError(w, http.StatusGatewayTimeout, errors.New("demo timed out (90s bound); the run was aborted"))
@@ -1286,6 +1298,36 @@ func handleDemo(w http.ResponseWriter, r *http.Request) {
 func handleVersion(w http.ResponseWriter, r *http.Request) {
 	writeResult(w, "text", []byte(fmt.Sprintf("oscal-cli %s (oscal %s, %s)\n",
 		oscalmeta.ToolVersion, oscalmeta.OscalVersion, runtime.Version())))
+}
+
+// demoEnv filters the server's environment down to what the demo script needs.
+// handleDemo runs a shell script and returns its output to the caller, so the
+// child is given an environment with the server's credentials removed:
+// inheriting CONFLUENCE_TOKEN would hand the publish credential to anything the
+// script (or a stray debug line in it) prints.
+func demoEnv(environ []string) []string {
+	out := make([]string, 0, len(environ))
+	for _, kv := range environ {
+		name, _, _ := strings.Cut(kv, "=")
+		if secretLike(name) {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return out
+}
+
+// secretLike reports whether an environment variable name is one a demo script
+// has no business seeing. The match is on the NAME, not the value: a demo needs
+// PATH and HOME, and never a credential.
+func secretLike(name string) bool {
+	u := strings.ToUpper(name)
+	for _, s := range []string{"TOKEN", "SECRET", "PASSWORD", "PASSWD", "CREDENTIAL", "API_KEY", "APIKEY", "PRIVATE_KEY", "SSH_AUTH_SOCK"} {
+		if strings.Contains(u, s) {
+			return true
+		}
+	}
+	return false
 }
 
 func handleFetch(w http.ResponseWriter, r *http.Request) {
@@ -1367,7 +1409,7 @@ func handleReport(w http.ResponseWriter, r *http.Request) {
 // serveRender renders the report model into markdown/html/docx/pdf via a brand
 // pack resolved by name. It returns the bytes and the content type.
 func serveRender(m report.Model, format, brand string) ([]byte, string, error) {
-	path, err := findBrandPack(brand)
+	path, err := serveBrandPack(brand)
 	if err != nil {
 		return nil, "", err
 	}
@@ -1408,6 +1450,43 @@ func serveRender(m report.Model, format, brand string) ([]byte, string, error) {
 		return data, "application/pdf", err
 	}
 	return nil, "", fmt.Errorf("unhandled rendered format %q", format)
+}
+
+// brandNamePattern is what a brand pack name may look like over HTTP. The CLI
+// (findBrandPack) also accepts a literal path, because an operator at a shell
+// pointing at a custom pack is choosing a file on their own machine. An HTTP
+// caller choosing a path is not: it makes the server open and parse any JSON it
+// can read, and the parse error reports the server's working directory. So the
+// API takes a NAME under report/brand/ and nothing else.
+var brandNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
+
+// serveBrandPack resolves a brand pack NAME (report/brand/<name>/brand.json,
+// walking up towards the repo root). No path separators, no dots, no absolute
+// paths: see brandNamePattern.
+func serveBrandPack(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "", errors.New("a rendered report needs a brand pack (report/brand/<name>)")
+	}
+	if !brandNamePattern.MatchString(name) {
+		return "", fmt.Errorf("invalid brand pack name %q: expected a name under report/brand/ (letters, digits, dash, underscore)", name)
+	}
+	dir, err := os.Getwd()
+	if err != nil {
+		return "", errors.New("cannot resolve a brand pack: the server's working directory is unreadable")
+	}
+	for i := 0; i < 4; i++ {
+		cand := filepath.Join(dir, "report", "brand", name, "brand.json")
+		if st, serr := os.Stat(cand); serr == nil && !st.IsDir() {
+			return cand, nil
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+	}
+	return "", fmt.Errorf("brand pack %q not found under report/brand/", name)
 }
 
 // findBrandPack resolves a brand pack name to its brand.json, searching
@@ -1866,14 +1945,23 @@ func handleCatalog(w http.ResponseWriter, r *http.Request) {
 // publishReq is /publish's body. The API token is deliberately NOT a field:
 // it comes from the CONFLUENCE_TOKEN environment variable on the server, so a
 // credential never passes through a browser body, history or autocomplete.
+//
+// Two more things are server configuration rather than request fields, because
+// each one aimed a server-held secret at a caller-chosen place:
+//   - the Confluence base URL is CONFLUENCE_BASE in the server's environment. A
+//     body-supplied base was the target of the network call, and every call
+//     carries the token in a Basic-auth header — so the body could post the
+//     server's credential to any host it liked.
+//   - the publish record path is derived under the server's cache directory. A
+//     body-supplied "state" was written to (and read back from) whatever path
+//     the caller named.
 type publishReq struct {
 	AR     json.RawMessage `json:"ar"`
 	Brand  string          `json:"brand"`
 	Space  string          `json:"space"`
-	Base   string          `json:"base"`
+	Base   string          `json:"base"`  // optional; must match CONFLUENCE_BASE if given
 	Email  string          `json:"email"` // optional; CONFLUENCE_EMAIL env is preferred
 	Title  string          `json:"title"`
-	State  string          `json:"state"` // publish record path; default: cache dir
 	DryRun bool            `json:"dry_run"`
 	Format string          `json:"format"`
 }
@@ -1883,10 +1971,53 @@ type publishReq struct {
 // HTTP-gate analogue of the CLI's --dry-run: stateless HTTP cannot prove a
 // prior step, but an in-memory arming record makes the confirm require an
 // explicit dry-run of the exact content first, while the serve process lives.
+//
+// The table is bounded and expiring: every dry-run inserts an entry and only a
+// successful confirm removes one, so without a cap any loopback caller grows it
+// without limit, and without a TTL a rehearsal nobody confirmed lives forever.
 var publishArmed = struct {
 	sync.Mutex
-	content map[string]bool
-}{content: make(map[string]bool)}
+	content map[string]time.Time
+}{content: make(map[string]time.Time)}
+
+const (
+	// publishArmMax is the most dry-runs that may be armed at once. When the
+	// table is full a new dry-run is refused (429) rather than evicting an
+	// entry the operator may still be about to confirm.
+	publishArmMax = 256
+	// publishArmTTL is how long a dry-run stays armed. A rehearsal the
+	// operator walked away from should not remain confirmable indefinitely.
+	publishArmTTL = 15 * time.Minute
+)
+
+// armPublish records content as seen (ok=true), or reports that the table is
+// full (ok=false). Expired entries are dropped on the way in.
+func armPublish(sum string) bool {
+	now := time.Now()
+	publishArmed.Lock()
+	defer publishArmed.Unlock()
+	for k, t := range publishArmed.content {
+		if now.Sub(t) > publishArmTTL {
+			delete(publishArmed.content, k)
+		}
+	}
+	if _, ok := publishArmed.content[sum]; !ok && len(publishArmed.content) >= publishArmMax {
+		return false
+	}
+	publishArmed.content[sum] = now
+	return true
+}
+
+// isArmed reports whether content was dry-run recently.
+func isArmed(sum string) bool {
+	publishArmed.Lock()
+	defer publishArmed.Unlock()
+	t, ok := publishArmed.content[sum]
+	if !ok {
+		return false
+	}
+	return time.Since(t) <= publishArmTTL
+}
 
 // handlePublish is the gated publish. A dry_run builds the page body and arms
 // its content sha (no token, nothing written). A confirm requires (a) a prior
@@ -1906,8 +2037,17 @@ func handlePublish(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusBadRequest, errors.New("need ar: the assessment-results document"))
 		return
 	}
-	if req.Space == "" || req.Base == "" {
-		apiError(w, http.StatusBadRequest, errors.New("need space and base (Confluence space key and base URL)"))
+	if req.Space == "" {
+		apiError(w, http.StatusBadRequest, errors.New("need space (Confluence space key)"))
+		return
+	}
+	// The publish target is the operator's CONFLUENCE_BASE, never the request's
+	// base: the body's value is at most a claim to be checked. A caller echoing
+	// the configured base is fine; any other host is refused before a dry-run
+	// plan can name it as the destination.
+	configuredBase, baseErr := publishBase()
+	if req.Base != "" && baseErr == nil && !sameBase(req.Base, configuredBase) {
+		apiError(w, http.StatusForbidden, errors.New("base does not match the server's configured CONFLUENCE_BASE: the publish target is server configuration, not a request field"))
 		return
 	}
 	m, err := report.Build(report.Options{AR: req.AR, ARName: "api"})
@@ -1915,7 +2055,7 @@ func handlePublish(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusBadRequest, err)
 		return
 	}
-	path, err := findBrandPack(req.Brand)
+	path, err := serveBrandPack(req.Brand)
 	if err != nil {
 		apiError(w, http.StatusBadRequest, err)
 		return
@@ -1935,20 +2075,27 @@ func handlePublish(w http.ResponseWriter, r *http.Request) {
 		title = m.Report.Title
 	}
 	sum := digest.Bytes(body)
+	target := "(not configured: set CONFLUENCE_BASE in the serve environment)"
+	if baseErr == nil {
+		target = configuredBase
+	}
 	plan := map[string]any{
 		"would_publish":    title,
 		"space":            req.Space,
-		"base":             strings.TrimRight(req.Base, "/"),
+		"base":             target,
 		"body_bytes":       len(body),
 		"content_sha256":   sum,
-		"confirm_required": "a prior dry-run of this exact content, plus CONFLUENCE_TOKEN set in the server's environment",
+		"confirm_required": "a prior dry-run of this exact content, plus CONFLUENCE_TOKEN and CONFLUENCE_BASE set in the server's environment",
 	}
 
 	if req.DryRun {
-		// Armed now: only this exact content can be confirmed later.
-		publishArmed.Lock()
-		publishArmed.content[sum] = true
-		publishArmed.Unlock()
+		// Armed now: only this exact content can be confirmed, and only while
+		// the bounded table has room for it.
+		if !armPublish(sum) {
+			w.Header().Set("Retry-After", "60")
+			apiError(w, http.StatusTooManyRequests, errors.New("too many armed dry-runs: confirm the content you mean to publish before rehearsing more"))
+			return
+		}
 		out, err := json.MarshalIndent(plan, "", "  ")
 		if err != nil {
 			apiError(w, http.StatusInternalServerError, err)
@@ -1958,11 +2105,8 @@ func handlePublish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Confirm. Two gates, both before any network call.
-	publishArmed.Lock()
-	armed := publishArmed.content[sum]
-	publishArmed.Unlock()
-	if !armed {
+	// Confirm. The gates are all before any network call.
+	if !isArmed(sum) {
 		apiError(w, http.StatusForbidden, errors.New("content was not dry-run first: run a dry_run of this exact content before confirming"))
 		return
 	}
@@ -1979,21 +2123,17 @@ func handlePublish(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusForbidden, errors.New("no account email: pass email in the body or set CONFLUENCE_EMAIL in the serve environment"))
 		return
 	}
-
-	state := req.State
-	if state == "" {
-		state, err = serveCacheDir()
-		if err != nil {
-			apiError(w, http.StatusInternalServerError, err)
-			return
-		}
-		state = filepath.Join(state, "publish", sanitizeID(title)+".json")
-		if err := os.MkdirAll(filepath.Dir(state), 0o700); err != nil {
-			apiError(w, http.StatusInternalServerError, err)
-			return
-		}
+	if baseErr != nil {
+		apiError(w, http.StatusForbidden, baseErr)
+		return
 	}
-	outcome, err := confluence.Publish(confluence.Client{Base: req.Base, Email: email, Token: token}, confluence.Request{
+
+	state, err := publishRecordPath(title)
+	if err != nil {
+		apiError(w, http.StatusInternalServerError, err)
+		return
+	}
+	outcome, err := confluence.Publish(confluence.Client{Base: configuredBase, Email: email, Token: token}, confluence.Request{
 		Space: req.Space, Title: title, Body: string(body), State: state,
 	})
 	if err != nil {
@@ -2031,4 +2171,60 @@ func sanitizeID(s string) string {
 		return "untitled"
 	}
 	return out
+}
+
+// publishBase returns the Confluence site the server publishes to.
+//
+// It is ALWAYS the operator's CONFLUENCE_BASE and never a request field: every
+// call carries the server's token in a Basic-auth header, so a caller-supplied
+// base turns one request body into "post the publish credential to my host".
+// A base without https would put that credential on the wire in clear text, so
+// only https (or plain http to this machine, for a local stand-in) is accepted.
+func publishBase() (string, error) {
+	base := strings.TrimSpace(os.Getenv("CONFLUENCE_BASE"))
+	if base == "" {
+		return "", errors.New("publish target not configured: set CONFLUENCE_BASE in the serve environment (a base in the request body is never the target)")
+	}
+	u, err := url.Parse(base)
+	if err != nil || u.Host == "" {
+		return "", errors.New("CONFLUENCE_BASE is not an absolute URL")
+	}
+	if u.Scheme == "https" {
+		return strings.TrimRight(base, "/"), nil
+	}
+	if u.Scheme == "http" && loopbackHost(u.Host) {
+		return strings.TrimRight(base, "/"), nil
+	}
+	return "", fmt.Errorf("CONFLUENCE_BASE must be https, got scheme %q: the API token is sent with every request", u.Scheme)
+}
+
+// sameBase reports whether two base URLs name the same site (scheme, host and
+// path, trailing slash ignored). It lets a caller echo the configured base back
+// while refusing every other host, including one spelled with userinfo or a
+// different case.
+func sameBase(a, b string) bool {
+	ua, erra := url.Parse(strings.TrimSpace(a))
+	ub, errb := url.Parse(strings.TrimSpace(b))
+	if erra != nil || errb != nil || ua.Host == "" || ub.Host == "" {
+		return false
+	}
+	return strings.EqualFold(ua.Scheme, ub.Scheme) &&
+		strings.EqualFold(ua.Host, ub.Host) &&
+		strings.TrimRight(ua.Path, "/") == strings.TrimRight(ub.Path, "/")
+}
+
+// publishRecordPath is where the publish record for a title lives. It is always
+// inside the server's own cache directory: the path used to be a request field
+// ("state"), which made the server write attacker-influenced JSON to any path
+// the caller named and read that same path back as a publish record.
+func publishRecordPath(title string) (string, error) {
+	dir, err := serveCacheDir()
+	if err != nil {
+		return "", err
+	}
+	dir = filepath.Join(dir, "publish")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, sanitizeID(title)+".json"), nil
 }

@@ -124,7 +124,7 @@
 
 <section id="tab-publish" style="display:none">
   <h2>Publish to Confluence</h2>
-  <p class="muted">This writes to a system the firm does not own. The flow is <b>dry-run → confirm</b>: the server arms the exact content you preview, and only that content can be confirmed. The API token comes from the server's <code>CONFLUENCE_TOKEN</code> environment variable — never from this page.</p>
+  <p class="muted">This writes to a system the firm does not own. The flow is <b>dry-run → confirm</b>: the server arms the exact content you preview, and only that content can be confirmed. The API token comes from the server's <code>CONFLUENCE_TOKEN</code> environment variable — never from this page — and the target site from <code>CONFLUENCE_BASE</code>: a base typed here is only checked against it.</p>
   <div class="panel">
     <label>Assessment-results document (JSON)</label>
     <textarea id="pub-ar" placeholder='{"assessment-results": {…}}'></textarea>
@@ -319,7 +319,7 @@ const PERSONAS = [
     { t:"Build the report", lib:"report", ep:"/report", cmd:"oscal-cli report --ar <ar> --brand standard --format docx", out:"docx",
       fields:[{k:"ar",l:"Assessment results (JSON)",v:"",big:true,kind:"doc"},{k:"brand",l:"Brand pack",v:"standard"},{k:"client",l:"Client",v:""},{k:"marking",l:"Marking",v:"PROTECTED"},{k:"format",l:"Format",v:"docx"}] },
     { t:"Sign / issue", lib:"publish", ep:"/publish", cmd:"oscal-cli publish --ar <ar> --brand standard --space SEC --dry-run", gate:"publish",
-      fields:[{k:"ar",l:"Assessment results (JSON)",v:"",big:true,kind:"doc"},{k:"brand",l:"Brand pack",v:"standard"},{k:"space",l:"Space key",v:"SEC"},{k:"base",l:"Base URL",v:"https://acme.atlassian.net"},{k:"title",l:"Page title",v:""}] },
+      fields:[{k:"ar",l:"Assessment results (JSON)",v:"",big:true,kind:"doc"},{k:"brand",l:"Brand pack",v:"standard"},{k:"space",l:"Space key",v:"SEC"},{k:"base",l:"Base URL (must match CONFLUENCE_BASE)",v:""},{k:"title",l:"Page title",v:""}] },
   ]},
   { name:"Baseline owner", alias:"Control-library keeper — you keep the compliance spine current", desc:"Keep the spine honest: refresh, diff, author, cross-walk, gate.", steps:[
     { t:"Refresh the baseline", lib:"fetch", ep:"/fetch", cmd:"oscal-cli fetch --classification PROTECTED", hint:"classification bands: OFFICIAL, OFFICIAL:Sensitive, PROTECTED, SECRET, TOP_SECRET",
@@ -341,7 +341,7 @@ const PERSONAS = [
     { t:"Remediate", lib:"remediate", ep:"/remediate", cmd:"oscal-cli remediate --poam <p> --input wb.xlsx", gate:"full",
       fields:[{k:"poam",l:"POA&M (JSON)",v:"",big:true,kind:"doc"},{k:"workbook",l:"Response workbook (base64)",v:"",big:true}] },
     { t:"Validate + publish", lib:"publish", ep:"/publish", cmd:"oscal-cli publish --ar <ar> --brand standard --space SEC", gate:"publish",
-      fields:[{k:"ar",l:"Assessment results (JSON)",v:"",big:true,kind:"doc"},{k:"brand",l:"Brand pack",v:"standard"},{k:"space",l:"Space key",v:"SEC"},{k:"base",l:"Base URL",v:"https://acme.atlassian.net"}] },
+      fields:[{k:"ar",l:"Assessment results (JSON)",v:"",big:true,kind:"doc"},{k:"brand",l:"Brand pack",v:"standard"},{k:"space",l:"Space key",v:"SEC"},{k:"base",l:"Base URL (must match CONFLUENCE_BASE)",v:""}] },
   ]},
   { name:"Control author", alias:"You have your controls — give me the catalogue", desc:"Start from nothing: type or paste the controls you've identified and turn them into a real OSCAL catalog.", steps:[
     { t:"Author the catalogue", lib:"catalog", ep:"/catalog", cmd:"oscal-cli catalog --file controls.tsv --title \"My controls\" --out cat.json", gate:"full", picker:"catalog",
