@@ -85,6 +85,16 @@ a field as a formula (`HYPERLINK`, DDE, external data) when the assessor opens
 the file. XLSX output is unaffected: cells are written as shared strings, never
 as formulas.
 
+Workbook input (`/findings`, `/remediate`, `/legacy`, and the CLI verbs that
+read an `.xlsx`) is bounded twice. The reader caps one zip part at 64 MiB and
+now also caps the *total* declared decompressed size of the parts it reads at
+64 MiB: the per-part cap alone let a 79 KB upload declaring 24 worksheets of
+3 MiB each inflate to ~336 MiB of allocated strings. A cell reference's column
+letters must name a column Excel has (`XFD`, index 16,383 or below); a
+reference past it used to size a slice allocation — `ZZZZZZZZZZ1` is ~1.4e14
+columns and panicked the request with `makeslice: len out of range`. Such a
+workbook is now a 400 naming the bound.
+
 
 ## What we take seriously here
 

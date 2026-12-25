@@ -95,7 +95,10 @@ drive the same toolchain without a shell. It binds to `127.0.0.1:8080` by
 default; binding beyond loopback **requires** `--token`, because the token is
 the only access control it has. Inputs are documents, not paths: catalogs,
 control arrays and policies travel as JSON in the request body (workbooks as
-base64).
+base64). A workbook is a zip, so the reader bounds it: 64 MiB per part and
+64 MiB in total across the parts it reads, and a cell reference must name a
+column Excel has (up to `XFD`) — an over-budget workbook or a reference past
+that is a 400, not an allocation.
 
 ```bash
 ./bin/oscal-cli serve -addr 127.0.0.1:8080                          # loopback, no token needed

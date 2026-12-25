@@ -29,6 +29,40 @@ type Sheet [][]string
 // var, not const, so an internal test can lower it.
 var maxEntryBytes uint64 = 64 << 20
 
+// maxTotalBytes caps the declared decompressed size of every part one workbook
+// may contribute. maxEntryBytes bounds a single part, but a workbook is a zip:
+// many parts each under the per-part cap multiply. A 79 KB upload declaring 24
+// worksheets of 3 MiB each inflated to 336 MiB of allocated strings before any
+// consumer could look at it. The total is read from the zip directory, so an
+// over-budget workbook is refused before anything inflates.
+var maxTotalBytes uint64 = 64 << 20
+
+// isReadPart reports whether a zip entry is a part Sheets will inflate: the
+// shared-string table or a worksheet.
+func isReadPart(name string) bool {
+	if name == "xl/sharedStrings.xml" {
+		return true
+	}
+	return strings.HasPrefix(name, "xl/worksheets/") && strings.HasSuffix(name, ".xml")
+}
+
+// checkTotalSize sums the declared uncompressed sizes of the parts read and
+// refuses the workbook when the total is over maxTotalBytes.
+func checkTotalSize(zr *zip.Reader) error {
+	var total uint64
+	for _, f := range zr.File {
+		if !isReadPart(f.Name) {
+			continue
+		}
+		total += f.UncompressedSize64
+		if total > maxTotalBytes {
+			return fmt.Errorf("workbook parts declare %d bytes decompressed (%s and the parts before it), exceeds %d-byte total cap",
+				total, f.Name, maxTotalBytes)
+		}
+	}
+	return nil
+}
+
 // Sheets returns one sheet per worksheet, in ZIP order. A worksheet is
 // included even when empty; finding the one with the required header is the
 // caller's job (see LocateHeader).
@@ -36,6 +70,9 @@ func Sheets(data []byte) ([]Sheet, error) {
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return nil, fmt.Errorf("open .xlsx as zip: %w", err)
+	}
+	if err := checkTotalSize(zr); err != nil {
+		return nil, err
 	}
 	shared, err := readSharedStrings(zr)
 	if err != nil {
@@ -200,6 +237,9 @@ func worksheetGrid(f *zip.File, shared []string) ([][]string, error) {
 		for i, c := range r.Cells {
 			idx, ok := cellColIndex(c.Ref)
 			if !ok {
+				if hasColumnLetters(c.Ref) {
+					return nil, fmt.Errorf("worksheet %s: cell reference %q is past Excel's last column (XFD)", f.Name, c.Ref)
+				}
 				idx = i
 			}
 			if idx >= len(vals) {
@@ -214,12 +254,26 @@ func worksheetGrid(f *zip.File, shared []string) ([][]string, error) {
 	return grid, nil
 }
 
+// maxCellColumn is Excel's last column: XFD is the 16,384th column (0-based
+// index 16,383). A reference past it is not a cell in any sheet, and its
+// column index must never size an allocation.
+const maxCellColumn = 16383
+
+// hasColumnLetters reports whether a cell reference begins with column letters
+// (as opposed to being empty or row-only, which some writers emit). Used to
+// tell "no reference to place by" from "a reference past the last column".
+func hasColumnLetters(ref string) bool {
+	return ref != "" && ref[0] >= 'A' && ref[0] <= 'Z'
+}
+
 // cellColIndex resolves a cell reference's leading column letters (e.g. "A1"
 // -> 0, "B2" -> 1, "AA3" -> 26, "AB4" -> 27) to a 0-based column index using
-// bijective base-26 numbering (A=0, Z=25, AA=26). It returns false when the
+// bijective base-26 numbering (A=0, Z=25, AA=26, ...). It returns false when the
 // reference carries no column letters (some writers omit a cell's r attribute
-// on shared/inline-string cells), leaving the caller to fall back to the
-// slice index.
+// on shared/inline-string cells), leaving the caller to fall back to the slice
+// index — and also when the letters name a column Excel does not have, which
+// the caller must treat as a malformed workbook (the index would otherwise size
+// a make(): "ZZZZZZZZZZ1" is ~1.4e14 columns and panics).
 func cellColIndex(ref string) (int, bool) {
 	if ref == "" {
 		return 0, false
@@ -232,6 +286,9 @@ func cellColIndex(ref string) (int, bool) {
 			break
 		}
 		col = col*26 + int(ch-'A'+1)
+		if col > maxCellColumn+1 {
+			return 0, false
+		}
 		seen = true
 	}
 	if !seen {
