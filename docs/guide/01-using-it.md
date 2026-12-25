@@ -148,7 +148,9 @@ server configuration too: `CONFLUENCE_BASE` names the Confluence site, a
 `base` in the body is only a claim checked against it (a mismatch is a 403),
 and the target must be `https` (plain `http` to loopback only, for a local
 stand-in). The publish record is written under the server's cache directory —
-the body has no say in the path. `brand` is a pack *name* under
+the body has no say in the path — and is keyed on the exact title, so two
+titles that sanitise alike are two pages, not one. A title is limited to 250
+characters (the dry-run refuses a longer one). `brand` is a pack *name* under
 `report/brand/` (`standard`, `meridian`, …), never a filesystem path: an HTTP
 caller does not get to point the server at a JSON file of their choosing.
 `POST /map` with `format: oscal` emits the OSCAL Mapping model, interchangeable

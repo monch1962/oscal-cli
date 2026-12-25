@@ -1988,6 +1988,10 @@ const (
 	// publishArmTTL is how long a dry-run stays armed. A rehearsal the
 	// operator walked away from should not remain confirmable indefinitely.
 	publishArmTTL = 15 * time.Minute
+	// maxPublishTitle is the longest title a publish may carry. Confluence
+	// caps page titles at 255 characters and the record filename adds a
+	// digest suffix, so anything longer is refused before a plan is built.
+	maxPublishTitle = 250
 )
 
 // armPublish records content as seen (ok=true), or reports that the table is
@@ -2075,6 +2079,15 @@ func handlePublish(w http.ResponseWriter, r *http.Request) {
 		title = m.Report.Title
 	}
 	sum := digest.Bytes(body)
+	// The title is a Confluence page title and a component of the record's
+	// filename; an over-long one used to be accepted here and then fail at the
+	// record write (ENAMETOOLONG, reported as an opaque 502) — or be rejected
+	// by Confluence after the dry-run said the publish was fine. Refuse it in
+	// the body check instead.
+	if len(title) > maxPublishTitle {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("title is %d characters; the limit is %d", len(title), maxPublishTitle))
+		return
+	}
 	target := "(not configured: set CONFLUENCE_BASE in the serve environment)"
 	if baseErr == nil {
 		target = configuredBase
@@ -2217,6 +2230,12 @@ func sameBase(a, b string) bool {
 // inside the server's own cache directory: the path used to be a request field
 // ("state"), which made the server write attacker-influenced JSON to any path
 // the caller named and read that same path back as a publish record.
+//
+// The name is the sanitised title PLUS a digest of the exact title. sanitizeID
+// is lossy (every punctuation character becomes "_"), so "Report: Q3" and
+// "Report  Q3" sanitise identically; keyed on the lossy form alone the second
+// publish read the first title's record and answered "unchanged" for a page it
+// never created, skipping the third-party title-collision check on the way.
 func publishRecordPath(title string) (string, error) {
 	dir, err := serveCacheDir()
 	if err != nil {
@@ -2226,5 +2245,36 @@ func publishRecordPath(title string) (string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, sanitizeID(title)+".json"), nil
+	base := sanitizeID(title)
+	if len(base) > 200 {
+		base = base[:200]
+	}
+	path := filepath.Join(dir, base+"-"+digest.Bytes([]byte(title))[:12]+".json")
+	if _, err := os.Stat(path); err == nil {
+		return path, nil
+	}
+	// A record written before the digest suffix existed: adopt it when it names
+	// this exact title, so pages published by an earlier release stay
+	// updatable instead of becoming untouchable ("a page ... exists ... no
+	// publish record").
+	legacy := filepath.Join(dir, sanitizeID(title)+".json")
+	if rec, ok := recordTitle(legacy); ok && rec == title {
+		return legacy, nil
+	}
+	return path, nil
+}
+
+// recordTitle reads the title an existing publish record names.
+func recordTitle(path string) (string, bool) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", false
+	}
+	var rec struct {
+		Title string `json:"title"`
+	}
+	if err := json.Unmarshal(data, &rec); err != nil {
+		return "", false
+	}
+	return rec.Title, true
 }

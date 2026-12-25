@@ -45,11 +45,19 @@ aimed a server-held secret or a write at a place the caller chose:
 - **The publish record path** is derived under the server's cache directory.
   A `state` field used to be read and written as a path, so a caller could make
   the server write attacker-influenced JSON anywhere and read the same path back
-  as a record.
+  as a record. The record is keyed by the *exact* title (a sanitised name plus a
+  digest of the title), not by a lossy sanitisation: two titles that sanitise
+  identically used to share one record, so the second published answered
+  "unchanged" for a page it never created. A record written by an earlier
+  release under the old name is still adopted when it names the same title.
 - **The dry-run arming table** is bounded (256 entries, 15-minute expiry), so
   rehearsals cannot grow the process without limit; when it is full a new
   dry-run is a `429` rather than an eviction of one the operator may still
   confirm.
+- **The publish title** is capped at 250 characters. It is a Confluence page
+  title and part of the record filename, so an over-long one used to be
+  accepted by the dry-run and then fail at the record write — an opaque `502`
+  for a publish that had already been planned as valid.
 
 `POST /demo` runs a repository script through `bash`. It is the one place the
 server spawns a shell, so the child is given a filtered environment: variable
