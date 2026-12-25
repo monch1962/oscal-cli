@@ -149,9 +149,9 @@ func IRAPCSV(controls []oscal.Control) string {
 	_ = w.Write([]string{"control_id", "label", "title", "statement", "applicability", "essential_eight", "implementation", "evidence", "assessor_finding"})
 	for _, r := range IRAPRows(controls) {
 		_ = w.Write([]string{
-			r.ControlID, r.Label, r.Title, r.Statement,
-			strings.Join(r.Applicability, "; "), strings.Join(r.EssentialEight, "; "),
-			r.Implementation, r.Evidence, r.AssessorFinding,
+			CSVText(r.ControlID), CSVText(r.Label), CSVText(r.Title), CSVText(r.Statement),
+			CSVText(strings.Join(r.Applicability, "; ")), CSVText(strings.Join(r.EssentialEight, "; ")),
+			CSVText(r.Implementation), CSVText(r.Evidence), CSVText(r.AssessorFinding),
 		})
 	}
 	w.Flush()

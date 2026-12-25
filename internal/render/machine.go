@@ -53,13 +53,13 @@ func MatrixCSV(controls []oscal.Control, frameworks map[string][]string) string 
 	_ = w.Write([]string{"id", "title", "classification", "essential_eight", "sector", "regulators", "mapped_frameworks"})
 	for _, r := range matrixRows(controls, frameworks) {
 		_ = w.Write([]string{
-			r.ID,
-			r.Title,
-			r.Classification,
-			r.EssentialEight,
-			r.Sector,
-			strings.Join(r.Regulators, "; "),
-			strings.Join(r.MappedFrameworks, "; "),
+			CSVText(r.ID),
+			CSVText(r.Title),
+			CSVText(r.Classification),
+			CSVText(r.EssentialEight),
+			CSVText(r.Sector),
+			CSVText(strings.Join(r.Regulators, "; ")),
+			CSVText(strings.Join(r.MappedFrameworks, "; ")),
 		})
 	}
 	w.Flush()

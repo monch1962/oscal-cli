@@ -154,8 +154,29 @@ func PackCSV(rows []PackRow) string {
 }
 
 func csvCell(s string) string {
+	s = CSVText(s)
 	if strings.ContainsAny(s, ",\"\n") {
 		return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
+	}
+	return s
+}
+
+// CSVText neutralises a spreadsheet formula trigger in one CSV field.
+//
+// Control titles, statements and document names come from catalogues written by
+// other people and land in a cell verbatim. A cell beginning with =, +, - or @
+// (or TAB / CR, which Excel skips before parsing) is a formula to Excel and
+// LibreOffice: the assessor opens the matrix and the document evaluates
+// HYPERLINK, DDE or an external data request. Such a cell is prefixed with an
+// apostrophe, the conventional "this is text" marker. Ordinary values are
+// returned unchanged.
+func CSVText(s string) string {
+	if s == "" {
+		return s
+	}
+	switch s[0] {
+	case '=', '+', '-', '@', '\t', '\r':
+		return "'" + s
 	}
 	return s
 }

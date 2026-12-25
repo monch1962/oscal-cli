@@ -2423,12 +2423,12 @@ func writeRollup(w io.Writer, rows []rollup.Row, format string) error {
 		_ = cw.Write([]string{"system", "scope", "satisfied", "not-satisfied", "undetermined", "last-modified"})
 		for _, r := range rows {
 			_ = cw.Write([]string{
-				r.System,
+				render.CSVText(r.System),
 				strconv.Itoa(r.Scope),
 				strconv.Itoa(r.Satisfied),
 				strconv.Itoa(r.NotSatisfied),
 				strconv.Itoa(r.Undetermined),
-				r.LastModified,
+				render.CSVText(r.LastModified),
 			})
 		}
 		cw.Flush()

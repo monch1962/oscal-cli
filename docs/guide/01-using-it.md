@@ -153,8 +153,16 @@ titles that sanitise alike are two pages, not one. A title is limited to 250
 characters (the dry-run refuses a longer one). `brand` is a pack *name* under
 `report/brand/` (`standard`, `meridian`, …), never a filesystem path: an HTTP
 caller does not get to point the server at a JSON file of their choosing.
-`POST /map` with `format: oscal` emits the OSCAL Mapping model, interchangeable
-with the CLI's `--format oscal`.
+`POST /map` with
+`format: oscal` emits the OSCAL Mapping model, interchangeable with the CLI's
+`--format oscal`. The `policy` field is Rego evaluated by the server, so it is
+evaluated with the local, deterministic builtins only — `http.send`,
+`net.lookup_ip_addr`, `opa.runtime`, `time.now_ns`, `rand.intn` and
+`uuid.rfc4122` are refused (a policy that calls one is a 400 at compile time).
+CSV output from `/map`, `/matrix`, `/matrix/irap` and `/rollup` prefixes a cell
+that begins with `=`, `+`, `-`, `@`, TAB or CR with `'`, so a control title or
+document name from an untrusted catalogue cannot be a spreadsheet formula when
+the file is opened.
 
 `POST /summarise` renders a catalogue (or a flat control array) as the same
 human framework summary the CLI's `summarise` verb prints — one of `catalog` /

@@ -66,6 +66,25 @@ names that look like credentials (`*TOKEN*`, `*SECRET*`, `*PASSWORD*`,
 script's output is returned to the caller, so inheriting `CONFLUENCE_TOKEN`
 would have printed it to whoever asked.
 
+`POST /map` compiles the request's `policy` field as Rego and evaluates it. A
+policy is code, so it is evaluated with a restricted builtin set: `http.send`
+and `net.lookup_ip_addr` (outbound requests and DNS), `opa.runtime` (the process
+environment) and `time.now_ns` / `rand.intn` / `uuid.rfc4122` (non-deterministic)
+are not registered. Without that, a policy could call `http.send`, reach a host
+the server can reach, and return the response body as a framework tag — SSRF
+with the reply as the exfiltration channel. What remains is everything local
+and deterministic: strings, numbers, regex, aggregates, `walk`, CIDR and time
+arithmetic, crypto.
+
+CSV exports (`/map`, `/matrix`, `/matrix/irap`, `/rollup`, `pack`, and the same
+verbs over the CLI) neutralise spreadsheet formula triggers: a cell beginning
+with `=`, `+`, `-`, `@`, TAB or CR is prefixed with an apostrophe, the
+conventional "this is text" marker. Those cells are control titles, statements
+and document names written by other people; Excel and LibreOffice evaluate such
+a field as a formula (`HYPERLINK`, DDE, external data) when the assessor opens
+the file. XLSX output is unaffected: cells are written as shared strings, never
+as formulas.
+
 
 ## What we take seriously here
 

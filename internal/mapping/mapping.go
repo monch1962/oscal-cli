@@ -18,6 +18,7 @@ import (
 	"sort"
 
 	"github.com/monch1962/oscal-cli/internal/oscal"
+	"github.com/open-policy-agent/opa/ast"
 	"github.com/open-policy-agent/opa/rego" // lint:ignore SA1019 v0-compat entry point; see package doc
 )
 
@@ -27,15 +28,58 @@ type Mapper struct {
 }
 
 // New compiles a Rego policy (the package must define a `maps[tag]` rule).
+//
+// The policy is attacker-supplied when it arrives over HTTP (POST /map), and
+// OPA's default capability set includes http.send, net.lookup_ip_addr and
+// opa.runtime(). A policy calling http.send makes the server fetch any URL it
+// can reach and can return the response body as a framework tag — SSRF with
+// the reply as the exfiltration channel. A mapping decision is a pure function
+// of the control's props, so the evaluation registers the deterministic, local
+// builtins only: no network, no runtime introspection, no clock, no RNG.
 func New(policy string) (*Mapper, error) {
 	q, err := rego.New(
 		rego.Query("data.au.mapping.maps"),
 		rego.Module("au_mapping.rego", policy),
+		rego.Capabilities(policyCapabilities()),
 	).PrepareForEval(context.Background())
 	if err != nil {
 		return nil, fmt.Errorf("compile mapping policy: %w", err)
 	}
 	return &Mapper{query: q}, nil
+}
+
+// blockedBuiltins are removed from the capability set a mapping policy is
+// evaluated with. The names are OPA's; the three groups are the ones that
+// leave the process or make the same input produce different output:
+//
+//	http.send            — outbound HTTP (SSRF, and the response is readable)
+//	net.lookup_ip_addr   — DNS resolution (outbound, and a timing oracle)
+//	opa.runtime          — the host environment, including its secrets
+//	time.now_ns, rand.intn, uuid.rfc4122 — non-deterministic; the whole
+//	                       toolchain promises the same input yields the same bytes
+var blockedBuiltins = map[string]bool{
+	"http.send":          true,
+	"net.lookup_ip_addr": true,
+	"opa.runtime":        true,
+	"time.now_ns":        true,
+	"rand.intn":          true,
+	"uuid.rfc4122":       true,
+}
+
+// policyCapabilities is the builtin set a mapping policy may call: everything
+// local and deterministic (strings, numbers, regex, aggregates, walk, cidr
+// arithmetic, time arithmetic, crypto) minus blockedBuiltins.
+func policyCapabilities() *ast.Capabilities {
+	caps := ast.CapabilitiesForThisVersion()
+	kept := make([]*ast.Builtin, 0, len(caps.Builtins))
+	for _, b := range caps.Builtins {
+		if blockedBuiltins[b.Name] {
+			continue
+		}
+		kept = append(kept, b)
+	}
+	caps.Builtins = kept
+	return caps
 }
 
 // FrameworksFor evaluates the policy against one control and returns the
